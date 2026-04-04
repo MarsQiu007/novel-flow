@@ -1,6 +1,8 @@
 import express, { Application, Request, Response } from 'express';
+import Database from 'better-sqlite3';
+import { createProjectsRouter } from './routes/projects.js';
 
-export function createApp(): Application {
+export function createApp(db?: Database.Database): Application {
   const app = express();
 
   // 中间件
@@ -12,10 +14,10 @@ export function createApp(): Application {
     res.json({ status: 'ok' });
   });
 
-  // API路由（稍后添加）
-  // app.use('/api/projects', projectsRouter);
-  // app.use('/api/agents', agentsRouter);
-  // app.use('/api/chapters', chaptersRouter);
+  // API路由
+  if (db) {
+    app.use('/api/projects', createProjectsRouter(db));
+  }
 
   // 404处理
   app.use((req: Request, res: Response) => {
