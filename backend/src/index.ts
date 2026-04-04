@@ -10,7 +10,7 @@ const DATABASE_PATH = process.env.DATABASE_PATH || './data/novel-flow.db';
 const db = initializeDatabase(DATABASE_PATH);
 
 // 创建Express应用
-const app = createApp();
+const app = createApp(db);
 const server = createServer(app);
 
 // 启动服务器
