@@ -1,7 +1,7 @@
 # Novel-Flow MVP Implementation Progress Report
 
-**报告日期**: 2026-04-04
-**当前阶段**: Phase 2 完成 ✅
+**报告日期**: 2026-04-05
+**当前阶段**: Phase 2 完成 ✅（已迁移到Bun生态）
 **总体进度**: 5/5 任务完成 (100%)
 
 ---
@@ -66,6 +66,7 @@
 **技术决策**:
 - better-sqlite3升级到v11.0.0（解决编译问题）
 - 使用bun作为包管理器
+- **2026-04-05更新**: 全面迁移到Bun生态（bun:sqlite + bun test）
 
 ---
 
@@ -146,10 +147,10 @@ GET /api/projects/1 → 200
 - **Git提交数**: 10个提交
 
 ### 技术栈确认
-- ✅ **后端**: Node.js 20 LTS + Express.js + TypeScript
-- ✅ **数据库**: SQLite + better-sqlite3 v11
-- ✅ **测试**: Vitest
-- ✅ **包管理**: Bun
+- ✅ **Runtime**: Bun v1.3.11（全面Bun生态）
+- ✅ **数据库**: bun:sqlite（Bun内置SQLite模块）
+- ✅ **测试**: bun test（Bun内置测试框架）
+- ✅ **后端框架**: Express.js + TypeScript
 - ✅ **AI模型**: 阿里百炼Coding Plan（配置就绪）
 
 ### 架构完成度
@@ -162,7 +163,22 @@ GET /api/projects/1 → 200
 
 ## 🎯 下一步行动计划
 
-### 立即执行（新会话）
+### ✅ 已完成：Bun生态迁移（2026-04-05）
+
+**迁移内容**:
+- ✅ 数据库：better-sqlite3 → bun:sqlite
+- ✅ 测试框架：vitest → bun test
+- ✅ Runtime：Node.js + tsx → Bun
+- ✅ 所有测试通过（9个测试）
+- ✅ 服务器成功启动
+
+**技术优势**:
+- 解决了native模块兼容性问题
+- 统一技术栈，避免混合环境
+- Bun内置模块，性能更优
+- 测试运行更快（bun test）
+
+### 后续阶段规划
 
 **Step 1: 恢复上下文**
 ```bash
