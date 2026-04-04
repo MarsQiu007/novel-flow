@@ -1,8 +1,8 @@
 import { Router, Request, Response } from 'express';
-import Database from 'better-sqlite3';
+import { Database } from 'bun:sqlite';
 import { Project, CreateProjectInput } from '../models/Project.js';
 
-export function createProjectsRouter(db: Database.Database): Router {
+export function createProjectsRouter(db: Database): Router {
   const router = Router();
 
   // POST /api/projects - 创建项目

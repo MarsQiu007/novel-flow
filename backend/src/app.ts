@@ -1,8 +1,8 @@
 import express, { Application, Request, Response } from 'express';
-import Database from 'better-sqlite3';
+import { Database } from 'bun:sqlite';
 import { createProjectsRouter } from './routes/projects.js';
 
-export function createApp(db?: Database.Database): Application {
+export function createApp(db?: Database): Application {
   const app = express();
 
   // 中间件

@@ -1,11 +1,11 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { test, expect, describe, beforeEach, afterEach } from 'bun:test';
 import request from 'supertest';
 import { createApp } from '../../src/app.js';
-import Database from 'better-sqlite3';
+import { Database } from 'bun:sqlite';
 import { initializeDatabase } from '../../src/database/index.js';
 
 describe('Projects API', () => {
-  let db: Database.Database;
+  let db: Database;
   let app: ReturnType<typeof createApp>;
 
   beforeEach(() => {
@@ -19,7 +19,7 @@ describe('Projects API', () => {
   });
 
   describe('POST /api/projects', () => {
-    it('should create a new project', async () => {
+    test('should create a new project', async () => {
       const response = await request(app)
         .post('/api/projects')
         .send({
@@ -36,7 +36,7 @@ describe('Projects API', () => {
       expect(response.body.targetWordCountOptimal).toBe(1200000);
     });
 
-    it('should return 400 for invalid input', async () => {
+    test('should return 400 for invalid input', async () => {
       const response = await request(app)
         .post('/api/projects')
         .send({
@@ -50,7 +50,7 @@ describe('Projects API', () => {
   });
 
   describe('GET /api/projects/:id', () => {
-    it('should return a project', async () => {
+    test('should return a project', async () => {
       // 先创建项目
       const createResponse = await request(app)
         .post('/api/projects')
@@ -72,7 +72,7 @@ describe('Projects API', () => {
       expect(response.body.genre).toBe('都市异能');
     });
 
-    it('should return 404 for non-existent project', async () => {
+    test('should return 404 for non-existent project', async () => {
       const response = await request(app)
         .get('/api/projects/9999');
 
@@ -80,7 +80,7 @@ describe('Projects API', () => {
       expect(response.body).toHaveProperty('error');
     });
 
-    it('should return 400 for invalid project ID', async () => {
+    test('should return 400 for invalid project ID', async () => {
       const response = await request(app)
         .get('/api/projects/invalid');
 

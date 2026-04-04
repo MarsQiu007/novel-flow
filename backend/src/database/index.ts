@@ -1,4 +1,4 @@
-import Database from 'better-sqlite3';
+import { Database } from 'bun:sqlite';
 import fs from 'fs';
 import path from 'path';
 
@@ -8,7 +8,7 @@ import path from 'path';
  * @returns Initialized Database instance
  * @throws Error if database initialization fails
  */
-export function initializeDatabase(dbPath: string): Database.Database {
+export function initializeDatabase(dbPath: string): Database {
   // Input validation
   if (!dbPath || typeof dbPath !== 'string' || dbPath.trim() === '') {
     throw new Error('Database path must be a non-empty string');
@@ -25,7 +25,7 @@ export function initializeDatabase(dbPath: string): Database.Database {
     const db = new Database(dbPath);
 
     // Enable foreign key constraints
-    db.pragma('foreign_keys = ON');
+    db.exec('PRAGMA foreign_keys = ON');
 
     // Read and execute schema
     const schemaPath = path.join(__dirname, 'schema.sql');

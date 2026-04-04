@@ -1,5 +1,5 @@
-import { describe, it, expect, beforeAll, afterAll, afterEach } from 'vitest';
-import Database from 'better-sqlite3';
+import { test, expect, describe, beforeAll, afterAll, afterEach } from 'bun:test';
+import { Database } from 'bun:sqlite';
 import { initializeDatabase } from '../src/database/index.js';
 import fs from 'fs';
 import path from 'path';
@@ -25,7 +25,7 @@ describe('Database Initialization', () => {
     }
   });
 
-  it('should initialize database with all 20 tables', () => {
+  test('should initialize database with all 20 tables', () => {
     const db = initializeDatabase(testDbPath);
 
     try {
@@ -67,7 +67,7 @@ describe('Database Initialization', () => {
     }
   });
 
-  it('should create a novel project', () => {
+  test('should create a novel project', () => {
     const db = initializeDatabase(testDbPath);
 
     try {
