@@ -27,7 +27,12 @@
 - **后端**: Node.js 18+ + Express.js + Socket.io
 - **前端**: Vue 3.4+ + Vite 5+ + TypeScript 5+ + Vue Flow + Pinia
 - **数据库**: SQLite（本地文件数据库）
-- **AI模型**: 阿里百炼（主）+ OpenAI/Anthropic（备用）
+- **AI模型**: 阿里百炼Coding Plan统一接入
+  - 通义千问系列：qwen3-max、qwen3.5-plus、qwen3-coder系列
+  - 智谱GLM系列：glm-5、glm-4.7
+  - 月之暗面Kimi：kimi-k2.5
+  - MiniMax：MiniMax-M2.5
+  - 统一API接口（兼容OpenAI和Anthropic协议）
 
 ---
 
