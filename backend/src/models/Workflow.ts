@@ -8,9 +8,9 @@ export interface CreateNovelInput {
   chapterCount: number;
 }
 
-export interface AgentCallResult {
+export interface AgentCallResult<T = unknown> {
   success: boolean;
-  output: any;
+  output: T;
   qualityScore: number;
   tokenUsage: number;
   error?: string;

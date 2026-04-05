@@ -31,7 +31,7 @@ export interface WorkflowState {
   status: WorkflowStatus;
   stepHistory: StepRecord[];
   rollbackHistory: RollbackRecord[];
-  iterationCount: Map<WorkflowStep, number>;
+  iterationCount: Record<WorkflowStep, number>;
 }
 
 export interface StepRecord {
