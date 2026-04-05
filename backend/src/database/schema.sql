@@ -325,7 +325,7 @@ CREATE TABLE IF NOT EXISTS workflow_steps (
   started_at INTEGER,
   completed_at INTEGER,
   created_at INTEGER NOT NULL,
-  FOREIGN KEY (project_id) REFERENCES novel_projects(id),
+  FOREIGN KEY (project_id) REFERENCES novel_projects(id) ON DELETE CASCADE,
   CHECK (status IN ('pending', 'running', 'completed', 'failed', 'rollback', 'paused'))
 );
 
@@ -337,7 +337,7 @@ CREATE TABLE IF NOT EXISTS validation_results (
   issues TEXT,
   quality_score INTEGER NOT NULL,
   validated_at INTEGER NOT NULL,
-  FOREIGN KEY (step_id) REFERENCES workflow_steps(id)
+  FOREIGN KEY (step_id) REFERENCES workflow_steps(id) ON DELETE CASCADE
 );
 
 -- 回退历史表
@@ -349,7 +349,7 @@ CREATE TABLE IF NOT EXISTS rollback_history (
   reason TEXT NOT NULL,
   rollback_at INTEGER NOT NULL,
   created_at INTEGER NOT NULL,
-  FOREIGN KEY (project_id) REFERENCES novel_projects(id)
+  FOREIGN KEY (project_id) REFERENCES novel_projects(id) ON DELETE CASCADE
 );
 
 -- 添加索引
