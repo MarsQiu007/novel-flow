@@ -375,3 +375,10 @@ CREATE INDEX IF NOT EXISTS idx_rollback_history_project ON rollback_history(proj
 -- Additional indexes for workflow optimization
 CREATE INDEX IF NOT EXISTS idx_workflow_steps_step_number ON workflow_steps(step_number);
 CREATE INDEX IF NOT EXISTS idx_workflow_steps_agent_type ON workflow_steps(agent_type);
+
+-- Global settings table
+CREATE TABLE IF NOT EXISTS settings (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL,
+  updated_at INTEGER NOT NULL
+);

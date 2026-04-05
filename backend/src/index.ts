@@ -7,6 +7,7 @@ import { createNovelsRouter } from './routes/novels.js';
 import { createChaptersRouter } from './routes/chapters.js';
 import { createOutlinesRouter } from './routes/outlines.js';
 import { createCharactersRouter } from './routes/characters.js';
+import { createSettingsRouter } from './routes/settings.js';
 
 const PORT = process.env.PORT || 3000;
 const DATABASE_PATH = process.env.DATABASE_PATH || './data/novel-flow.db';
@@ -33,10 +34,12 @@ if (db) {
   const chaptersRouter = createChaptersRouter(db);
   const outlinesRouter = createOutlinesRouter(db);
   const charactersRouter = createCharactersRouter(db);
+  const settingsRouter = createSettingsRouter(db);
 
   app.use('/api/chapters', chaptersRouter);
   app.use('/api/outlines', outlinesRouter);
   app.use('/api/characters', charactersRouter);
+  app.use('/api/settings', settingsRouter);
 }
 
 // 404处理 - 必须在所有路由之后
