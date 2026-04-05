@@ -78,9 +78,9 @@ describe('StepExecutor', () => {
       expect(agentType).toBe('ReaderAgent');
     });
 
-    it('should return UnknownAgent for unmapped steps', () => {
+    it('should map FINAL_APPROVAL to FinalApprovalAgent', () => {
       const agentType = executor.getAgentType(WorkflowStep.FINAL_APPROVAL);
-      expect(agentType).toBe('UnknownAgent');
+      expect(agentType).toBe('FinalApprovalAgent');
     });
   });
 

@@ -17,14 +17,15 @@ export class StepExecutor {
     [WorkflowStep.STYLE_UNIFICATION]: 'StyleConsistencyAgent',
     [WorkflowStep.CHARACTER_CONSISTENCY]: 'CharacterConsistencyAgent',
     [WorkflowStep.POLISH]: 'PolishAgent',
-    [WorkflowStep.READER_ASSESSMENT]: 'ReaderAgent'
+    [WorkflowStep.READER_ASSESSMENT]: 'ReaderAgent',
+    [WorkflowStep.FINAL_APPROVAL]: 'FinalApprovalAgent'
   };
 
   getAgentType(step: WorkflowStep): string {
     return this.stepAgentMapping[step] || 'UnknownAgent';
   }
 
-  async executeAgent(step: WorkflowStep, input: unknown): Promise<AgentCallResult> {
+  async executeAgent(step: WorkflowStep, input: Record<string, unknown>): Promise<AgentCallResult> {
     const agentType = this.getAgentType(step);
     const agentScript = this.getAgentScriptPath(agentType);
 
@@ -69,7 +70,7 @@ export class StepExecutor {
     return agentMap[agentType] || 'agents/src/main.py';
   }
 
-  private async callPythonAgent(scriptPath: string, input: unknown): Promise<any> {
+  private async callPythonAgent(scriptPath: string, input: Record<string, unknown>): Promise<any> {
     return new Promise((resolve, reject) => {
       const pythonProcess = spawn('python3', [scriptPath], {
         cwd: process.cwd()
