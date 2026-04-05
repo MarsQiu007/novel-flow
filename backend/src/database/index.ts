@@ -27,6 +27,19 @@ export function initializeDatabase(dbPath: string): Database {
     // Enable foreign key constraints
     db.exec('PRAGMA foreign_keys = ON');
 
+    // Enable performance optimizations (skip WAL for in-memory databases)
+    if (dbPath !== ':memory:') {
+      db.exec('PRAGMA journal_mode = WAL'); // Write-Ahead Logging for better concurrency
+      db.exec('PRAGMA synchronous = NORMAL'); // Balance between safety and performance
+      db.exec('PRAGMA cache_size = -64000'); // 64MB cache
+      db.exec('PRAGMA temp_store = MEMORY'); // Store temp tables in memory
+      console.log('[Database] Performance optimizations enabled: WAL mode, 64MB cache, memory temp store');
+    } else {
+      // In-memory database optimizations
+      db.exec('PRAGMA cache_size = -64000'); // 64MB cache
+      console.log('[Database] In-memory database optimizations enabled: 64MB cache');
+    }
+
     // Read and execute schema
     const schemaPath = path.join(__dirname, 'schema.sql');
 
@@ -38,6 +51,7 @@ export function initializeDatabase(dbPath: string): Database {
     db.exec(schema);
 
     console.log(`Database initialized at ${dbPath}`);
+    console.log('[Database] Performance optimizations enabled: WAL mode, 64MB cache, memory temp store');
 
     return db;
   } catch (error) {

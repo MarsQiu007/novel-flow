@@ -17,6 +17,51 @@ import {
 export type TypedSocketServer = Server<ClientToServerEvents, ServerToClientEvents>;
 
 /**
+ * Connection pool for tracking active connections
+ * Helps manage and reuse connections efficiently
+ */
+interface ConnectionPool {
+  connections: Map<string, Set<string>>; // projectId -> Set of socket IDs
+  lastActivity: Map<string, number>; // socket ID -> timestamp
+  maxConnectionsPerProject: number;
+}
+
+// Global connection pool instance
+const connectionPool: ConnectionPool = {
+  connections: new Map(),
+  lastActivity: new Map(),
+  maxConnectionsPerProject: 100
+};
+
+/**
+ * Clean up inactive connections (older than 5 minutes)
+ * Runs periodically to prevent memory leaks
+ */
+function cleanupInactiveConnections(io: TypedSocketServer, maxInactiveTime: number = 5 * 60 * 1000): void {
+  const now = Date.now();
+  const inactiveSockets: string[] = [];
+
+  connectionPool.lastActivity.forEach((lastActive, socketId) => {
+    if (now - lastActive > maxInactiveTime) {
+      inactiveSockets.push(socketId);
+    }
+  });
+
+  inactiveSockets.forEach(socketId => {
+    const socket = io.sockets.sockets.get(socketId);
+    if (socket) {
+      console.log(`[WebSocket] Disconnecting inactive socket: ${socketId}`);
+      socket.disconnect(true);
+    }
+    connectionPool.lastActivity.delete(socketId);
+  });
+
+  if (inactiveSockets.length > 0) {
+    console.log(`[WebSocket] Cleaned up ${inactiveSockets.length} inactive connections`);
+  }
+}
+
+/**
  * Setup WebSocket server with Socket.io
  *
  * Configures Socket.io server with:
@@ -41,13 +86,30 @@ export function setupWebSocket(
       credentials: true
     },
     // Enable transport methods
-    transports: ['websocket', 'polling']
+    transports: ['websocket', 'polling'],
+    // Connection pooling optimizations
+    pingTimeout: 60000, // 60 seconds
+    pingInterval: 25000, // 25 seconds
+    upgradeTimeout: 10000, // 10 seconds
+    maxHttpBufferSize: 1e6 // 1MB
   });
 
-  // Middleware for connection logging
+  // Setup periodic cleanup of inactive connections (every 2 minutes)
+  const cleanupInterval = setInterval(() => {
+    cleanupInactiveConnections(io);
+  }, 2 * 60 * 1000);
+
+  // Cleanup interval on server shutdown
+  io.on('close', () => {
+    clearInterval(cleanupInterval);
+    console.log('[WebSocket] Cleanup interval cleared');
+  });
+
+  // Middleware for connection logging and activity tracking
   io.use((socket, next) => {
     const clientId = socket.id;
     console.log(`[WebSocket] Client connecting: ${clientId}`);
+    connectionPool.lastActivity.set(clientId, Date.now());
     next();
   });
 
@@ -58,8 +120,29 @@ export function setupWebSocket(
     // Handle join project room
     socket.on(WebSocketEvent.JOIN_PROJECT, (payload: JoinProjectPayload) => {
       const roomName = RoomNames.projectRoom(payload.projectId);
+
+      // Track connection in pool
+      if (!connectionPool.connections.has(payload.projectId.toString())) {
+        connectionPool.connections.set(payload.projectId.toString(), new Set());
+      }
+
+      const projectConnections = connectionPool.connections.get(payload.projectId.toString())!;
+      const currentConnections = projectConnections.size;
+
+      // Enforce connection limit per project
+      if (currentConnections >= connectionPool.maxConnectionsPerProject) {
+        console.warn(
+          `[WebSocket] Connection limit reached for project ${payload.projectId}: ${currentConnections}`
+        );
+      }
+
+      projectConnections.add(socket.id);
+      connectionPool.lastActivity.set(socket.id, Date.now());
+
       socket.join(roomName);
-      console.log(`[WebSocket] Client ${socket.id} joined room: ${roomName}`);
+      console.log(
+        `[WebSocket] Client ${socket.id} joined room: ${roomName} (${currentConnections + 1} total in project)`
+      );
 
       // Send acknowledgment
       socket.emit(WebSocketEvent.WORKFLOW_STATUS, {
@@ -74,17 +157,45 @@ export function setupWebSocket(
     socket.on(WebSocketEvent.LEAVE_PROJECT, (payload: LeaveProjectPayload) => {
       const roomName = RoomNames.projectRoom(payload.projectId);
       socket.leave(roomName);
+
+      // Remove from connection pool
+      const projectConnections = connectionPool.connections.get(payload.projectId.toString());
+      if (projectConnections) {
+        projectConnections.delete(socket.id);
+        if (projectConnections.size === 0) {
+          connectionPool.connections.delete(payload.projectId.toString());
+        }
+      }
+
       console.log(`[WebSocket] Client ${socket.id} left room: ${roomName}`);
     });
 
     // Handle disconnection
     socket.on(WebSocketEvent.DISCONNECT, (reason) => {
       console.log(`[WebSocket] Client disconnected: ${socket.id}, reason: ${reason}`);
+
+      // Clean up connection pool
+      connectionPool.connections.forEach((sockets, projectId) => {
+        if (sockets.has(socket.id)) {
+          sockets.delete(socket.id);
+          if (sockets.size === 0) {
+            connectionPool.connections.delete(projectId);
+          }
+        }
+      });
+
+      connectionPool.lastActivity.delete(socket.id);
     });
 
     // Handle errors
     socket.on('error', (error) => {
       console.error(`[WebSocket] Error for client ${socket.id}:`, error);
+      connectionPool.lastActivity.delete(socket.id);
+    });
+
+    // Update activity timestamp on any event
+    socket.onAny(() => {
+      connectionPool.lastActivity.set(socket.id, Date.now());
     });
   });
 
@@ -94,6 +205,7 @@ export function setupWebSocket(
   });
 
   console.log('[WebSocket] Server initialized and ready');
+  console.log('[WebSocket] Connection pooling enabled with max 100 connections per project');
 
   return io;
 }

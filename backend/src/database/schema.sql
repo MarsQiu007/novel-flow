@@ -311,6 +311,20 @@ CREATE INDEX IF NOT EXISTS idx_token_usage_project ON token_usage_stats(project_
 CREATE INDEX IF NOT EXISTS idx_token_usage_model ON token_usage_stats(model_name);
 CREATE INDEX IF NOT EXISTS idx_iteration_project ON iteration_history(project_id);
 
+-- Additional performance indexes for frequently queried columns
+CREATE INDEX IF NOT EXISTS idx_novel_projects_status ON novel_projects(status);
+CREATE INDEX IF NOT EXISTS idx_novel_projects_created_at ON novel_projects(created_at);
+CREATE INDEX IF NOT EXISTS idx_volumes_status ON volumes(status);
+CREATE INDEX IF NOT EXISTS idx_volumes_volume_number ON volumes(volume_number);
+CREATE INDEX IF NOT EXISTS idx_chapters_phase ON chapters(phase);
+CREATE INDEX IF NOT EXISTS idx_chapters_chapter_number ON chapters(chapter_number);
+CREATE INDEX IF NOT EXISTS idx_chapter_contents_chapter_id ON chapter_contents(chapter_id);
+CREATE INDEX IF NOT EXISTS idx_characters_project_id ON characters(project_id);
+CREATE INDEX IF NOT EXISTS idx_outlines_project_id ON outlines(project_id);
+CREATE INDEX IF NOT EXISTS idx_agent_outputs_timestamp ON agent_outputs(generation_timestamp);
+CREATE INDEX IF NOT EXISTS idx_iteration_chapter_id ON iteration_history(chapter_id);
+CREATE INDEX IF NOT EXISTS idx_iteration_agent_type ON iteration_history(agent_type);
+
 -- Workflow步骤追踪表
 CREATE TABLE IF NOT EXISTS workflow_steps (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -357,3 +371,7 @@ CREATE INDEX IF NOT EXISTS idx_workflow_steps_project ON workflow_steps(project_
 CREATE INDEX IF NOT EXISTS idx_workflow_steps_status ON workflow_steps(status);
 CREATE INDEX IF NOT EXISTS idx_validation_results_step ON validation_results(step_id);
 CREATE INDEX IF NOT EXISTS idx_rollback_history_project ON rollback_history(project_id);
+
+-- Additional indexes for workflow optimization
+CREATE INDEX IF NOT EXISTS idx_workflow_steps_step_number ON workflow_steps(step_number);
+CREATE INDEX IF NOT EXISTS idx_workflow_steps_agent_type ON workflow_steps(agent_type);
