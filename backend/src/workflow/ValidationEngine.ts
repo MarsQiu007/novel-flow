@@ -1,14 +1,66 @@
 // backend/src/workflow/ValidationEngine.ts
 
-import { ValidationResult, WorkflowStep } from './types.js';
+import { ValidationResult, WorkflowStep, Outline, Characters, Volume, Chapter, WorldSetting } from './types.js';
 
+/**
+ * Validation rules constants
+ * Extracts magic numbers into named constants for maintainability
+ */
+const VALIDATION_RULES = {
+  MIN_PLOT_LENGTH: 500,
+  MIN_CORE_CHARACTERS: 3,
+  MIN_RELATIONSHIPS: 5,
+  MIN_CORE_EVENT_LENGTH: 100,
+  MIN_CHAPTER_WORDS: 2800,
+  MAX_CHAPTER_WORDS: 4500,
+  QUALITY_THRESHOLDS: {
+    OUTLINE_BASE: 70,
+    CHARACTER_BASE: 75,
+    VOLUME: 85,
+    CHAPTER: 80,
+    OPTIMIZATION: 70
+  }
+} as const;
+
+/**
+ * ValidationEngine
+ *
+ * Responsible for validating workflow outputs at each step.
+ * Ensures quality standards are met before proceeding to the next step.
+ *
+ * @example
+ * ```typescript
+ * const engine = new ValidationEngine();
+ * const result = engine.validateOutline(outline, 4);
+ * if (!result.passed) {
+ *   console.log('Validation failed:', result.issues);
+ * }
+ * ```
+ */
 export class ValidationEngine {
-  validateOutline(outline: any, plannedVolumes: number): ValidationResult {
+  /**
+   * Validates an outline against quality standards
+   *
+   * @param outline - The outline to validate
+   * @param plannedVolumes - Expected number of volumes
+   * @returns ValidationResult with pass/fail status, issues, and quality score
+   *
+   * Validation rules:
+   * - Main plot must be at least 500 characters
+   * - World setting must include era, geography, society, and power system
+   * - Volume count must match planned volumes
+   */
+  validateOutline(outline: Outline | null | undefined, plannedVolumes: number): ValidationResult {
     const issues: string[] = [];
 
+    // Null check
+    if (!outline) {
+      return { passed: false, issues: ['Outline is required'], qualityScore: 0 };
+    }
+
     // Check main plot length
-    if (!outline.mainPlot || outline.mainPlot.length < 500) {
-      issues.push('Main plot must be at least 500 characters');
+    if (!outline.mainPlot || outline.mainPlot.length < VALIDATION_RULES.MIN_PLOT_LENGTH) {
+      issues.push(`Main plot must be at least ${VALIDATION_RULES.MIN_PLOT_LENGTH} characters`);
     }
 
     // Check world setting completeness
@@ -27,15 +79,31 @@ export class ValidationEngine {
     return { passed, issues, qualityScore };
   }
 
-  validateCharacters(characters: any): ValidationResult {
+  /**
+   * Validates character designs against quality standards
+   *
+   * @param characters - The character data to validate
+   * @returns ValidationResult with pass/fail status, issues, and quality score
+   *
+   * Validation rules:
+   * - Must have a protagonist with name, age, personality, background, abilities, and growthGoal
+   * - Must have at least 3 core characters
+   * - Must have at least 5 relationship lines
+   */
+  validateCharacters(characters: Characters | null | undefined): ValidationResult {
     const issues: string[] = [];
+
+    // Null check
+    if (!characters) {
+      return { passed: false, issues: ['Characters are required'], qualityScore: 0 };
+    }
 
     // Check protagonist exists
     if (!characters.protagonist) {
       issues.push('Must have a protagonist');
     } else {
       // Check protagonist profile completeness
-      const requiredFields = ['name', 'age', 'personality', 'background', 'abilities', 'growthGoal'];
+      const requiredFields = ['name', 'age', 'personality', 'background', 'abilities', 'growthGoal'] as const;
       for (const field of requiredFields) {
         if (!characters.protagonist[field]) {
           issues.push(`Protagonist must have ${field}`);
@@ -44,13 +112,13 @@ export class ValidationEngine {
     }
 
     // Check core characters count
-    if (!characters.coreCharacters || characters.coreCharacters.length < 3) {
-      issues.push('Must have at least 3 core characters');
+    if (!characters.coreCharacters || characters.coreCharacters.length < VALIDATION_RULES.MIN_CORE_CHARACTERS) {
+      issues.push(`Must have at least ${VALIDATION_RULES.MIN_CORE_CHARACTERS} core characters`);
     }
 
     // Check relationships count
-    if (!characters.relationships || characters.relationships.length < 5) {
-      issues.push('Must have at least 5 relationship lines');
+    if (!characters.relationships || characters.relationships.length < VALIDATION_RULES.MIN_RELATIONSHIPS) {
+      issues.push(`Must have at least ${VALIDATION_RULES.MIN_RELATIONSHIPS} relationship lines`);
     }
 
     const passed = issues.length === 0;
@@ -59,8 +127,26 @@ export class ValidationEngine {
     return { passed, issues, qualityScore };
   }
 
-  validateVolume(volume: any): ValidationResult {
+  /**
+   * Validates a volume structure against quality standards
+   *
+   * @param volume - The volume data to validate
+   * @returns ValidationResult with pass/fail status, issues, and quality score
+   *
+   * Validation rules:
+   * - Must have complete arc structure (起承转合)
+   * - Must have at least 1 chapter
+   * - Word count must be within target range (min, max, optimal)
+   * - Must have a turning point
+   * - Must have a climax
+   */
+  validateVolume(volume: Volume | null | undefined): ValidationResult {
     const issues: string[] = [];
+
+    // Null check
+    if (!volume) {
+      return { passed: false, issues: ['Volume is required'], qualityScore: 0 };
+    }
 
     // Check complete arc structure
     if (!volume.structure || !volume.structure.hasCompleteArc) {
@@ -88,22 +174,38 @@ export class ValidationEngine {
     }
 
     const passed = issues.length === 0;
-    const qualityScore = passed ? 85 : 50;
+    const qualityScore = passed ? VALIDATION_RULES.QUALITY_THRESHOLDS.VOLUME : 50;
 
     return { passed, issues, qualityScore };
   }
 
-  validateChapter(chapter: any): ValidationResult {
+  /**
+   * Validates a chapter against quality standards
+   *
+   * @param chapter - The chapter data to validate
+   * @returns ValidationResult with pass/fail status, issues, and quality score
+   *
+   * Validation rules:
+   * - Must have core event description (at least 100 characters)
+   * - Word count must be between 2800-4500
+   * - Must include dialogue
+   */
+  validateChapter(chapter: Chapter | null | undefined): ValidationResult {
     const issues: string[] = [];
 
+    // Null check
+    if (!chapter) {
+      return { passed: false, issues: ['Chapter is required'], qualityScore: 0 };
+    }
+
     // Check core event
-    if (!chapter.coreEvent || chapter.coreEvent.length < 100) {
-      issues.push('Chapter must have core event description (至少100字)');
+    if (!chapter.coreEvent || chapter.coreEvent.length < VALIDATION_RULES.MIN_CORE_EVENT_LENGTH) {
+      issues.push(`Chapter must have core event description (至少${VALIDATION_RULES.MIN_CORE_EVENT_LENGTH}字)`);
     }
 
     // Check word count in range
-    if (!chapter.wordCount || chapter.wordCount < 2800 || chapter.wordCount > 4500) {
-      issues.push('Chapter word count must be 2800-4500');
+    if (!chapter.wordCount || chapter.wordCount < VALIDATION_RULES.MIN_CHAPTER_WORDS || chapter.wordCount > VALIDATION_RULES.MAX_CHAPTER_WORDS) {
+      issues.push(`Chapter word count must be ${VALIDATION_RULES.MIN_CHAPTER_WORDS}-${VALIDATION_RULES.MAX_CHAPTER_WORDS}`);
     }
 
     // Check dialogue exists
@@ -112,11 +214,19 @@ export class ValidationEngine {
     }
 
     const passed = issues.length === 0;
-    const qualityScore = passed ? 80 : 50;
+    const qualityScore = passed ? VALIDATION_RULES.QUALITY_THRESHOLDS.CHAPTER : 50;
 
     return { passed, issues, qualityScore };
   }
 
+  /**
+   * Routes validation to the appropriate method based on workflow step
+   *
+   * @param step - The current workflow step
+   * @param output - The output data to validate (type depends on step)
+   * @param context - Optional context data (e.g., plannedVolumes for outline validation)
+   * @returns ValidationResult with pass/fail status, issues, and quality score
+   */
   validate(step: WorkflowStep, output: any, context?: any): ValidationResult {
     switch (step) {
       case WorkflowStep.OUTLINE_GENERATION:
@@ -132,34 +242,68 @@ export class ValidationEngine {
         return this.validateChapter(output);
       default:
         // Optimization steps - basic quality check
-        const qualityScore = output.qualityScore || 75;
+        const qualityScore = output?.qualityScore || 75;
         return {
-          passed: qualityScore >= 70,
-          issues: qualityScore < 70 ? ['Quality score below threshold'] : [],
+          passed: qualityScore >= VALIDATION_RULES.QUALITY_THRESHOLDS.OPTIMIZATION,
+          issues: qualityScore < VALIDATION_RULES.QUALITY_THRESHOLDS.OPTIMIZATION ? ['Quality score below threshold'] : [],
           qualityScore
         };
     }
   }
 
-  private isWorldSettingComplete(setting: any): boolean {
-    return setting.era && setting.geography && setting.society && setting.powerSystem;
+  /**
+   * Checks if a world setting has all required fields
+   *
+   * @param setting - The world setting to check
+   * @returns true if all required fields are present
+   */
+  private isWorldSettingComplete(setting: WorldSetting | null | undefined): boolean {
+    return !!(setting?.era && setting.geography && setting.society && setting.powerSystem);
   }
 
-  private isWordCountInRange(wordCount: any): boolean {
-    return wordCount.min && wordCount.max && wordCount.optimal;
+  /**
+   * Checks if word count object has valid structure
+   *
+   * @param wordCount - The word count object to check
+   * @returns true if min, max, and optimal are present
+   */
+  private isWordCountInRange(wordCount: { min: number; max: number; optimal: number } | null | undefined): boolean {
+    return !!(wordCount?.min && wordCount.max && wordCount.optimal);
   }
 
-  private calculateOutlineScore(outline: any): number {
-    let score = 70;
+  /**
+   * Calculates quality score for outline
+   *
+   * @param outline - The outline to score
+   * @returns Quality score between 0-100
+   *
+   * Scoring criteria:
+   * - Base score: 70
+   * - +10 if main plot > 1000 characters
+   * - +10 if world setting details > 5
+   */
+  private calculateOutlineScore(outline: Outline): number {
+    let score = VALIDATION_RULES.QUALITY_THRESHOLDS.OUTLINE_BASE;
     if (outline.mainPlot.length > 1000) score += 10;
-    if (outline.worldSetting.details > 5) score += 10;
+    if (outline.worldSetting.details && outline.worldSetting.details > 5) score += 10;
     return Math.min(score, 100);
   }
 
-  private calculateCharacterScore(characters: any): number {
-    let score = 75;
-    if (characters.coreCharacters.length > 5) score += 5;
-    if (characters.relationships.length > 8) score += 5;
+  /**
+   * Calculates quality score for characters
+   *
+   * @param characters - The character data to score
+   * @returns Quality score between 0-100
+   *
+   * Scoring criteria:
+   * - Base score: 75
+   * - +5 if core characters > 5
+   * - +5 if relationships > 8
+   */
+  private calculateCharacterScore(characters: Characters): number {
+    let score = VALIDATION_RULES.QUALITY_THRESHOLDS.CHARACTER_BASE;
+    if (characters.coreCharacters && characters.coreCharacters.length > 5) score += 5;
+    if (characters.relationships && characters.relationships.length > 8) score += 5;
     return Math.min(score, 100);
   }
 }

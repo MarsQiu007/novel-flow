@@ -66,3 +66,48 @@ export interface WorkflowResult {
   rollbackCount: number;
   finalQuality: number;
 }
+
+// Domain interfaces for validation inputs
+
+export interface WorldSetting {
+  era: string;
+  geography: string;
+  society: string;
+  powerSystem: string;
+  details?: number;
+}
+
+export interface Outline {
+  mainPlot: string;
+  worldSetting: WorldSetting;
+  volumeCount: number;
+}
+
+export interface Character {
+  name: string;
+  age?: number;
+  personality?: string;
+  background?: string;
+  abilities?: string[];
+  growthGoal?: string;
+}
+
+export interface Characters {
+  protagonist: Character | null;
+  coreCharacters: any[];
+  relationships: any[];
+}
+
+export interface Volume {
+  structure?: { hasCompleteArc: boolean };
+  chapterCount: number;
+  wordCount?: { min: number; max: number; optimal: number };
+  hasTurningPoint: boolean;
+  hasClimax: boolean;
+}
+
+export interface Chapter {
+  coreEvent: string;
+  wordCount: number;
+  hasDialogue: boolean;
+}
