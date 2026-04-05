@@ -1,0 +1,68 @@
+// backend/src/workflow/types.ts
+
+export enum WorkflowStep {
+  OUTLINE_GENERATION = 1,
+  CHARACTER_DESIGN = 2,
+  VOLUME_PLANNING = 3,
+  VOLUME_CONTENT_GENERATION = 4,
+  CHAPTER_PLANNING = 5,
+  CHAPTER_CONTENT_GENERATION = 6,
+  CHAPTER_TEXT_GENERATION = 7,
+  PLOT_OPTIMIZATION = 8,
+  STYLE_UNIFICATION = 9,
+  CHARACTER_CONSISTENCY = 10,
+  POLISH = 11,
+  READER_ASSESSMENT = 12,
+  FINAL_APPROVAL = 13
+}
+
+export enum WorkflowStatus {
+  PENDING = 'pending',
+  RUNNING = 'running',
+  COMPLETED = 'completed',
+  FAILED = 'failed',
+  ROLLBACK = 'rollback',
+  PAUSED = 'paused'
+}
+
+export interface WorkflowState {
+  projectId: number;
+  currentStep: WorkflowStep;
+  status: WorkflowStatus;
+  stepHistory: StepRecord[];
+  rollbackHistory: RollbackRecord[];
+  iterationCount: Map<WorkflowStep, number>;
+}
+
+export interface StepRecord {
+  stepId: number;
+  step: WorkflowStep;
+  status: WorkflowStatus;
+  agentType: string;
+  qualityScore?: number;
+  startedAt: number;
+  completedAt?: number;
+}
+
+export interface RollbackRecord {
+  id: number;
+  projectId: number;
+  fromStep: WorkflowStep;
+  toStep: WorkflowStep;
+  reason: string;
+  rollbackAt: number;
+}
+
+export interface ValidationResult {
+  passed: boolean;
+  issues: string[];
+  qualityScore: number;
+}
+
+export interface WorkflowResult {
+  success: boolean;
+  stepsCompleted: number;
+  totalIterations: number;
+  rollbackCount: number;
+  finalQuality: number;
+}
