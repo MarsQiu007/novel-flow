@@ -1,6 +1,6 @@
 // backend/src/workflow/ValidationEngine.ts
 
-import { ValidationResult, WorkflowStep, Outline, Characters, Volume, Chapter, WorldSetting } from './types.js';
+import { ValidationResult, WorkflowStep, Outline, Characters, Volume, Chapter, WorldSetting, CharacterRelation } from './types.js';
 
 /**
  * Validation rules constants
@@ -21,6 +21,14 @@ const VALIDATION_RULES = {
     OPTIMIZATION: 70
   }
 } as const;
+
+/**
+ * Context object for validation methods
+ */
+export interface ValidationContext {
+  plannedVolumes?: number;
+  [key: string]: unknown;
+}
 
 /**
  * ValidationEngine
@@ -227,7 +235,11 @@ export class ValidationEngine {
    * @param context - Optional context data (e.g., plannedVolumes for outline validation)
    * @returns ValidationResult with pass/fail status, issues, and quality score
    */
-  validate(step: WorkflowStep, output: any, context?: any): ValidationResult {
+  validate(
+    step: WorkflowStep,
+    output: Outline | Characters | Volume | Chapter | unknown,
+    context?: ValidationContext
+  ): ValidationResult {
     switch (step) {
       case WorkflowStep.OUTLINE_GENERATION:
         return this.validateOutline(output, context?.plannedVolumes || 4);

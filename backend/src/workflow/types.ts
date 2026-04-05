@@ -92,10 +92,16 @@ export interface Character {
   growthGoal?: string;
 }
 
+export interface CharacterRelation {
+  from: string;
+  to: string;
+  type: string;
+}
+
 export interface Characters {
   protagonist: Character | null;
-  coreCharacters: any[];
-  relationships: any[];
+  coreCharacters: Character[];
+  relationships: CharacterRelation[];
 }
 
 export interface Volume {
