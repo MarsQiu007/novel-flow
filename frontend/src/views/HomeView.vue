@@ -12,6 +12,9 @@
       <button @click="goToNewProject" class="btn-primary">
         ✨ 开始创作
       </button>
+      <button @click="goToSettings" class="btn-secondary">
+        ⚙️ 设置
+      </button>
     </div>
 
     <div class="features">
@@ -38,6 +41,10 @@ const router = useRouter()
 
 function goToNewProject() {
   router.push('/project/new')
+}
+
+function goToSettings() {
+  router.push('/settings')
 }
 </script>
 
@@ -91,6 +98,22 @@ function goToNewProject() {
 .btn-primary:hover {
   transform: translateY(-2px);
   box-shadow: 0 4px 12px rgba(66, 184, 131, 0.4);
+}
+
+.btn-secondary {
+  background: white;
+  color: #35495e;
+  border: 2px solid #35495e;
+  padding: 1rem 3rem;
+  font-size: 1.2rem;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: transform 0.2s, box-shadow 0.2s;
+}
+
+.btn-secondary:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 4px 12px rgba(53, 73, 94, 0.2);
 }
 
 .features {

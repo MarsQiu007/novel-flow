@@ -16,6 +16,8 @@ export interface CreateProjectInput {
   genre: string
   targetWordCount: number
   userInput: string
+  outputDirectory?: string
+  exportFormat?: string
 }
 
 // Agent types

@@ -52,6 +52,26 @@
         <span class="hint">详细描述有助于AI生成更符合您期望的内容</span>
       </div>
 
+      <div class="form-group">
+        <label for="outputDirectory">输出目录</label>
+        <input
+          id="outputDirectory"
+          v-model="form.outputDirectory"
+          type="text"
+          placeholder="/path/to/novels/my-novel"
+        />
+        <span class="hint">小说文件将保存到此目录（留空则使用默认目录）</span>
+      </div>
+
+      <div class="form-group">
+        <label for="exportFormat">导出格式</label>
+        <select id="exportFormat" v-model="form.exportFormat">
+          <option value="markdown">Markdown (.md)</option>
+          <option value="txt">纯文本 (.txt)</option>
+        </select>
+        <span class="hint">选择章节内容的导出格式</span>
+      </div>
+
       <div class="form-actions">
         <button type="button" @click="cancel" class="btn-secondary">
           取消
@@ -76,7 +96,9 @@ const form = reactive({
   name: '',
   genre: '玄幻',
   targetWordCount: 1200000,
-  userInput: ''
+  userInput: '',
+  outputDirectory: '',
+  exportFormat: 'markdown'
 })
 
 const isSubmitting = ref(false)
