@@ -1,6 +1,6 @@
 // backend/src/workflow/ValidationEngine.ts
 
-import { ValidationResult, WorkflowStep, Outline, Characters, Volume, Chapter, WorldSetting, CharacterRelation } from './types.js';
+import { ValidationResult, WorkflowStep, Outline, Characters, Volume, Chapter, WorldSetting } from './types.js';
 
 /**
  * Validation rules constants
@@ -242,23 +242,29 @@ export class ValidationEngine {
   ): ValidationResult {
     switch (step) {
       case WorkflowStep.OUTLINE_GENERATION:
-        return this.validateOutline(output, context?.plannedVolumes || 4);
+        return this.validateOutline(output as Outline, context?.plannedVolumes || 4);
+
       case WorkflowStep.CHARACTER_DESIGN:
-        return this.validateCharacters(output);
+        return this.validateCharacters(output as Characters);
+
       case WorkflowStep.VOLUME_PLANNING:
       case WorkflowStep.VOLUME_CONTENT_GENERATION:
-        return this.validateVolume(output);
+        return this.validateVolume(output as Volume);
+
       case WorkflowStep.CHAPTER_PLANNING:
       case WorkflowStep.CHAPTER_CONTENT_GENERATION:
       case WorkflowStep.CHAPTER_TEXT_GENERATION:
-        return this.validateChapter(output);
+        return this.validateChapter(output as Chapter);
+
       default:
-        // Optimization steps - basic quality check
-        const qualityScore = output?.qualityScore || 75;
+        // Optimization steps
+        const outputObj = output as { qualityScore?: number };
         return {
-          passed: qualityScore >= VALIDATION_RULES.QUALITY_THRESHOLDS.OPTIMIZATION,
-          issues: qualityScore < VALIDATION_RULES.QUALITY_THRESHOLDS.OPTIMIZATION ? ['Quality score below threshold'] : [],
-          qualityScore
+          passed: (outputObj.qualityScore || 75) >= VALIDATION_RULES.QUALITY_THRESHOLDS.OPTIMIZATION,
+          issues: (outputObj.qualityScore || 75) < VALIDATION_RULES.QUALITY_THRESHOLDS.OPTIMIZATION
+            ? ['Quality score below threshold']
+            : [],
+          qualityScore: outputObj.qualityScore || 75
         };
     }
   }
