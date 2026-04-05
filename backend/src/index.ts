@@ -4,6 +4,9 @@ import { createApp } from './app.js';
 import { initializeDatabase } from './database/index.js';
 import { setupWebSocket } from './websocket/handler.js';
 import { createNovelsRouter } from './routes/novels.js';
+import { createChaptersRouter } from './routes/chapters.js';
+import { createOutlinesRouter } from './routes/outlines.js';
+import { createCharactersRouter } from './routes/characters.js';
 
 const PORT = process.env.PORT || 3000;
 const DATABASE_PATH = process.env.DATABASE_PATH || './data/novel-flow.db';
@@ -23,6 +26,17 @@ const io = setupWebSocket(httpServer, CORS_ORIGIN);
 if (db && io) {
   const novelsRouter = createNovelsRouter(db, io);
   app.use('/api/novels', novelsRouter);
+}
+
+// 挂载其他API路由
+if (db) {
+  const chaptersRouter = createChaptersRouter(db);
+  const outlinesRouter = createOutlinesRouter(db);
+  const charactersRouter = createCharactersRouter(db);
+
+  app.use('/api/chapters', chaptersRouter);
+  app.use('/api/outlines', outlinesRouter);
+  app.use('/api/characters', charactersRouter);
 }
 
 // 404处理 - 必须在所有路由之后
