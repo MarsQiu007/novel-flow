@@ -10,6 +10,7 @@ export interface Project {
   createdAt: number;
   updatedAt: number;
   userInput: string;
+  outputDirectory: string;
 }
 
 export interface CreateProjectInput {
@@ -17,4 +18,5 @@ export interface CreateProjectInput {
   genre: string;
   targetWordCount: number;
   userInput: string;
+  outputDirectory?: string;
 }

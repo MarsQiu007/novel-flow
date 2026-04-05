@@ -5,6 +5,7 @@ import { Server } from 'socket.io';
 import { ValidationEngine } from './ValidationEngine.js';
 import { RollbackEngine } from './RollbackEngine.js';
 import { StepExecutor } from './StepExecutor.js';
+import { FileManager } from '../services/FileManager.js';
 import {
   WorkflowStep,
   WorkflowStatus,
@@ -52,6 +53,7 @@ export class WorkflowEngine {
   private validator: ValidationEngine;
   private rollbackEngine: RollbackEngine;
   private executor: StepExecutor;
+  private fileManager: FileManager;
   private state: WorkflowState;
 
   /** Maximum number of iterations allowed per step before pausing */
@@ -80,6 +82,7 @@ export class WorkflowEngine {
     this.validator = new ValidationEngine();
     this.rollbackEngine = new RollbackEngine();
     this.executor = new StepExecutor();
+    this.fileManager = new FileManager(db);
     this.state = this.initializeState();
   }
 
@@ -306,7 +309,9 @@ export class WorkflowEngine {
       lastValidation = validation;
 
       if (validation.passed) {
-        // Validation passed - record and proceed
+        // Validation passed - write files, record and proceed
+        await this.writeOutputFiles(step, lastOutput, input);
+
         const stepRecord: StepRecord = {
           stepId: 0,
           step,
@@ -375,6 +380,88 @@ export class WorkflowEngine {
       status: WorkflowStatus.FAILED,
       qualityScore: 0,
       iterations
+    };
+  }
+
+  /**
+   * Write output files after step completion
+   *
+   * @param step - Workflow step
+   * @param output - Step output data
+   * @param input - Input data
+   */
+  private async writeOutputFiles(step: WorkflowStep, output: any, input: Record<string, unknown>): Promise<void> {
+    const projectId = this.state.projectId;
+
+    try {
+      // Ensure project directory exists
+      const project = await this.getProjectData(projectId);
+      const directoryExists = await this.fileManager.projectDirectoryExists(projectId);
+      if (!directoryExists) {
+        await this.fileManager.createProjectDirectory(project);
+      }
+
+      // Write files based on step type
+      switch (step) {
+        case WorkflowStep.OUTLINE_GENERATION:
+          if (output.outline) {
+            await this.fileManager.writeOutline(projectId, output.outline);
+          }
+          break;
+
+        case WorkflowStep.CHARACTER_DESIGN:
+          if (output.characters) {
+            await this.fileManager.writeCharacters(projectId, output.characters);
+          }
+          break;
+
+        case WorkflowStep.CHAPTER_TEXT_GENERATION:
+          if (output.volumeNum && output.chapterNum && output.chapter && output.chapterText) {
+            await this.fileManager.writeChapter(
+              projectId,
+              output.volumeNum,
+              output.chapterNum,
+              output.chapter,
+              output.chapterText
+            );
+          }
+          break;
+
+        case WorkflowStep.FINAL_APPROVAL:
+          // Export full novel on final approval
+          await this.fileManager.exportFullNovel(projectId);
+          break;
+      }
+    } catch (error) {
+      console.error(`[WorkflowEngine] Error writing output files for step ${step}:`, error);
+      // Don't fail workflow on file writing errors - files are supplementary
+    }
+  }
+
+  /**
+   * Get project data from database
+   *
+   * @param projectId - Project ID
+   * @returns Project data
+   */
+  private async getProjectData(projectId: number): Promise<any> {
+    const row = this.db.prepare('SELECT * FROM novel_projects WHERE id = ?').get(projectId) as any;
+    if (!row) {
+      throw new Error(`Project ${projectId} not found`);
+    }
+    return {
+      id: row.id,
+      name: row.name,
+      genre: row.genre,
+      targetWordCountMin: row.target_word_count_min,
+      targetWordCountMax: row.target_word_count_max,
+      targetWordCountOptimal: row.target_word_count_optimal,
+      actualWordCount: row.actual_word_count,
+      status: row.status,
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+      userInput: row.user_input,
+      outputDirectory: row.output_directory || './novels'
     };
   }
 
@@ -602,13 +689,14 @@ export class WorkflowEngine {
   private createProject(projectId: number, input: Record<string, unknown>): void {
     const stmt = this.db.prepare(
       `INSERT OR IGNORE INTO novel_projects
-       (id, name, genre, target_word_count_min, target_word_count_max, target_word_count_optimal, user_input, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+       (id, name, genre, target_word_count_min, target_word_count_max, target_word_count_optimal, user_input, output_directory, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     );
     const name = (input.name as string) || `Novel ${projectId}`;
     const genre = (input.genre as string) || 'fantasy';
     const targetWordCount = (input.targetWordCount as number) || 200000;
     const userInput = (input.userInput as string) || 'A fantasy novel';
+    const outputDirectory = (input.outputDirectory as string) || './novels';
     stmt.run(
       projectId,
       name,
@@ -617,6 +705,7 @@ export class WorkflowEngine {
       targetWordCount + 10000,
       targetWordCount,
       userInput,
+      outputDirectory,
       Date.now(),
       Date.now()
     );

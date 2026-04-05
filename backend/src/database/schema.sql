@@ -17,6 +17,7 @@ CREATE TABLE IF NOT EXISTS novel_projects (
     created_at INTEGER NOT NULL,
     updated_at INTEGER NOT NULL,
     user_input TEXT NOT NULL,
+    output_directory TEXT NOT NULL DEFAULT './novels',
     CHECK (target_word_count_min <= target_word_count_max),
     CHECK (target_word_count_optimal BETWEEN target_word_count_min AND target_word_count_max),
     CHECK (actual_word_count >= 0),

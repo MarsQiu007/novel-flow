@@ -6,6 +6,7 @@ export interface CreateNovelInput {
   genre: string;
   targetWordCount: number;
   chapterCount: number;
+  outputDirectory?: string;
   [key: string]: unknown; // Add index signature for compatibility
 }
 
