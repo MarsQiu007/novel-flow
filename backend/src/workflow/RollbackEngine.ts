@@ -22,7 +22,8 @@ export class RollbackEngine {
    * @param reason - The reason for rollback (e.g., 'style_problem', 'character_problem')
    * @returns The target workflow step to rollback to, defaults to OUTLINE_GENERATION if reason is not recognized
    */
-  decideRollbackTarget(currentStep: WorkflowStep, reason: string): WorkflowStep {
+  decideRollbackTarget(_currentStep: WorkflowStep, reason: string): WorkflowStep {
+    // currentStep is intentionally not used - rollback target depends only on problem type
     const target = this.rollbackMapping[reason as keyof typeof this.rollbackMapping];
     return target || WorkflowStep.OUTLINE_GENERATION;
   }
