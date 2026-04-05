@@ -94,6 +94,7 @@ function formatProject(row: any): Project {
     status: row.status,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
-    userInput: row.user_input
+    userInput: row.user_input,
+    outputDirectory: row.output_directory
   };
 }
