@@ -1,0 +1,87 @@
+/* 全局输入框样式修复 */
+
+/* 确保所有输入框文字可见且光标清晰 */
+input[type="text"],
+input[type="password"],
+input[type="email"],
+input[type="url"],
+input[type="number"],
+input[type="search"],
+input[type="tel"],
+textarea,
+select {
+  color: #2c3e50 !important;
+  caret-color: #42b883 !important;
+}
+
+input[type="text"]:focus,
+input[type="password"]:focus,
+input[type="email"]:focus,
+input[type="url"]:focus,
+input[type="number"]:focus,
+input[type="search"]:focus,
+input[type="tel"]:focus,
+textarea:focus,
+select:focus {
+  color: #2c3e50 !important;
+  caret-color: #42b883 !important;
+}
+
+/* Placeholder样式 */
+input::placeholder,
+textarea::placeholder {
+  color: #bbb !important;
+  opacity: 1;
+}
+
+input::-webkit-input-placeholder,
+textarea::-webkit-input-placeholder {
+  color: #bbb !important;
+}
+
+input::-moz-placeholder,
+textarea::-moz-placeholder {
+  color: #bbb !important;
+}
+
+input:-ms-input-placeholder,
+textarea:-ms-input-placeholder {
+  color: #bbb !important;
+}
+
+/* 禁用状态 */
+input:disabled,
+textarea:disabled,
+select:disabled {
+  color: #999 !important;
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+/* 只读状态 */
+input:read-only,
+textarea:read-only {
+  color: #666 !important;
+  cursor: default;
+}
+
+/* 数字输入框spinner样式优化 */
+input[type="number"]::-webkit-inner-spin-button,
+input[type="number"]::-webkit-outer-spin-button {
+  height: auto;
+}
+
+/* 光标闪烁动画 */
+@keyframes blink {
+  0%, 50% {
+    opacity: 1;
+  }
+  51%, 100% {
+    opacity: 0;
+  }
+}
+
+input:focus,
+textarea:focus {
+  animation: none;
+}

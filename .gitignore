@@ -7,23 +7,28 @@ __pycache__/
 venv/
 .venv/
 
-# Environment
+# Environment - Local config files (DO NOT COMMIT)
 .env
 .env.local
 .env.*.local
+backend/.env
+frontend/.env
 
-# Database
+# Database - User data
 *.db
 *.sqlite
 *.sqlite3
 data/
 
-# Logs
+# Logs - Runtime logs
 logs/
 *.log
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
+
+# PID files - Process tracking
+.pids/
 
 # IDE
 .vscode/
@@ -53,3 +58,8 @@ build/
 test-results/
 playwright-report/
 playwright/.cache/
+
+# Test scripts (generated during debugging)
+test-*.sh
+check-*.sh
+diagnose-*.sh

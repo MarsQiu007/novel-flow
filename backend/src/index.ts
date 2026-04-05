@@ -8,10 +8,13 @@ import { createChaptersRouter } from './routes/chapters.js';
 import { createOutlinesRouter } from './routes/outlines.js';
 import { createCharactersRouter } from './routes/characters.js';
 import { createSettingsRouter } from './routes/settings.js';
+import { createModelsRouter } from './routes/models.js';
+import { createFilesystemRouter } from './routes/filesystem.js';
 
 const PORT = process.env.PORT || 3000;
+const HOST = process.env.HOST || '0.0.0.0'; // 默认支持局域网访问
 const DATABASE_PATH = process.env.DATABASE_PATH || './data/novel-flow.db';
-const CORS_ORIGIN = process.env.CORS_ORIGIN || 'http://localhost:5173';
+const CORS_ORIGIN = process.env.CORS_ORIGIN || '*'; // 默认允许所有来源（开发环境）
 
 // 初始化数据库
 const db = initializeDatabase(DATABASE_PATH);
@@ -35,12 +38,17 @@ if (db) {
   const outlinesRouter = createOutlinesRouter(db);
   const charactersRouter = createCharactersRouter(db);
   const settingsRouter = createSettingsRouter(db);
+  const modelsRouter = createModelsRouter(db);
 
   app.use('/api/chapters', chaptersRouter);
   app.use('/api/outlines', outlinesRouter);
   app.use('/api/characters', charactersRouter);
   app.use('/api/settings', settingsRouter);
+  app.use('/api/models', modelsRouter);
 }
+
+// Filesystem router doesn't need database
+app.use('/api/filesystem', createFilesystemRouter());
 
 // 404处理 - 必须在所有路由之后
 app.use((req: any, res: any) => {
@@ -48,10 +56,11 @@ app.use((req: any, res: any) => {
 });
 
 // 启动服务器
-httpServer.listen(PORT, () => {
-  console.log(`🚀 Server running on port ${PORT}`);
+httpServer.listen(Number(PORT), HOST, () => {
+  console.log(`🚀 Server running on http://${HOST}:${PORT}`);
   console.log(`📚 Database: ${DATABASE_PATH}`);
   console.log(`🔌 WebSocket enabled`);
+  console.log(`🌐 Accessible from network: ${HOST === '0.0.0.0' ? 'Yes' : 'No (localhost only)'}`);
 });
 
 // 优雅关闭

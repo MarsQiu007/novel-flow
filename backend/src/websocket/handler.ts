@@ -71,17 +71,23 @@ function cleanupInactiveConnections(io: TypedSocketServer, maxInactiveTime: numb
  * - Event type definitions
  *
  * @param httpServer - HTTP server instance
- * @param corsOrigin - CORS origin (default: http://localhost:5173 for Vue dev server)
+ * @param corsOrigin - CORS origin (default: * for development, allows all origins)
  * @returns Configured Socket.io server instance
  */
 export function setupWebSocket(
   httpServer: HttpServer,
-  corsOrigin: string = 'http://localhost:5173'
+  corsOrigin: string = '*'
 ): TypedSocketServer {
+  // Parse CORS origin
+  // Support '*' for all origins, or specific comma-separated origins
+  const corsOrigins = corsOrigin === '*'
+    ? '*'
+    : corsOrigin.split(',').map(origin => origin.trim());
+
   // Create Socket.io server with CORS
   const io = new Server<ClientToServerEvents, ServerToClientEvents>(httpServer, {
     cors: {
-      origin: corsOrigin,
+      origin: corsOrigins,
       methods: ['GET', 'POST'],
       credentials: true
     },

@@ -37,7 +37,14 @@ class OutlineAgent(BaseAgent):
             input_data: {
                 "user_input": str,  # User's creative idea
                 "genre": str,       # Novel genre
-                "target_word_count": int  # Target word count
+                "target_word_count": int,  # Target word count
+                "modelConfig": {   # Model configuration from backend
+                    "modelId": int,
+                    "modelName": str,
+                    "apiEndpoint": str,
+                    "apiKey": str,
+                    "maxTokens": int
+                }
             }
 
         Returns:
@@ -48,13 +55,18 @@ class OutlineAgent(BaseAgent):
             genre = input_data.get("genre", "玄幻")
             target_word_count = input_data.get("target_word_count", 1200000)
 
+            # Set dynamic model config from backend
+            model_config = input_data.get("modelConfig")
+            if model_config:
+                self.set_model_config(model_config)
+
             if not user_input:
                 return AgentOutput(
                     success=False,
                     error="Missing required field: user_input"
                 )
 
-            # Initialize LLM
+            # Initialize LLM with dynamic config
             llm = self._create_llm()
 
             # Generate outline

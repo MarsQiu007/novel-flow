@@ -3,10 +3,15 @@
 import { spawn } from 'child_process';
 import { WorkflowStep } from './types.js';
 import { AgentCallResult } from '../models/Workflow.js';
+import { Database } from 'bun:sqlite';
 
 export class StepExecutor {
-  // Static cache for agent calls to avoid redundant subprocess spawning
+  private db: Database;
   private static cache = new Map<string, any>();
+
+  constructor(db: Database) {
+    this.db = db;
+  }
 
   private readonly stepAgentMapping: Record<WorkflowStep, string> = {
     [WorkflowStep.OUTLINE_GENERATION]: 'OutlineAgent',
@@ -61,11 +66,15 @@ export class StepExecutor {
 
     const agentScript = this.getAgentScriptPath(agentType);
 
+    // Fetch model configuration for this agent from global settings
+    const modelConfig = this.getModelConfigForAgent(agentType);
+
     try {
       const output = await this.callPythonAgent(agentScript, {
         ...input,
         agentType,
-        step
+        step,
+        modelConfig // Pass model config to Python agent
       });
 
       const result: AgentCallResult = {
@@ -106,6 +115,81 @@ export class StepExecutor {
       'ReaderAgent': 'agents/src/agents/reader_agent.py'
     };
     return agentMap[agentType] || 'agents/src/main.py';
+  }
+
+  /**
+   * Get model configuration for a specific agent type
+   * Fetches from global settings and available_models table
+   */
+  private getModelConfigForAgent(agentType: string): {
+    modelId: number | null;
+    modelName: string;
+    apiEndpoint: string;
+    apiKey: string;
+    maxTokens: number;
+  } {
+    // Map agent type to settings field
+    const agentModelMapping: Record<string, string> = {
+      'OutlineAgent': 'outlineModel',
+      'CharacterAgent': 'characterModel',
+      'ContentGenerationAgent': 'contentModel',
+      'VolumeOutlineAgent': 'contentModel',
+      'ChapterOutlineAgent': 'contentModel',
+      'PlotOptimizationAgent': 'contentModel',
+      'StyleConsistencyAgent': 'qualityModel',
+      'CharacterConsistencyAgent': 'qualityModel',
+      'PolishAgent': 'qualityModel',
+      'ReaderAgent': 'qualityModel'
+    };
+
+    const settingsField = agentModelMapping[agentType] || 'contentModel';
+
+    // Get model name from global settings
+    const settingsRow = this.db.prepare('SELECT value FROM settings WHERE key = ?').get('models') as any;
+
+    let modelName = 'qwen-long'; // Default
+    if (settingsRow) {
+      try {
+        const modelsConfig = JSON.parse(settingsRow.value);
+        modelName = modelsConfig[settingsField] || modelName;
+      } catch (error) {
+        console.error('[StepExecutor] Error parsing models config:', error);
+      }
+    }
+
+    // Get full model configuration from available_models table
+    const modelRow = this.db.prepare(`
+      SELECT
+        id,
+        model_name,
+        api_endpoint,
+        api_key_ref,
+        max_context_tokens
+      FROM available_models
+      WHERE model_name = ?
+      LIMIT 1
+    `).get(modelName) as any;
+
+    if (modelRow) {
+      return {
+        modelId: modelRow.id,
+        modelName: modelRow.model_name,
+        apiEndpoint: modelRow.api_endpoint,
+        apiKey: modelRow.api_key_ref,
+        maxTokens: modelRow.max_context_tokens
+      };
+    }
+
+    // Fallback to environment variables if model not in database
+    console.warn(`[StepExecutor] Model '${modelName}' not found in available_models, using env vars`);
+
+    return {
+      modelId: null,
+      modelName,
+      apiEndpoint: process.env.ALIBABA_BAILIAN_OPENAI_ENDPOINT || '',
+      apiKey: process.env.ALIBABA_BAILIAN_API_KEY || '',
+      maxTokens: 32000
+    };
   }
 
   private async callPythonAgent(scriptPath: string, input: Record<string, unknown>): Promise<any> {

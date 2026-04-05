@@ -1,9 +1,16 @@
 import express, { Application, Request, Response } from 'express';
 import { Database } from 'bun:sqlite';
+import cors from 'cors';
 import { createProjectsRouter } from './routes/projects.js';
 
 export function createApp(db?: Database): Application {
   const app = express();
+
+  // CORS配置 - 允许跨域访问
+  app.use(cors({
+    origin: process.env.CORS_ORIGIN || '*',
+    credentials: true,
+  }));
 
   // 中间件
   app.use(express.json());

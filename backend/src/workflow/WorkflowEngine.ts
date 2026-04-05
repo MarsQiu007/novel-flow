@@ -81,7 +81,7 @@ export class WorkflowEngine {
     this.io = io;
     this.validator = new ValidationEngine();
     this.rollbackEngine = new RollbackEngine();
-    this.executor = new StepExecutor();
+    this.executor = new StepExecutor(db);
     this.fileManager = new FileManager(db);
     this.state = this.initializeState();
   }
