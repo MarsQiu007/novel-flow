@@ -180,22 +180,7 @@ CREATE TABLE IF NOT EXISTS iteration_history (
     FOREIGN KEY (chapter_id) REFERENCES chapters(id) ON DELETE CASCADE
 );
 
--- 11. 回滚历史表
-CREATE TABLE IF NOT EXISTS rollback_history (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    project_id INTEGER NOT NULL,
-    chapter_id INTEGER,
-    from_step TEXT NOT NULL,
-    to_step TEXT NOT NULL,
-    reason TEXT NOT NULL,
-    severity TEXT NOT NULL,
-    reader_feedback TEXT,
-    rollback_timestamp INTEGER NOT NULL,
-    FOREIGN KEY (project_id) REFERENCES novel_projects(id) ON DELETE CASCADE,
-    FOREIGN KEY (chapter_id) REFERENCES chapters(id) ON DELETE CASCADE
-);
-
--- 12. Agent成功案例表
+-- 11. Agent成功案例表
 CREATE TABLE IF NOT EXISTS agent_success_cases (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     agent_type TEXT NOT NULL,
@@ -208,7 +193,7 @@ CREATE TABLE IF NOT EXISTS agent_success_cases (
     success_timestamp INTEGER NOT NULL
 );
 
--- 13. Agent失败案例表
+-- 12. Agent失败案例表
 CREATE TABLE IF NOT EXISTS agent_failed_cases (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     agent_type TEXT NOT NULL,
@@ -220,7 +205,7 @@ CREATE TABLE IF NOT EXISTS agent_failed_cases (
     failure_timestamp INTEGER NOT NULL
 );
 
--- 14. 技能演化历史表
+-- 13. 技能演化历史表
 CREATE TABLE IF NOT EXISTS skill_evolution_history (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     agent_type TEXT NOT NULL,
@@ -234,7 +219,7 @@ CREATE TABLE IF NOT EXISTS skill_evolution_history (
     evolution_timestamp INTEGER NOT NULL
 );
 
--- 15. 提示词模板表
+-- 14. 提示词模板表
 CREATE TABLE IF NOT EXISTS prompt_templates (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     agent_type TEXT NOT NULL,
@@ -245,7 +230,7 @@ CREATE TABLE IF NOT EXISTS prompt_templates (
     effectiveness_score REAL
 );
 
--- 16. 上下文构建历史表
+-- 15. 上下文构建历史表
 CREATE TABLE IF NOT EXISTS context_building_history (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     project_id INTEGER NOT NULL,
@@ -261,7 +246,7 @@ CREATE TABLE IF NOT EXISTS context_building_history (
     FOREIGN KEY (project_id) REFERENCES novel_projects(id) ON DELETE CASCADE
 );
 
--- 17. 人工干预表
+-- 16. 人工干预表
 CREATE TABLE IF NOT EXISTS human_interventions (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     project_id INTEGER NOT NULL,
@@ -276,7 +261,7 @@ CREATE TABLE IF NOT EXISTS human_interventions (
     FOREIGN KEY (chapter_id) REFERENCES chapters(id) ON DELETE CASCADE
 );
 
--- 18. Agent配置表
+-- 17. Agent配置表
 CREATE TABLE IF NOT EXISTS agent_configs (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     project_id INTEGER,
@@ -289,7 +274,7 @@ CREATE TABLE IF NOT EXISTS agent_configs (
     FOREIGN KEY (project_id) REFERENCES novel_projects(id) ON DELETE CASCADE
 );
 
--- 19. 可用模型表
+-- 18. 可用模型表
 CREATE TABLE IF NOT EXISTS available_models (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     model_name TEXT NOT NULL UNIQUE,
@@ -303,7 +288,7 @@ CREATE TABLE IF NOT EXISTS available_models (
     usage_count INTEGER NOT NULL DEFAULT 0
 );
 
--- 20. 演化报告表
+-- 19. 演化报告表
 CREATE TABLE IF NOT EXISTS evolution_reports (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     agent_type TEXT NOT NULL,
@@ -325,7 +310,6 @@ CREATE INDEX IF NOT EXISTS idx_agent_outputs_type ON agent_outputs(agent_type);
 CREATE INDEX IF NOT EXISTS idx_token_usage_project ON token_usage_stats(project_id);
 CREATE INDEX IF NOT EXISTS idx_token_usage_model ON token_usage_stats(model_name);
 CREATE INDEX IF NOT EXISTS idx_iteration_project ON iteration_history(project_id);
-CREATE INDEX IF NOT EXISTS idx_rollback_project ON rollback_history(project_id);
 
 -- Workflow步骤追踪表
 CREATE TABLE IF NOT EXISTS workflow_steps (
