@@ -50,11 +50,11 @@ describe('WorkflowEngine', () => {
           relationships: new Array(5).fill({ from: 'A', to: 'B', type: 'friend' }),
           structure: { hasCompleteArc: true },
           chapterCount: 15,
-          wordCount: { min: 50000, max: 80000, optimal: 65000 },
+          targetWordCount: { min: 50000, max: 80000, optimal: 65000 },
           hasTurningPoint: true,
           hasClimax: true,
           coreEvent: 'A'.repeat(150),
-          wordCount: 3000,
+          chapterWordCount: 3000,
           hasDialogue: true,
           qualityScore: 85
         },
@@ -77,21 +77,21 @@ describe('WorkflowEngine', () => {
    * Helper to create a project in the database for tests
    */
   function createProject(projectId: number) {
-    db.run(
+    const stmt = db.prepare(
       `INSERT INTO novel_projects
        (id, name, genre, target_word_count_min, target_word_count_max, target_word_count_optimal, user_input, created_at, updated_at)
-       VALUES ($id, $name, $genre, $min, $max, $optimal, $userInput, $createdAt, $updatedAt)`,
-      {
-        $id: projectId,
-        $name: `Test Novel ${projectId}`,
-        $genre: 'fantasy',
-        $min: 190000,
-        $max: 210000,
-        $optimal: 200000,
-        $userInput: 'A test fantasy novel',
-        $createdAt: Date.now(),
-        $updatedAt: Date.now()
-      }
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    );
+    stmt.run(
+      projectId,
+      `Test Novel ${projectId}`,
+      'fantasy',
+      190000,
+      210000,
+      200000,
+      'A test fantasy novel',
+      Date.now(),
+      Date.now()
     );
   }
 
@@ -201,7 +201,7 @@ describe('WorkflowEngine', () => {
       await engine.executeStep(WorkflowStep.OUTLINE_GENERATION, input);
 
       // Check database record
-      const rows = db.query('SELECT * FROM workflow_steps WHERE project_id = $projectId').all({ $projectId: 1 });
+      const rows = db.query('SELECT * FROM workflow_steps WHERE project_id = ?').all(1);
       expect(rows.length).toBeGreaterThan(0);
     });
   });
@@ -246,7 +246,7 @@ describe('WorkflowEngine', () => {
       await engine.handleValidationFailure(WorkflowStep.POLISH, validation, input);
 
       // Check rollback history
-      const rows = db.query('SELECT * FROM rollback_history WHERE project_id = $projectId').all({ $projectId: 1 });
+      const rows = db.query('SELECT * FROM rollback_history WHERE project_id = ?').all(1);
       expect(rows.length).toBeGreaterThan(0);
     });
 
@@ -294,7 +294,8 @@ describe('WorkflowEngine', () => {
 
       engine.recordStep(1, stepRecord);
 
-      const rows = db.query('SELECT * FROM workflow_steps WHERE project_id = $projectId').all({ $projectId: 1 });
+      const rows = db.query('SELECT * FROM workflow_steps WHERE project_id = ?').all(1);
+      expect(rows.length).toBeGreaterThan(0);
       expect(rows.length).toBeGreaterThan(0);
       expect(rows[0].step_number).toBe(WorkflowStep.OUTLINE_GENERATION);
     });
@@ -322,18 +323,18 @@ describe('WorkflowEngine', () => {
       };
 
       // Insert validation result
-      db.run(
-        'INSERT INTO validation_results (step_id, passed, issues, quality_score, validated_at) VALUES ($stepId, $passed, $issues, $qualityScore, $validatedAt)',
-        {
-          $stepId: stepRecord.stepId,
-          $passed: validation.passed ? 1 : 0,
-          $issues: JSON.stringify(validation.issues),
-          $qualityScore: validation.qualityScore,
-          $validatedAt: Date.now()
-        }
+      const stmt = db.prepare(
+        'INSERT INTO validation_results (step_id, passed, issues, quality_score, validated_at) VALUES (?, ?, ?, ?, ?)'
+      );
+      stmt.run(
+        stepRecord.stepId,
+        validation.passed ? 1 : 0,
+        JSON.stringify(validation.issues),
+        validation.qualityScore,
+        Date.now()
       );
 
-      const rows = db.query('SELECT * FROM validation_results WHERE step_id = $stepId').all({ $stepId: stepRecord.stepId });
+      const rows = db.query('SELECT * FROM validation_results WHERE step_id = ?').all(stepRecord.stepId);
       expect(rows.length).toBeGreaterThan(0);
     });
   });
@@ -572,7 +573,7 @@ describe('WorkflowEngine', () => {
       await engine.executeWorkflow(input);
 
       // Check workflow_steps table
-      const stepRows = db.query('SELECT * FROM workflow_steps WHERE project_id = $projectId').all({ $projectId: 1 });
+      const stepRows = db.query('SELECT * FROM workflow_steps WHERE project_id = ?').all(1);
       expect(stepRows.length).toBeGreaterThan(0);
 
       // Check validation_results table
@@ -593,7 +594,7 @@ describe('WorkflowEngine', () => {
 
       await engine.handleValidationFailure(WorkflowStep.CHARACTER_DESIGN, validation, input);
 
-      const rollbackRows = db.query('SELECT * FROM rollback_history WHERE project_id = $projectId').all({ $projectId: 1 });
+      const rollbackRows = db.query('SELECT * FROM rollback_history WHERE project_id = ?').all(1);
       expect(rollbackRows.length).toBeGreaterThan(0);
       expect(rollbackRows[0].from_step).toBe(WorkflowStep.CHARACTER_DESIGN);
     });
@@ -610,7 +611,7 @@ describe('WorkflowEngine', () => {
 
       await engine.executeWorkflow(input);
 
-      const projectRows = db.query('SELECT * FROM novel_projects WHERE id = $id').all({ $id: 1 });
+      const projectRows = db.query('SELECT * FROM novel_projects WHERE id = ?').all(1);
       expect(projectRows.length).toBeGreaterThan(0);
     });
   });

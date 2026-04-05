@@ -123,6 +123,9 @@ export class WorkflowEngine {
     this.state.status = WorkflowStatus.RUNNING;
     this.state.currentStep = WorkflowStep.OUTLINE_GENERATION;
 
+    // Track pause state separately to avoid TypeScript narrowing issues
+    let isPaused = false;
+
     // Broadcast workflow start
     this.broadcastStatus({
       projectId: input.projectId,
@@ -138,7 +141,7 @@ export class WorkflowEngine {
     const completedSteps: Set<WorkflowStep> = new Set();
 
     // Execute workflow in loop
-    while (currentStepIndex < this.WORKFLOW_SEQUENCE.length && this.state.status !== WorkflowStatus.PAUSED) {
+    while (currentStepIndex < this.WORKFLOW_SEQUENCE.length && !isPaused) {
       const step = this.WORKFLOW_SEQUENCE[currentStepIndex];
       this.state.currentStep = step;
 
@@ -150,6 +153,7 @@ export class WorkflowEngine {
 
       if (result.status === WorkflowStatus.PAUSED) {
         this.state.status = WorkflowStatus.PAUSED;
+        isPaused = true;
         this.broadcastStatus({
           projectId: input.projectId,
           currentStep: step,
@@ -485,23 +489,23 @@ export class WorkflowEngine {
    * @param stepRecord - Step execution record
    */
   recordStep(projectId: number, stepRecord: StepRecord): void {
-    const result = this.db.run(
+    const stmt = this.db.prepare(
       `INSERT INTO workflow_steps
        (project_id, step_number, step_name, status, agent_type, iteration_count, quality_score, output_data, started_at, completed_at, created_at)
-       VALUES ($projectId, $stepNumber, $stepName, $status, $agentType, $iterationCount, $qualityScore, $outputData, $startedAt, $completedAt, $createdAt)`,
-      {
-        $projectId: projectId,
-        $stepNumber: stepRecord.step,
-        $stepName: this.getStepName(stepRecord.step),
-        $status: stepRecord.status,
-        $agentType: stepRecord.agentType,
-        $iterationCount: this.state.iterationCount[stepRecord.step] || 0,
-        $qualityScore: stepRecord.qualityScore || null,
-        $outputData: null, // Output data would be stored separately
-        $startedAt: stepRecord.startedAt,
-        $completedAt: stepRecord.completedAt || null,
-        $createdAt: Date.now()
-      }
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    );
+    const result = stmt.run(
+      projectId,
+      stepRecord.step,
+      this.getStepName(stepRecord.step),
+      stepRecord.status,
+      stepRecord.agentType,
+      this.state.iterationCount[stepRecord.step] || 0,
+      stepRecord.qualityScore || null,
+      null, // Output data would be stored separately
+      stepRecord.startedAt,
+      stepRecord.completedAt || null,
+      Date.now()
     );
 
     // Set stepId from database
@@ -515,17 +519,17 @@ export class WorkflowEngine {
    * @param validation - Validation result
    */
   private recordValidationResult(stepId: number, validation: ValidationResult): void {
-    this.db.run(
+    const stmt = this.db.prepare(
       `INSERT INTO validation_results
        (step_id, passed, issues, quality_score, validated_at)
-       VALUES ($stepId, $passed, $issues, $qualityScore, $validatedAt)`,
-      {
-        $stepId: stepId,
-        $passed: validation.passed ? 1 : 0,
-        $issues: JSON.stringify(validation.issues),
-        $qualityScore: validation.qualityScore,
-        $validatedAt: Date.now()
-      }
+       VALUES (?, ?, ?, ?, ?)`
+    );
+    stmt.run(
+      stepId,
+      validation.passed ? 1 : 0,
+      JSON.stringify(validation.issues),
+      validation.qualityScore,
+      Date.now()
     );
   }
 
@@ -535,18 +539,18 @@ export class WorkflowEngine {
    * @param rollbackRecord - Rollback record
    */
   private recordRollback(rollbackRecord: RollbackRecord): void {
-    this.db.run(
+    const stmt = this.db.prepare(
       `INSERT INTO rollback_history
        (project_id, from_step, to_step, reason, rollback_at, created_at)
-       VALUES ($projectId, $fromStep, $toStep, $reason, $rollbackAt, $createdAt)`,
-      {
-        $projectId: rollbackRecord.projectId,
-        $fromStep: rollbackRecord.fromStep,
-        $toStep: rollbackRecord.toStep,
-        $reason: rollbackRecord.reason,
-        $rollbackAt: rollbackRecord.rollbackAt,
-        $createdAt: Date.now()
-      }
+       VALUES (?, ?, ?, ?, ?, ?)`
+    );
+    stmt.run(
+      rollbackRecord.projectId,
+      rollbackRecord.fromStep,
+      rollbackRecord.toStep,
+      rollbackRecord.reason,
+      rollbackRecord.rollbackAt,
+      Date.now()
     );
   }
 
@@ -585,7 +589,7 @@ export class WorkflowEngine {
    * @returns True if project exists
    */
   private projectExists(projectId: number): boolean {
-    const existing = this.db.query('SELECT id FROM novel_projects WHERE id = $id').get({ $id: projectId });
+    const existing = this.db.query('SELECT id FROM novel_projects WHERE id = ?').get(projectId);
     return existing !== null;
   }
 
@@ -596,21 +600,25 @@ export class WorkflowEngine {
    * @param input - Input data
    */
   private createProject(projectId: number, input: Record<string, unknown>): void {
-    this.db.run(
+    const stmt = this.db.prepare(
       `INSERT OR IGNORE INTO novel_projects
        (id, name, genre, target_word_count_min, target_word_count_max, target_word_count_optimal, user_input, created_at, updated_at)
-       VALUES ($id, $name, $genre, $min, $max, $optimal, $userInput, $createdAt, $updatedAt)`,
-      {
-        $id: projectId,
-        $name: input.name || `Novel ${projectId}`,
-        $genre: input.genre || 'fantasy',
-        $min: (input.targetWordCount as number) - 10000 || 190000,
-        $max: (input.targetWordCount as number) + 10000 || 210000,
-        $optimal: input.targetWordCount || 200000,
-        $userInput: input.userInput || 'A fantasy novel',
-        $createdAt: Date.now(),
-        $updatedAt: Date.now()
-      }
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    );
+    const name = (input.name as string) || `Novel ${projectId}`;
+    const genre = (input.genre as string) || 'fantasy';
+    const targetWordCount = (input.targetWordCount as number) || 200000;
+    const userInput = (input.userInput as string) || 'A fantasy novel';
+    stmt.run(
+      projectId,
+      name,
+      genre,
+      targetWordCount - 10000,
+      targetWordCount + 10000,
+      targetWordCount,
+      userInput,
+      Date.now(),
+      Date.now()
     );
   }
 
@@ -621,14 +629,10 @@ export class WorkflowEngine {
    * @param status - New status
    */
   private updateProjectStatus(projectId: number, status: string): void {
-    this.db.run(
-      'UPDATE novel_projects SET status = $status, updated_at = $updatedAt WHERE id = $id',
-      {
-        $id: projectId,
-        $status: status,
-        $updatedAt: Date.now()
-      }
+    const stmt = this.db.prepare(
+      'UPDATE novel_projects SET status = ?, updated_at = ? WHERE id = ?'
     );
+    stmt.run(status, Date.now(), projectId);
   }
 
   /**
