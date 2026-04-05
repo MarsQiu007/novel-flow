@@ -3,6 +3,7 @@ import { createServer } from 'http';
 import { createApp } from './app.js';
 import { initializeDatabase } from './database/index.js';
 import { setupWebSocket } from './websocket/handler.js';
+import { createNovelsRouter } from './routes/novels.js';
 
 const PORT = process.env.PORT || 3000;
 const DATABASE_PATH = process.env.DATABASE_PATH || './data/novel-flow.db';
@@ -11,12 +12,23 @@ const CORS_ORIGIN = process.env.CORS_ORIGIN || 'http://localhost:5173';
 // 初始化数据库
 const db = initializeDatabase(DATABASE_PATH);
 
-// 创建Express应用
+// 创建Express应用 (先创建基础app，后续会添加WebSocket相关路由)
 const app = createApp(db);
 const httpServer = createServer(app);
 
 // 设置WebSocket服务器
 const io = setupWebSocket(httpServer, CORS_ORIGIN);
+
+// 创建并挂载novels路由 (需要WebSocket支持)
+if (db && io) {
+  const novelsRouter = createNovelsRouter(db, io);
+  app.use('/api/novels', novelsRouter);
+}
+
+// 404处理 - 必须在所有路由之后
+app.use((req: any, res: any) => {
+  res.status(404).json({ error: 'Not Found' });
+});
 
 // 启动服务器
 httpServer.listen(PORT, () => {

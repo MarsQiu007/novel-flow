@@ -19,10 +19,7 @@ export function createApp(db?: Database): Application {
     app.use('/api/projects', createProjectsRouter(db));
   }
 
-  // 404处理
-  app.use((req: Request, res: Response) => {
-    res.status(404).json({ error: 'Not Found' });
-  });
+  // novels路由和404处理会在index.ts中动态添加
 
   return app;
 }
