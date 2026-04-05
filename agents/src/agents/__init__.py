@@ -5,6 +5,12 @@ from .outline_agent import OutlineAgent
 from .character_agent import CharacterAgent
 from .content_generation_agent import ContentGenerationAgent
 from .quality_supervisor_agent import QualitySupervisorAgent
+from .volume_outline_agent import VolumeOutlineAgent
+from .chapter_outline_agent import ChapterOutlineAgent
+from .plot_optimization_agent import PlotOptimizationAgent
+from .style_consistency_agent import StyleConsistencyAgent
+from .character_consistency_agent import CharacterConsistencyAgent
+from .reader_agent import ReaderAgent
 
 __all__ = [
     "BaseAgent",
@@ -13,4 +19,10 @@ __all__ = [
     "CharacterAgent",
     "ContentGenerationAgent",
     "QualitySupervisorAgent",
+    "VolumeOutlineAgent",
+    "ChapterOutlineAgent",
+    "PlotOptimizationAgent",
+    "StyleConsistencyAgent",
+    "CharacterConsistencyAgent",
+    "ReaderAgent",
 ]
