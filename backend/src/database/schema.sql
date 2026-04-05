@@ -326,3 +326,50 @@ CREATE INDEX IF NOT EXISTS idx_token_usage_project ON token_usage_stats(project_
 CREATE INDEX IF NOT EXISTS idx_token_usage_model ON token_usage_stats(model_name);
 CREATE INDEX IF NOT EXISTS idx_iteration_project ON iteration_history(project_id);
 CREATE INDEX IF NOT EXISTS idx_rollback_project ON rollback_history(project_id);
+
+-- Workflow步骤追踪表
+CREATE TABLE IF NOT EXISTS workflow_steps (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  project_id INTEGER NOT NULL,
+  step_number INTEGER NOT NULL,
+  step_name TEXT NOT NULL,
+  status TEXT DEFAULT 'pending',
+  agent_type TEXT NOT NULL,
+  iteration_count INTEGER DEFAULT 0,
+  quality_score INTEGER,
+  output_data TEXT,
+  started_at INTEGER,
+  completed_at INTEGER,
+  created_at INTEGER NOT NULL,
+  FOREIGN KEY (project_id) REFERENCES novel_projects(id),
+  CHECK (status IN ('pending', 'running', 'completed', 'failed', 'rollback', 'paused'))
+);
+
+-- 验证结果表
+CREATE TABLE IF NOT EXISTS validation_results (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  step_id INTEGER NOT NULL,
+  passed INTEGER NOT NULL CHECK (passed IN (0, 1)),
+  issues TEXT,
+  quality_score INTEGER NOT NULL,
+  validated_at INTEGER NOT NULL,
+  FOREIGN KEY (step_id) REFERENCES workflow_steps(id)
+);
+
+-- 回退历史表
+CREATE TABLE IF NOT EXISTS rollback_history (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  project_id INTEGER NOT NULL,
+  from_step INTEGER NOT NULL,
+  to_step INTEGER NOT NULL,
+  reason TEXT NOT NULL,
+  rollback_at INTEGER NOT NULL,
+  created_at INTEGER NOT NULL,
+  FOREIGN KEY (project_id) REFERENCES novel_projects(id)
+);
+
+-- 添加索引
+CREATE INDEX IF NOT EXISTS idx_workflow_steps_project ON workflow_steps(project_id);
+CREATE INDEX IF NOT EXISTS idx_workflow_steps_status ON workflow_steps(status);
+CREATE INDEX IF NOT EXISTS idx_validation_results_step ON validation_results(step_id);
+CREATE INDEX IF NOT EXISTS idx_rollback_history_project ON rollback_history(project_id);

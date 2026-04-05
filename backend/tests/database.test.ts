@@ -25,7 +25,7 @@ describe('Database Initialization', () => {
     }
   });
 
-  test('should initialize database with all 20 tables', () => {
+  test('should initialize database with all 22 tables', () => {
     const db = initializeDatabase(testDbPath);
 
     try {
@@ -62,6 +62,10 @@ describe('Database Initialization', () => {
       expect(tableNames).toContain('available_models');
       expect(tableNames).toContain('evolution_reports');
       expect(tableNames).toContain('volume_contents');
+
+      // Workflow control tables
+      expect(tableNames).toContain('workflow_steps');
+      expect(tableNames).toContain('validation_results');
     } finally {
       db.close();
     }
