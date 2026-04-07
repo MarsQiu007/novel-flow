@@ -2,8 +2,7 @@ import { createApp } from 'vue'
 import { createPinia } from 'pinia'
 import App from './App.vue'
 import router from './router'
-import './style.css'
-import './assets/input-fix.css'
+import './design-system.css'  // 统一设计系统（唯一CSS源）
 
 const app = createApp(App)
 

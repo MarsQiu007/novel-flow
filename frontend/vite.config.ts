@@ -19,19 +19,20 @@ export default defineConfig({
     // 开发环境代理配置
     proxy: {
       '/api': {
+        // 动态构建target URL，支持局域网访问
         target: process.env.VITE_API_URL || 'http://localhost:3000',
         changeOrigin: true,
         secure: false,
-        configure: (_proxy, _options) => {
+        configure: (proxy, _options) => {
           // 添加代理日志
-          _proxy.on('error', (err) => {
-            console.log('proxy error', err);
+          proxy.on('error', (err) => {
+            console.log('[Proxy] Error:', err);
           });
-          _proxy.on('proxyReq', (_proxyReq, req) => {
-            console.log('Sending Request to the Target:', req.url);
+          proxy.on('proxyReq', (proxyReq, req) => {
+            console.log('[Proxy] Forwarding:', req.url, '→', proxyReq.path);
           });
-          _proxy.on('proxyRes', (proxyRes, req) => {
-            console.log('Received Response from the Target:', proxyRes.statusCode, req.url);
+          proxy.on('proxyRes', (proxyRes, req) => {
+            console.log('[Proxy] Response:', proxyRes.statusCode, req.url);
           });
         }
       }
