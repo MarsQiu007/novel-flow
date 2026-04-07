@@ -8,10 +8,12 @@ import os
 
 class AgentOutput(BaseModel):
     """Standard output format for all agents"""
+
     success: bool
     data: Optional[Dict[str, Any]] = None
     error: Optional[str] = None
     quality_score: Optional[int] = None  # 0-100
+    token_usage: Optional[int] = None
     metadata: Optional[Dict[str, Any]] = None
 
 
@@ -31,7 +33,7 @@ class BaseAgent(ABC):
         role: str,
         goal: str,
         model: str = "qwen-max",
-        max_iterations: int = 5
+        max_iterations: int = 5,
     ):
         self.name = name
         self.role = role
@@ -92,29 +94,25 @@ class BaseAgent(ABC):
     def set_model_config(self, config: Dict[str, Any]):
         """Set model configuration dynamically from backend"""
         self.model_config = config
-        if config.get('modelName'):
-            self.model = config['modelName']
+        if config.get("modelName"):
+            self.model = config["modelName"]
 
-    def get_model_config(self) -> Dict[str, str]:
+    def get_model_config(self) -> Dict[str, Any]:
         """Get model configuration for API calls"""
         # Use dynamic config if available, otherwise fallback to env vars
         if self.model_config:
             return {
-                "api_key": self.model_config.get('apiKey', ''),
-                "base_url": self.model_config.get('apiEndpoint', ''),
-                "model": self.model_config.get('modelName', self.model),
-                "max_tokens": self.model_config.get('maxTokens', 32000)
+                "api_key": self.model_config.get("apiKey", ""),
+                "base_url": self.model_config.get("apiEndpoint", ""),
+                "model": self.model_config.get("modelName", self.model),
+                "max_tokens": self.model_config.get("maxTokens", 32000),
             }
 
         # Fallback to environment variables
         api_key = os.getenv("ALIBABA_BAILIAN_API_KEY")
         base_url = os.getenv("ALIBABA_BAILIAN_OPENAI_ENDPOINT")
 
-        return {
-            "api_key": api_key,
-            "base_url": base_url,
-            "model": self.model
-        }
+        return {"api_key": api_key, "base_url": base_url, "model": self.model}
 
     def __repr__(self) -> str:
         return f"{self.__class__.__name__}(name='{self.name}', model='{self.model}')"

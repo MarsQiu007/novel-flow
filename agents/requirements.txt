@@ -9,7 +9,7 @@ requests>=2.31.0
 httpx>=0.26.0
 
 # Data & Database
-sqlite3
+# sqlite3 is part of Python standard library, no need to install
 python-dotenv>=1.0.0
 
 # Utilities
