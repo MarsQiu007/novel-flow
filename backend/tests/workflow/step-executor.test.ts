@@ -1,20 +1,69 @@
 // backend/tests/workflow/step-executor.test.ts
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { StepExecutor } from '../../src/workflow/StepExecutor.js';
+import { StepExecutor, obfuscateApiKey } from '../../src/workflow/StepExecutor.js';
 import { WorkflowStep } from '../../src/workflow/types.js';
 import { spawn } from 'child_process';
+import { Database } from 'bun:sqlite';
 
 // Mock child_process module
 vi.mock('child_process', () => ({
   spawn: vi.fn()
 }));
 
+/**
+ * Create an in-memory SQLite database seeded with settings and available_models
+ * for StepExecutor.getModelConfigForAgent() to resolve model configuration.
+ */
+function createTestDatabase(): Database {
+  const db = new Database(':memory:');
+
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS settings (
+      key TEXT PRIMARY KEY,
+      value TEXT NOT NULL,
+      updated_at INTEGER NOT NULL DEFAULT 0
+    )
+  `);
+
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS available_models (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      model_name TEXT NOT NULL UNIQUE,
+      model_provider TEXT NOT NULL DEFAULT 'test',
+      api_endpoint TEXT NOT NULL,
+      api_key_ref TEXT NOT NULL,
+      max_context_tokens INTEGER NOT NULL DEFAULT 128000,
+      cost_per_1k_tokens REAL NOT NULL DEFAULT 0.01,
+      status TEXT NOT NULL DEFAULT 'available',
+      last_used_timestamp INTEGER,
+      usage_count INTEGER NOT NULL DEFAULT 0
+    )
+  `);
+
+  const modelsConfig = JSON.stringify({
+    outlineModel: 'test-model',
+    contentModel: 'test-model',
+    characterModel: 'test-model',
+    qualityModel: 'test-model'
+  });
+  db.prepare('INSERT INTO settings (key, value) VALUES (?, ?)').run('models', modelsConfig);
+
+  const obfuscatedKey = obfuscateApiKey('test-api-key-for-testing');
+  db.prepare(`
+    INSERT INTO available_models (model_name, model_provider, api_endpoint, api_key_ref, max_context_tokens, cost_per_1k_tokens)
+    VALUES (?, ?, ?, ?, ?, ?)
+  `).run('test-model', 'test-provider', 'https://test.api/v1', obfuscatedKey, 128000, 0.01);
+
+  return db;
+}
+
 describe('StepExecutor', () => {
   let executor: StepExecutor;
 
   beforeEach(() => {
-    executor = new StepExecutor();
+    // For getAgentType tests: db is not accessed, pass undefined via cast
+    executor = new StepExecutor(undefined as unknown as Database);
     vi.clearAllMocks();
   });
 
@@ -85,6 +134,18 @@ describe('StepExecutor', () => {
   });
 
   describe('executeAgent', () => {
+    let testDb: Database;
+
+    beforeEach(() => {
+      testDb = createTestDatabase();
+      executor = new StepExecutor(testDb);
+      StepExecutor.clearCache();
+    });
+
+    afterEach(() => {
+      testDb.close();
+    });
+
     it('should call Python agent for outline generation', async () => {
       const mockProcess = {
         stdout: {

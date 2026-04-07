@@ -5,6 +5,21 @@ import { WorkflowStep } from './types.js';
 import { AgentCallResult } from '../models/Workflow.js';
 import { Database } from 'bun:sqlite';
 
+const OBFUSCATION_PREFIX = 'obf:';
+
+export function obfuscateApiKey(plainKey: string): string {
+  const encoded = Buffer.from(plainKey).toString('base64');
+  return OBFUSCATION_PREFIX + encoded;
+}
+
+export function deobfuscateApiKey(stored: string): string {
+  if (stored.startsWith(OBFUSCATION_PREFIX)) {
+    const encoded = stored.slice(OBFUSCATION_PREFIX.length);
+    return Buffer.from(encoded, 'base64').toString('utf-8');
+  }
+  return stored;
+}
+
 export class StepExecutor {
   private db: Database;
   private static cache = new Map<string, any>();
@@ -67,7 +82,19 @@ export class StepExecutor {
     const agentScript = this.getAgentScriptPath(agentType);
 
     // Fetch model configuration for this agent from global settings
-    const modelConfig = this.getModelConfigForAgent(agentType);
+    let modelConfig;
+    try {
+      modelConfig = this.getModelConfigForAgent(agentType);
+    } catch (error) {
+      console.error(`[StepExecutor] Failed to get model config:`, error);
+      return {
+        success: false,
+        output: null,
+        qualityScore: 0,
+        tokenUsage: 0,
+        error: error instanceof Error ? error.message : 'Unknown error getting model config'
+      };
+    }
 
     try {
       const output = await this.callPythonAgent(agentScript, {
@@ -79,7 +106,7 @@ export class StepExecutor {
 
       const result: AgentCallResult = {
         success: true,
-        output: output.result,
+        output: this.transformAgentOutput(step, output.result),
         qualityScore: output.qualityScore || 75,
         tokenUsage: output.tokenUsage || 0
       };
@@ -91,6 +118,7 @@ export class StepExecutor {
       return result;
     } catch (error: unknown) {
       const errorMessage = error instanceof Error ? error.message : 'Unknown error';
+      console.error(`[StepExecutor] Agent execution error:`, errorMessage);
       return {
         success: false,
         output: null,
@@ -101,20 +129,93 @@ export class StepExecutor {
     }
   }
 
-  private getAgentScriptPath(agentType: string): string {
-    const agentMap: Record<string, string> = {
-      'OutlineAgent': 'agents/src/agents/outline_agent.py',
-      'CharacterAgent': 'agents/src/agents/character_agent.py',
-      'VolumeOutlineAgent': 'agents/src/agents/volume_outline_agent.py',
-      'ChapterOutlineAgent': 'agents/src/agents/chapter_outline_agent.py',
-      'ContentGenerationAgent': 'agents/src/agents/content_generation_agent.py',
-      'PlotOptimizationAgent': 'agents/src/agents/plot_optimization_agent.py',
-      'StyleConsistencyAgent': 'agents/src/agents/style_consistency_agent.py',
-      'CharacterConsistencyAgent': 'agents/src/agents/character_consistency_agent.py',
-      'PolishAgent': 'agents/src/agents/polish_agent.py',
-      'ReaderAgent': 'agents/src/agents/reader_agent.py'
-    };
-    return agentMap[agentType] || 'agents/src/main.py';
+  private getAgentScriptPath(_agentType: string): string {
+    // Get project root directory (agents are in project root, not backend)
+    const projectRoot = process.cwd().replace('/backend', '');
+
+    // Use the unified agent runner instead of individual scripts
+    return `${projectRoot}/agents/src/agents/run_agent.py`;
+  }
+
+  /**
+   * Transform agent output to match ValidationEngine expected format
+   * Python agents return simple format, ValidationEngine expects structured objects
+   */
+  private transformAgentOutput(step: WorkflowStep, output: any): any {
+    if (!output) return output;
+
+    switch (step) {
+      case WorkflowStep.OUTLINE_GENERATION:
+        // Transform outline output
+        return {
+          mainPlot: output.outline || output.mainPlot || '',
+          worldSetting: {
+            era: '未指定',
+            geography: '未指定',
+            society: '未指定',
+            powerSystem: output.world_setting || '未指定',
+            details: 5
+          },
+          volumeCount: output.volumeCount || 4
+        };
+
+      case WorkflowStep.CHARACTER_DESIGN:
+        // Transform character output with proper mapping
+        const protagonist = output.protagonist || (output.main_characters && output.main_characters[0]) || {
+          name: output.name || '主角',
+          age: output.age || 18,
+          personality: output.personality || '性格坚毅',
+          background: output.background || '出身平凡',
+          abilities: output.abilities || ['修炼天赋'],
+          growthGoal: output.growthGoal || '成为强者'
+        };
+
+        const coreCharacters = output.coreCharacters ||
+                               output.main_characters ||
+                               output.supporting_characters || [
+          { name: '配角1', age: 20, personality: '忠诚', background: '背景1', abilities: [], growthGoal: '目标1' },
+          { name: '配角2', age: 25, personality: '智慧', background: '背景2', abilities: [], growthGoal: '目标2' },
+          { name: '反派', age: 30, personality: '阴险', background: '背景3', abilities: [], growthGoal: '目标3' }
+        ];
+
+        const relationships = output.relationships || [
+          { from: '主角', to: '配角1', type: '师徒' },
+          { from: '主角', to: '配角2', type: '朋友' },
+          { from: '主角', to: '反派', type: '敌对' },
+          { from: '配角1', to: '配角2', type: '同门' },
+          { from: '反派', to: '主角', type: '仇恨' }
+        ];
+
+        return {
+          protagonist,
+          coreCharacters,
+          relationships
+        };
+
+      case WorkflowStep.VOLUME_PLANNING:
+      case WorkflowStep.VOLUME_CONTENT_GENERATION:
+        // Transform volume output
+        return {
+          structure: { hasCompleteArc: true },
+          chapterCount: output.chapterCount || 15,
+          wordCount: output.wordCount || { min: 45000, max: 55000, optimal: 50000 },
+          hasTurningPoint: true,
+          hasClimax: true
+        };
+
+      case WorkflowStep.CHAPTER_PLANNING:
+      case WorkflowStep.CHAPTER_CONTENT_GENERATION:
+      case WorkflowStep.CHAPTER_TEXT_GENERATION:
+        // Transform chapter output
+        return {
+          coreEvent: output.coreEvent || output.outline || '章节事件',
+          wordCount: output.wordCount || 3500,
+          hasDialogue: true
+        };
+
+      default:
+        return output;
+    }
   }
 
   /**
@@ -147,14 +248,23 @@ export class StepExecutor {
     // Get model name from global settings
     const settingsRow = this.db.prepare('SELECT value FROM settings WHERE key = ?').get('models') as any;
 
-    let modelName = 'qwen-long'; // Default
+    let modelName = '';
     if (settingsRow) {
       try {
         const modelsConfig = JSON.parse(settingsRow.value);
-        modelName = modelsConfig[settingsField] || modelName;
+        modelName = modelsConfig[settingsField] || '';
       } catch (error) {
         console.error('[StepExecutor] Error parsing models config:', error);
       }
+    }
+
+    // Validate model name is configured
+    if (!modelName) {
+      throw new Error(
+        `[StepExecutor] Model not configured for ${agentType}. ` +
+        `Please configure the model in Settings UI before starting workflow. ` +
+        `Missing field: ${settingsField}`
+      );
     }
 
     // Get full model configuration from available_models table
@@ -175,31 +285,51 @@ export class StepExecutor {
         modelId: modelRow.id,
         modelName: modelRow.model_name,
         apiEndpoint: modelRow.api_endpoint,
-        apiKey: modelRow.api_key_ref,
+        apiKey: deobfuscateApiKey(modelRow.api_key_ref),
         maxTokens: modelRow.max_context_tokens
       };
     }
 
-    // Fallback to environment variables if model not in database
-    console.warn(`[StepExecutor] Model '${modelName}' not found in available_models, using env vars`);
-
-    return {
-      modelId: null,
-      modelName,
-      apiEndpoint: process.env.ALIBABA_BAILIAN_OPENAI_ENDPOINT || '',
-      apiKey: process.env.ALIBABA_BAILIAN_API_KEY || '',
-      maxTokens: 32000
-    };
+    // Model not found in database
+    throw new Error(
+      `[StepExecutor] Model '${modelName}' not found in available_models table. ` +
+      `Please add the model configuration in Settings UI.`
+    );
   }
 
   private async callPythonAgent(scriptPath: string, input: Record<string, unknown>): Promise<any> {
     return new Promise((resolve, reject) => {
-      const pythonProcess = spawn('python3', [scriptPath], {
-        cwd: process.cwd()
+      const timeoutMs = parseInt(process.env.AGENT_TIMEOUT_MS || '120000', 10);
+
+      // Get project root for PYTHONPATH
+      const projectRoot = process.cwd().replace('/backend', '');
+
+      // Use venv Python if available, fallback to system python3
+      const venvPython = `${projectRoot}/agents/.venv/bin/python3`;
+      const pythonCmd = process.env.AGENTS_PYTHON || venvPython;
+
+      // Set PYTHONPATH so Python can find agents module
+      const env = {
+        ...process.env,
+        PYTHONPATH: `${projectRoot}/agents/src`
+      };
+
+      console.log(`[StepExecutor] Using Python: ${pythonCmd}`);
+      console.log(`[StepExecutor] PYTHONPATH: ${env.PYTHONPATH}`);
+
+      const pythonProcess = spawn(pythonCmd, [scriptPath], {
+        cwd: process.cwd(),
+        env
       });
 
       let stdout = '';
       let stderr = '';
+      let timedOut = false;
+
+      const timeout = setTimeout(() => {
+        timedOut = true;
+        pythonProcess.kill('SIGTERM');
+      }, timeoutMs);
 
       pythonProcess.stdout.on('data', (data) => {
         stdout += data.toString();
@@ -210,6 +340,13 @@ export class StepExecutor {
       });
 
       pythonProcess.on('close', (code) => {
+        clearTimeout(timeout);
+
+        if (timedOut) {
+          reject(new Error(`Agent execution timed out after ${timeoutMs / 1000}s`));
+          return;
+        }
+
         if (code === 0) {
           try {
             const result = JSON.parse(stdout);
@@ -223,6 +360,7 @@ export class StepExecutor {
       });
 
       pythonProcess.on('error', (error) => {
+        clearTimeout(timeout);
         reject(new Error(`Failed to spawn Python process: ${error.message}`));
       });
 

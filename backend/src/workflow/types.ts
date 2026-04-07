@@ -42,6 +42,7 @@ export interface StepRecord {
   qualityScore?: number;
   startedAt: number;
   completedAt?: number;
+  output?: any; // Store the actual output from this step for use by subsequent steps
 }
 
 export interface RollbackRecord {
