@@ -1,0 +1,14 @@
+{
+  "include": ["agents/src", "agents/tests"],
+  "exclude": ["agents/venv", "**/__pycache__"],
+  "stubPath": "typings",
+  "venvPath": "agents",
+  "venv": ".venv",
+  "reportMissingImports": "none",
+  "executionEnvironments": [
+    {
+      "root": "agents",
+      "extraPaths": ["agents/src"]
+    }
+  ]
+}

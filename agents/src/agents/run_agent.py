@@ -1,0 +1,173 @@
+#!/usr/bin/env python3
+"""
+Agent Runner - Entry point for executing individual agents
+
+This script is called by the backend StepExecutor via subprocess.
+It receives JSON input via stdin, executes the specified agent, and returns JSON output.
+
+Usage:
+    python run_agent.py
+    (JSON input is passed via stdin)
+"""
+
+import sys
+import json
+import asyncio
+from typing import Dict, Any
+
+# Import all agents - PYTHONPATH is set to include agents/src
+from agents.outline_agent import OutlineAgent
+from agents.character_agent import CharacterAgent
+from agents.volume_outline_agent import VolumeOutlineAgent
+from agents.chapter_outline_agent import ChapterOutlineAgent
+from agents.content_generation_agent import ContentGenerationAgent
+from agents.plot_optimization_agent import PlotOptimizationAgent
+from agents.style_consistency_agent import StyleConsistencyAgent
+from agents.character_consistency_agent import CharacterConsistencyAgent
+from agents.quality_supervisor_agent import QualitySupervisorAgent
+from agents.reader_agent import ReaderAgent
+
+
+def get_agent(agent_type: str):
+    """Get agent instance by type"""
+    agents = {
+        "OutlineAgent": OutlineAgent,
+        "CharacterAgent": CharacterAgent,
+        "VolumeOutlineAgent": VolumeOutlineAgent,
+        "ChapterOutlineAgent": ChapterOutlineAgent,
+        "ContentGenerationAgent": ContentGenerationAgent,
+        "PlotOptimizationAgent": PlotOptimizationAgent,
+        "StyleConsistencyAgent": StyleConsistencyAgent,
+        "CharacterConsistencyAgent": CharacterConsistencyAgent,
+        "PolishAgent": QualitySupervisorAgent,
+        "ReaderAgent": ReaderAgent,
+    }
+
+    agent_class = agents.get(agent_type)
+    if not agent_class:
+        raise ValueError(f"Unknown agent type: {agent_type}")
+
+    return agent_class()
+
+
+async def execute_agent(input_data: Dict[str, Any]) -> Dict[str, Any]:
+    """Execute the agent specified in input_data"""
+    agent_type = input_data.get("agentType")
+
+    if not agent_type:
+        return {"success": False, "error": "Missing agentType in input"}
+
+    try:
+        agent = get_agent(agent_type)
+
+        # Set model config if provided
+        model_config = input_data.get("modelConfig")
+        if model_config:
+            agent.set_model_config(model_config)
+
+        # Convert camelCase to snake_case for Python agents
+        # This handles field name differences between TypeScript and Python
+        python_input = convert_camel_to_snake(input_data)
+
+        # Execute agent
+        result = await agent.execute(python_input)
+
+        # Convert AgentOutput to dict
+        output = {
+            "success": result.success,
+            "result": result.data,
+            "qualityScore": result.quality_score or 75,
+            "error": result.error,
+            "metadata": result.metadata,
+            "tokenUsage": result.token_usage or 0,
+        }
+
+        return output
+
+    except Exception as e:
+        return {
+            "success": False,
+            "error": f"Agent execution failed: {str(e)}",
+            "qualityScore": 0,
+            "tokenUsage": 0,
+        }
+
+
+def convert_camel_to_snake(data: Dict[str, Any]) -> Dict[str, Any]:
+    """Convert camelCase keys to snake_case for Python compatibility"""
+    import re
+
+    def camel_to_snake(name: str) -> str:
+        # Convert camelCase to snake_case
+        s1 = re.sub("(.)([A-Z][a-z]+)", r"\1_\2", name)
+        return re.sub("([a-z0-9])([A-Z])", r"\1_\2", s1).lower()
+
+    result = {}
+    for key, value in data.items():
+        snake_key = camel_to_snake(key)
+        result[snake_key] = value
+
+    return result
+
+
+def main():
+    """Main entry point - reads JSON from stdin, executes agent, outputs JSON"""
+    try:
+        # Read JSON input from stdin
+        input_json = sys.stdin.read()
+
+        if not input_json:
+            output = {
+                "success": False,
+                "error": "No input provided",
+                "qualityScore": 0,
+                "tokenUsage": 0,
+            }
+            print(json.dumps(output))
+            sys.exit(1)
+
+        # Parse input
+        input_data = json.loads(input_json)
+
+        print(
+            f"[AgentRunner] Starting agent: {input_data.get('agentType')}",
+            file=sys.stderr,
+        )
+        print(f"[AgentRunner] Input keys: {list(input_data.keys())}", file=sys.stderr)
+
+        # Execute agent asynchronously
+        output = asyncio.run(execute_agent(input_data))
+
+        # Output JSON result
+        print(json.dumps(output))
+
+        if output.get("success"):
+            print(f"[AgentRunner] Agent completed successfully", file=sys.stderr)
+            sys.exit(0)
+        else:
+            print(f"[AgentRunner] Agent failed: {output.get('error')}", file=sys.stderr)
+            sys.exit(0)  # Exit 0 anyway, error is in JSON
+
+    except json.JSONDecodeError as e:
+        output = {
+            "success": False,
+            "error": f"Invalid JSON input: {str(e)}",
+            "qualityScore": 0,
+            "tokenUsage": 0,
+        }
+        print(json.dumps(output))
+        sys.exit(1)
+
+    except Exception as e:
+        output = {
+            "success": False,
+            "error": f"Unexpected error: {str(e)}",
+            "qualityScore": 0,
+            "tokenUsage": 0,
+        }
+        print(json.dumps(output))
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,14 @@
+{
+  "include": ["src", "tests"],
+  "exclude": [".venv", "**/__pycache__"],
+  "venvPath": ".",
+  "venv": ".venv",
+  "stubPath": "../typings",
+  "reportMissingImports": "none",
+  "executionEnvironments": [
+    {
+      "root": ".",
+      "extraPaths": ["src"]
+    }
+  ]
+}
