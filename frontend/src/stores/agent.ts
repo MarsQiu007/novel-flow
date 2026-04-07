@@ -2,28 +2,145 @@ import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import type { AgentStatus } from '@/types'
 import { io, Socket } from 'socket.io-client'
+import { getWebSocketUrl } from '@/utils/api'
+import { useNotificationStore } from '@/stores/notification'
+
+export interface WorkflowStatus {
+  projectId: number
+  currentStep: number
+  status: string
+  progress: number
+  iteration?: number
+  qualityScore?: number
+  reason?: string
+  rollbackTarget?: number
+  rollbackCount?: number
+  validationIssues?: string[]
+  validationFailed?: boolean
+  issues?: string[]
+}
 
 export const useAgentStore = defineStore('agent', () => {
   const agents = ref<AgentStatus[]>([])
   const socket = ref<Socket | null>(null)
   const isConnected = ref(false)
+  const currentProjectId = ref<number | null>(null)
+  const workflowStatus = ref<WorkflowStatus | null>(null)
+  const reconnecting = ref(false)
+  const reconnectAttempts = ref(0)
 
   function initializeWebSocket() {
     if (socket.value) return
 
-    // Connect to backend WebSocket
-    socket.value = io('http://localhost:3000', {
-      transports: ['websocket']
+    const wsUrl = getWebSocketUrl()
+
+    console.log('[WebSocket] Connecting to:', wsUrl)
+    console.log('[WebSocket] Current page:', window.location.href)
+
+    socket.value = io(wsUrl, {
+      transports: ['websocket', 'polling'],
+      reconnection: true,
+      reconnectionAttempts: Infinity,
+      reconnectionDelay: 1000,
+      reconnectionDelayMax: 10000,
+      randomizationFactor: 0.5
     })
 
     socket.value.on('connect', () => {
       isConnected.value = true
-      console.log('WebSocket connected')
+      console.log('[WebSocket] Connected successfully')
+
+      // Join project room if projectId was set before connection
+      if (currentProjectId.value) {
+        console.log('[WebSocket] Joining saved project room:', currentProjectId.value)
+        socket.value!.emit('join:project', { projectId: currentProjectId.value })
+      }
     })
 
     socket.value.on('disconnect', () => {
       isConnected.value = false
-      console.log('WebSocket disconnected')
+      console.log('[WebSocket] Disconnected')
+    })
+
+    socket.value.on('connect_error', (error) => {
+      console.error('[WebSocket] Connection error:', error.message)
+      isConnected.value = false
+    })
+
+    const notificationStore = useNotificationStore()
+
+    socket.value.io.on('reconnect_attempt', (attempt: number) => {
+      reconnecting.value = true
+      reconnectAttempts.value = attempt
+      if (attempt === 1) {
+        notificationStore.warning('正在尝试重新连接...', '连接中断')
+      }
+      console.log(`[WebSocket] Reconnection attempt ${attempt}`)
+    })
+
+    socket.value.io.on('reconnect', (attempt: number) => {
+      reconnecting.value = false
+      reconnectAttempts.value = 0
+      notificationStore.success(`已重新连接（尝试 ${attempt} 次）`, '连接恢复')
+      console.log(`[WebSocket] Reconnected after ${attempt} attempts`)
+    })
+
+    socket.value.io.on('reconnect_error', (err: Error) => {
+      console.error('[WebSocket] Reconnection error:', err.message)
+    })
+
+    socket.value.io.on('reconnect_failed', () => {
+      reconnecting.value = false
+      notificationStore.error('无法连接到服务器，请检查网络后刷新页面', '连接失败')
+      console.error('[WebSocket] Reconnection failed after max attempts')
+    })
+
+    // Listen for workflow status updates
+    socket.value.on('workflow:status', (data: WorkflowStatus) => {
+      console.log('[WebSocket] Workflow status:', data)
+      workflowStatus.value = data
+
+      if (data.status === 'failed') {
+        notificationStore.error(
+          data.reason || '工作流步骤执行失败',
+          '执行失败'
+        )
+      } else if (data.status === 'paused') {
+        notificationStore.warning(
+          data.reason || '工作流已暂停，需要人工干预',
+          '工作流暂停'
+        )
+      } else if (data.status === 'rollback') {
+        const stepName = getAgentNameForStep(data.rollbackTarget ?? 0)
+        notificationStore.warning(
+          `${data.reason || '验证未通过'}，回滚至 ${stepName}（第${data.rollbackCount ?? 0}次回滚）`,
+          '执行回滚'
+        )
+      } else if (data.validationFailed && data.issues?.length) {
+        notificationStore.info(
+          `验证问题: ${data.issues.slice(0, 2).join('; ')}`,
+          '重新尝试中'
+        )
+      }
+
+      const agentName = getAgentNameForStep(data.currentStep)
+      const existingIndex = agents.value.findIndex(a => a.name === agentName)
+
+      const agentStatus: AgentStatus = {
+        name: agentName,
+        status: data.status === 'running' ? 'running' :
+                data.status === 'completed' ? 'completed' :
+                data.status === 'paused' ? 'idle' :
+                data.status === 'failed' ? 'failed' : 'idle',
+        progress: data.progress || 0,
+        startedAt: Date.now()
+      }
+
+      if (existingIndex >= 0) {
+        agents.value[existingIndex] = agentStatus
+      } else {
+        agents.value.push(agentStatus)
+      }
     })
 
     // Listen for agent status updates
@@ -43,25 +160,98 @@ export const useAgentStore = defineStore('agent', () => {
         agent.progress = data.progress
       }
     })
+
+    // Listen for test events
+    socket.value.on('agent:test-start', (data) => {
+      console.log('[WebSocket] Agent test started:', data)
+    })
+
+    socket.value.on('agent:test-result', (data) => {
+      console.log('[WebSocket] Agent test result:', data)
+    })
+
+    socket.value.on('agent:test-error', (data) => {
+      console.error('[WebSocket] Agent test error:', data)
+    })
+  }
+
+  function joinProject(projectId: number) {
+    // Save project ID first
+    currentProjectId.value = projectId
+
+    if (!socket.value) {
+      // Initialize WebSocket if not already
+      initializeWebSocket()
+      return
+    }
+
+    if (!isConnected.value) {
+      // Will join after connection is established (see connect handler)
+      console.log('[WebSocket] Will join project after connection')
+      return
+    }
+
+    // Leave previous project room if any
+    leaveProject()
+
+    console.log(`[WebSocket] Joining project room: project:${projectId}`)
+    socket.value.emit('join:project', { projectId })
+  }
+
+  function leaveProject() {
+    if (!socket.value || !currentProjectId.value) return
+
+    console.log(`[WebSocket] Leaving project room: project:${currentProjectId.value}`)
+    socket.value.emit('leave:project', { projectId: currentProjectId.value })
+    currentProjectId.value = null
   }
 
   function disconnectWebSocket() {
     if (socket.value) {
+      leaveProject()
       socket.value.disconnect()
       socket.value = null
       isConnected.value = false
+      currentProjectId.value = null
+      workflowStatus.value = null
     }
   }
 
   function resetAgents() {
     agents.value = []
+    workflowStatus.value = null
+  }
+
+  function getAgentNameForStep(step: number): string {
+    const stepNames: Record<number, string> = {
+      1: 'OutlineAgent',
+      2: 'CharacterAgent',
+      3: 'VolumeOutlineAgent',
+      4: 'VolumeOutlineAgent',
+      5: 'ChapterOutlineAgent',
+      6: 'ContentGenerationAgent',
+      7: 'ContentGenerationAgent',
+      8: 'PlotOptimizationAgent',
+      9: 'StyleConsistencyAgent',
+      10: 'CharacterConsistencyAgent',
+      11: 'PolishAgent',
+      12: 'ReaderAgent',
+      13: 'FinalApprovalAgent'
+    }
+    return stepNames[step] || `Agent-Step-${step}`
   }
 
   return {
     agents,
     socket,
     isConnected,
+    reconnecting,
+    reconnectAttempts,
+    currentProjectId,
+    workflowStatus,
     initializeWebSocket,
+    joinProject,
+    leaveProject,
     disconnectWebSocket,
     resetAgents
   }
