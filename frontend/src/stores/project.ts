@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import type { Project, CreateProjectInput, NovelCreationProgress } from '@/types'
+import { api } from '@/utils/api'
 
 export const useProjectStore = defineStore('project', () => {
   const currentProject = ref<Project | null>(null)
@@ -12,19 +13,7 @@ export const useProjectStore = defineStore('project', () => {
     isCreating.value = true
 
     try {
-      const response = await fetch('/api/projects', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify(input)
-      })
-
-      if (!response.ok) {
-        throw new Error('Failed to create project')
-      }
-
-      const project = await response.json()
+      const project = await api.post('/api/projects', input)
       currentProject.value = project
       projects.value.push(project)
 
@@ -35,13 +24,7 @@ export const useProjectStore = defineStore('project', () => {
   }
 
   async function fetchProject(id: number): Promise<Project> {
-    const response = await fetch(`/api/projects/${id}`)
-
-    if (!response.ok) {
-      throw new Error('Failed to fetch project')
-    }
-
-    const project = await response.json()
+    const project = await api.get(`/api/projects/${id}`)
     currentProject.value = project
 
     return project

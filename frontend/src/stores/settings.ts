@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
+import { api } from '@/utils/api'
 
 /**
  * Settings Store
@@ -69,12 +70,7 @@ export const useSettingsStore = defineStore('settings', () => {
 
     try {
       // Load global settings
-      const settingsResponse = await fetch('/api/settings')
-      if (!settingsResponse.ok) {
-        throw new Error('Failed to load settings')
-      }
-
-      const settingsData = await settingsResponse.json()
+      const settingsData = await api.get('/api/settings')
 
       // Update state with backend data
       if (settingsData.models) {
@@ -86,12 +82,7 @@ export const useSettingsStore = defineStore('settings', () => {
       }
 
       // Load available models
-      const modelsResponse = await fetch('/api/models')
-      if (!modelsResponse.ok) {
-        throw new Error('Failed to load available models')
-      }
-
-      availableModels.value = await modelsResponse.json()
+      availableModels.value = await api.get('/api/models')
     } catch (err) {
       error.value = err instanceof Error ? err.message : 'Unknown error'
       console.error('Error loading settings:', err)
@@ -108,22 +99,10 @@ export const useSettingsStore = defineStore('settings', () => {
     error.value = null
 
     try {
-      const response = await fetch('/api/settings', {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({
-          models: models.value,
-          output: output.value
-        })
+      const result = await api.put('/api/settings', {
+        models: models.value,
+        output: output.value
       })
-
-      if (!response.ok) {
-        throw new Error('Failed to save settings')
-      }
-
-      const result = await response.json()
 
       if (result.success) {
         // Update state with confirmed backend data
@@ -176,20 +155,7 @@ export const useSettingsStore = defineStore('settings', () => {
     error.value = null
 
     try {
-      const response = await fetch('/api/models', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify(modelData)
-      })
-
-      if (!response.ok) {
-        const errorData = await response.json()
-        throw new Error(errorData.error || 'Failed to add model')
-      }
-
-      const result = await response.json()
+      const result = await api.post('/api/models', modelData)
 
       if (result.success) {
         // Reload available models
@@ -214,15 +180,7 @@ export const useSettingsStore = defineStore('settings', () => {
     error.value = null
 
     try {
-      const response = await fetch(`/api/models/${modelId}/test`, {
-        method: 'POST'
-      })
-
-      if (!response.ok) {
-        throw new Error('Failed to test model')
-      }
-
-      const result = await response.json()
+      const result = await api.post(`/api/models/${modelId}/test`)
 
       return result.result as {
         connected: boolean
@@ -250,15 +208,7 @@ export const useSettingsStore = defineStore('settings', () => {
     error.value = null
 
     try {
-      const response = await fetch(`/api/models/${modelId}`, {
-        method: 'DELETE'
-      })
-
-      if (!response.ok) {
-        throw new Error('Failed to delete model')
-      }
-
-      const result = await response.json()
+      const result = await api.delete(`/api/models/${modelId}`)
 
       if (result.success) {
         // Reload available models

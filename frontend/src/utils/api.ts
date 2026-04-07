@@ -4,6 +4,21 @@
  */
 
 /**
+ * API错误类，携带HTTP状态码
+ */
+export class ApiError extends Error {
+  status: number
+  body: any
+
+  constructor(message: string, status: number, body?: any) {
+    super(message)
+    this.name = 'ApiError'
+    this.status = status
+    this.body = body
+  }
+}
+
+/**
  * 获取API基础URL
  * 在开发环境中，使用相对路径通过Vite代理访问后端
  */
@@ -22,6 +37,36 @@ export function getApiBaseUrl(): string {
   // Vite代理配置在vite.config.ts中，会将/api请求转发到localhost:3000
   // 这样可以避免CORS问题，并且局域网访问也能正常工作
   return ''
+}
+
+/**
+ * 获取WebSocket URL
+ * WebSocket不能使用相对路径，必须基于当前主机构建绝对URL
+ */
+export function getWebSocketUrl(): string {
+  // 如果环境变量中指定了API URL，优先使用
+  if (import.meta.env.VITE_API_URL) {
+    // 将http(s)转换为ws(s)
+    return import.meta.env.VITE_API_URL.replace(/^http/, 'ws')
+  }
+
+  // 生产环境：使用当前页面的协议和主机
+  if (import.meta.env.PROD) {
+    const { protocol, hostname } = window.location
+    const wsProtocol = protocol === 'https:' ? 'wss:' : 'ws:'
+    return `${wsProtocol}//${hostname}`
+  }
+
+  // 开发环境：基于当前访问的hostname构建
+  // 如果通过localhost访问，连接localhost:3000
+  // 如果通过IP访问，连接对应IP:3000
+  const { protocol, hostname } = window.location
+  const wsProtocol = protocol === 'https:' ? 'wss:' : 'ws:'
+
+  // 开发环境后端端口固定为3000
+  const backendPort = '3000'
+
+  return `${wsProtocol}//${hostname}:${backendPort}`
 }
 
 /**
@@ -48,7 +93,6 @@ export async function apiRequest(
   }
 
   try {
-    console.log(`[API] Requesting: ${url}`)
     const response = await fetch(url, {
       ...options,
       signal: controller.signal,
@@ -59,8 +103,6 @@ export async function apiRequest(
 
     if (!response.ok) {
       console.error(`[API] Response error: ${response.status} ${response.statusText}`)
-    } else {
-      console.log(`[API] Response OK: ${url}`)
     }
 
     return response
@@ -104,28 +146,20 @@ export const api = {
   async get(endpoint: string) {
     const response = await apiRequest(endpoint, { method: 'GET' })
     if (!response.ok) {
-      const error = await response.json().catch(() => ({ error: 'Request failed' }))
-      throw new Error(error.error || `HTTP ${response.status}`)
+      const body = await response.json().catch(() => ({ error: 'Request failed' }))
+      throw new ApiError(body.error || `HTTP ${response.status}`, response.status, body)
     }
     return response.json()
   },
 
   async post(endpoint: string, data?: any) {
-    // Debug: log the data before serialization
-    console.log('[API POST] endpoint:', endpoint)
-    console.log('[API POST] data:', data)
-    console.log('[API POST] data type:', typeof data)
-    if (data) {
-      console.log('[API POST] JSON.stringify(data):', JSON.stringify(data))
-    }
-
     const response = await apiRequest(endpoint, {
       method: 'POST',
       body: data ? JSON.stringify(data) : undefined,
     })
     if (!response.ok) {
-      const error = await response.json().catch(() => ({ error: 'Request failed' }))
-      throw new Error(error.error || `HTTP ${response.status}`)
+      const body = await response.json().catch(() => ({ error: 'Request failed' }))
+      throw new ApiError(body.error || `HTTP ${response.status}`, response.status, body)
     }
     return response.json()
   },
@@ -136,8 +170,8 @@ export const api = {
       body: data ? JSON.stringify(data) : undefined,
     })
     if (!response.ok) {
-      const error = await response.json().catch(() => ({ error: 'Request failed' }))
-      throw new Error(error.error || `HTTP ${response.status}`)
+      const body = await response.json().catch(() => ({ error: 'Request failed' }))
+      throw new ApiError(body.error || `HTTP ${response.status}`, response.status, body)
     }
     return response.json()
   },
@@ -145,9 +179,17 @@ export const api = {
   async delete(endpoint: string) {
     const response = await apiRequest(endpoint, { method: 'DELETE' })
     if (!response.ok) {
-      const error = await response.json().catch(() => ({ error: 'Request failed' }))
-      throw new Error(error.error || `HTTP ${response.status}`)
+      const body = await response.json().catch(() => ({ error: 'Request failed' }))
+      throw new ApiError(body.error || `HTTP ${response.status}`, response.status, body)
     }
     return response.json()
+  },
+
+  async download(endpoint: string): Promise<Blob> {
+    const response = await apiRequest(endpoint, { method: 'GET' })
+    if (!response.ok) {
+      throw new ApiError(`Download failed: HTTP ${response.status}`, response.status)
+    }
+    return response.blob()
   },
 }

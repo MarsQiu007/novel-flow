@@ -3,12 +3,15 @@ export interface Project {
   id: number
   name: string
   genre: string
-  targetWordCount: number
+  targetWordCountMin: number
+  targetWordCountMax: number
+  targetWordCountOptimal: number
   actualWordCount: number
   status: 'in_progress' | 'completed' | 'paused'
   createdAt: number
   updatedAt: number
   userInput: string
+  outputDirectory?: string
 }
 
 export interface CreateProjectInput {
@@ -38,4 +41,31 @@ export interface NovelCreationProgress {
   totalWordCount: number
   completedChapters: number
   totalChapters: number
+}
+
+export interface Outline {
+  id: number
+  projectId: number
+  mainPlot: string
+  worldSetting: string
+  volumeCount: number
+  totalChapters: number
+  qualityScore: number
+}
+
+export interface Character {
+  id: number
+  characterType: string
+  name: string
+  profile: string
+  qualityScore?: number
+}
+
+export interface Chapter {
+  id: number
+  volumeNumber: number
+  chapterNumber: number
+  name: string
+  actualWordCount: number
+  status: string
 }

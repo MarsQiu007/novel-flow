@@ -1,18 +1,21 @@
 <template>
   <div class="home">
-    <header class="hero">
+    <div class="hero">
       <h1>🚀 Novel Flow</h1>
       <p class="subtitle">AI驱动的网络小说创作系统</p>
       <p class="description">
         输入您的创意，AI将自动生成完整小说大纲、人物设定和章节内容
       </p>
-    </header>
+    </div>
 
     <div class="actions">
-      <button @click="goToNewProject" class="btn-primary">
+      <button @click="goToNewProject" class="btn btn-primary btn-lg">
         ✨ 开始创作
       </button>
-      <button @click="goToSettings" class="btn-secondary">
+      <button @click="goToBookshelf" class="btn btn-secondary btn-lg">
+        📚 我的书架
+      </button>
+      <button @click="goToSettings" class="btn btn-secondary btn-lg">
         ⚙️ 设置
       </button>
     </div>
@@ -43,6 +46,10 @@ function goToNewProject() {
   router.push('/project/new')
 }
 
+function goToBookshelf() {
+  router.push('/bookshelf')
+}
+
 function goToSettings() {
   router.push('/settings')
 }
@@ -63,18 +70,18 @@ function goToSettings() {
 .hero h1 {
   font-size: 3rem;
   margin-bottom: 1rem;
-  color: #42b883;
+  color: var(--primary-color);
 }
 
 .subtitle {
   font-size: 1.5rem;
-  color: #666;
+  color: var(--text-secondary);
   margin-bottom: 0.5rem;
 }
 
 .description {
   font-size: 1.1rem;
-  color: #888;
+  color: var(--text-muted);
   max-width: 600px;
   margin: 0 auto;
 }
@@ -82,38 +89,9 @@ function goToSettings() {
 .actions {
   text-align: center;
   margin: 3rem 0;
-}
-
-.btn-primary {
-  background: linear-gradient(135deg, #42b883 0%, #35495e 100%);
-  color: white;
-  border: none;
-  padding: 1rem 3rem;
-  font-size: 1.2rem;
-  border-radius: 8px;
-  cursor: pointer;
-  transition: transform 0.2s, box-shadow 0.2s;
-}
-
-.btn-primary:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 4px 12px rgba(66, 184, 131, 0.4);
-}
-
-.btn-secondary {
-  background: white;
-  color: #35495e;
-  border: 2px solid #35495e;
-  padding: 1rem 3rem;
-  font-size: 1.2rem;
-  border-radius: 8px;
-  cursor: pointer;
-  transition: transform 0.2s, box-shadow 0.2s;
-}
-
-.btn-secondary:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 4px 12px rgba(53, 73, 94, 0.2);
+  display: flex;
+  gap: 1rem;
+  justify-content: center;
 }
 
 .features {
@@ -124,18 +102,24 @@ function goToSettings() {
 }
 
 .feature {
-  background: #f9f9f9;
+  background: var(--bg-secondary);
   padding: 2rem;
-  border-radius: 12px;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border-light);
   text-align: center;
+  transition: box-shadow var(--transition-base);
+}
+
+.feature:hover {
+  box-shadow: var(--shadow-md);
 }
 
 .feature h3 {
   margin-bottom: 1rem;
-  color: #35495e;
+  color: var(--text-primary);
 }
 
 .feature p {
-  color: #666;
+  color: var(--text-secondary);
 }
 </style>

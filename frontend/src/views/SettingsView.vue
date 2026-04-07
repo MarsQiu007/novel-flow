@@ -1,7 +1,7 @@
 <template>
   <div class="settings">
     <div class="settings-header">
-      <button @click="goBack" class="btn-back">← 返回</button>
+      <button @click="goBack" class="btn btn-text">← 返回</button>
       <h1>全局设置</h1>
     </div>
 
@@ -15,9 +15,9 @@
 
     <div v-else class="settings-content">
       <!-- Model Configuration Section -->
-      <section class="settings-section">
-        <h2>模型配置</h2>
-        <p class="section-desc">选择生成内容时使用的AI模型</p>
+      <section class="card">
+        <h2 class="card-header">模型配置</h2>
+        <p class="text-muted mb-md">选择生成内容时使用的AI模型</p>
 
         <div class="form-group">
           <label for="outlineModel">大纲模型</label>
@@ -59,28 +59,12 @@
           <span class="hint">用于质量检查和内容审核</span>
         </div>
 
-        <!-- TODO: Model Testing UI - User to implement -->
+        <!-- Model Testing -->
         <div class="model-testing">
           <h3>模型测试</h3>
           <p class="hint">测试模型连接是否正常</p>
 
-          <!--
-            USER TASK: Implement model testing UI logic
-
-            Requirements:
-            1. Add a test button for each selected model
-            2. Show testing status (idle/testing/success/failed)
-            3. Display response time and error messages
-            4. Handle edge cases (no model selected, API key missing, network errors)
-
-            Use settingsStore.testModel(modelId) method
-            Example: const result = await settingsStore.testModel(model.id)
-
-            Consider UX: disable test button while testing, show spinner,
-            display clear success/error states
-          -->
-
-          <button @click="testSelectedModels" class="btn-test">
+          <button @click="testSelectedModels" class="btn btn-secondary">
             🧪 测试所有已选模型
           </button>
           <div v-if="testResults.length > 0" class="test-results">
@@ -97,9 +81,9 @@
       </section>
 
       <!-- Model Management Section -->
-      <section class="settings-section">
-        <h2>模型管理</h2>
-        <p class="section-desc">添加和管理可用的AI模型配置</p>
+      <section class="card">
+        <h2 class="card-header">模型管理</h2>
+        <p class="text-muted mb-md">添加和管理可用的AI模型配置</p>
 
         <div class="model-list">
           <div v-for="model in settingsStore.availableModels" :key="model.id" class="model-item">
@@ -109,19 +93,19 @@
               <span class="model-endpoint">{{ model.api_endpoint }}</span>
             </div>
             <div class="model-actions">
-              <button @click="testSingleModel(model)" class="btn-small">测试</button>
-              <button @click="deleteModel(model.id)" class="btn-small btn-danger">删除</button>
+              <button @click="testSingleModel(model)" class="btn btn-sm btn-secondary">测试</button>
+              <button @click="deleteModel(model.id)" class="btn btn-sm btn-danger">删除</button>
             </div>
           </div>
         </div>
 
-        <button @click="showAddModelDialog" class="btn-secondary">+ 添加新模型</button>
+        <button @click="showAddModelDialog" class="btn btn-secondary">+ 添加新模型</button>
       </section>
 
       <!-- Export Settings Section -->
-      <section class="settings-section">
-        <h2>导出设置</h2>
-        <p class="section-desc">配置默认导出格式和目录</p>
+      <section class="card">
+        <h2 class="card-header">导出设置</h2>
+        <p class="text-muted mb-md">配置默认导出格式和目录</p>
 
         <div class="form-group">
           <label for="defaultExportFormat">默认导出格式</label>
@@ -141,17 +125,17 @@
               placeholder="点击浏览选择目录..."
               readonly
             />
-            <button @click="showDirectoryBrowser" class="btn-browse">浏览...</button>
+            <button @click="showDirectoryBrowser" class="btn btn-secondary">浏览...</button>
           </div>
           <span class="hint">新建项目时的默认输出目录</span>
         </div>
       </section>
 
       <div class="form-actions">
-        <button @click="resetSettings" class="btn-secondary" :disabled="settingsStore.isLoading">
+        <button @click="resetSettings" class="btn btn-secondary" :disabled="settingsStore.isLoading">
           重置默认
         </button>
-        <button @click="saveSettings" class="btn-primary" :disabled="settingsStore.isLoading">
+        <button @click="saveSettings" class="btn btn-primary" :disabled="settingsStore.isLoading">
           保存设置
         </button>
       </div>
@@ -304,216 +288,66 @@ function goBack() {
 
 <style scoped>
 .settings {
-  max-width: 800px;
+  max-width: 900px;
   margin: 0 auto;
-  padding: 2rem;
+  padding: var(--spacing-2xl);
 }
 
 .settings-header {
   display: flex;
   align-items: center;
-  gap: 1rem;
-  margin-bottom: 2rem;
+  gap: var(--spacing-md);
+  margin-bottom: var(--spacing-2xl);
 }
 
-.btn-back {
-  background: none;
-  border: none;
-  color: #42b883;
-  font-size: 1rem;
-  cursor: pointer;
-  padding: 0.5rem;
-  transition: color 0.2s;
-}
-
-.btn-back:hover {
-  color: #35495e;
-}
-
-h1 {
-  color: #35495e;
+.settings-header h1 {
+  color: var(--text-primary);
   margin: 0;
-}
-
-h2 {
-  color: #35495e;
-  margin-bottom: 0.5rem;
 }
 
 .loading,
 .error {
   text-align: center;
-  padding: 2rem;
-  font-size: 1.1rem;
+  padding: var(--spacing-2xl);
+  font-size: var(--font-size-lg);
 }
 
 .error {
-  color: #e74c3c;
+  color: var(--color-error);
+  background-color: var(--bg-secondary);
+  border-radius: var(--radius-lg);
 }
 
 .settings-content {
-  background: #f9f9f9;
-  padding: 2rem;
-  border-radius: 12px;
-}
-
-.settings-section {
-  margin-bottom: 2.5rem;
-}
-
-.section-desc {
-  color: #888;
-  font-size: 0.9rem;
-  margin-bottom: 1.5rem;
-}
-
-.form-group {
-  margin-bottom: 1.5rem;
-}
-
-.form-group label {
-  display: block;
-  margin-bottom: 0.5rem;
-  font-weight: 600;
-  color: #35495e;
-}
-
-.form-group input,
-.form-group select {
-  width: 100%;
-  padding: 0.75rem;
-  border: 1px solid #ddd;
-  border-radius: 6px;
-  font-size: 1rem;
-  transition: border-color 0.2s;
-  background: white;
-  color: #2c3e50;
-  caret-color: #42b883;
-}
-
-.form-group input:focus,
-.form-group select:focus {
-  outline: none;
-  border-color: #42b883;
-  color: #2c3e50;
-  caret-color: #42b883;
-}
-
-.form-group input::placeholder {
-  color: #bbb;
-}
-
-.form-group input::-webkit-input-placeholder {
-  color: #bbb;
-}
-
-.form-group input::-moz-placeholder {
-  color: #bbb;
-}
-
-.hint {
-  display: block;
-  margin-top: 0.5rem;
-  font-size: 0.85rem;
-  color: #888;
-}
-
-.directory-input-group {
   display: flex;
-  gap: 0.5rem;
+  flex-direction: column;
+  gap: var(--spacing-xl);
 }
 
-.directory-input-group input {
-  flex: 1;
+.model-testing {
+  margin-top: var(--spacing-xl);
+  padding-top: var(--spacing-xl);
+  border-top: 1px solid var(--border-light);
 }
 
-.btn-browse {
-  padding: 0.75rem 1rem;
-  border: 1px solid #ddd;
-  border-radius: 6px;
-  background: white;
-  cursor: pointer;
-  transition: all 0.2s;
-}
-
-.btn-browse:hover {
-  border-color: #42b883;
-  color: #42b883;
-}
-
-.form-actions {
-  display: flex;
-  gap: 1rem;
-  justify-content: flex-end;
-  margin-top: 2rem;
-  padding-top: 2rem;
-  border-top: 1px solid #ddd;
-}
-
-.btn-secondary,
-.btn-primary {
-  padding: 0.75rem 2rem;
-  border-radius: 6px;
-  font-size: 1rem;
-  cursor: pointer;
-  transition: all 0.2s;
-}
-
-.btn-secondary {
-  background: white;
-  border: 1px solid #ddd;
-  color: #666;
-}
-
-.btn-secondary:hover:not(:disabled) {
-  border-color: #999;
-}
-
-.btn-primary {
-  background: #42b883;
-  border: none;
-  color: white;
-}
-
-.btn-primary:hover:not(:disabled) {
-  background: #3aa876;
-}
-
-.btn-secondary:disabled,
-.btn-primary:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-.btn-test {
-  padding: 0.75rem 1.5rem;
-  border: 1px solid #42b883;
-  border-radius: 6px;
-  background: white;
-  color: #42b883;
-  cursor: pointer;
-  transition: all 0.2s;
-  margin-top: 1rem;
-}
-
-.btn-test:hover {
-  background: #42b883;
-  color: white;
+.model-testing h3 {
+  margin-bottom: var(--spacing-sm);
+  color: var(--text-primary);
 }
 
 .test-results {
-  margin-top: 1rem;
-  padding: 1rem;
-  background: white;
-  border-radius: 6px;
-  border: 1px solid #ddd;
+  margin-top: var(--spacing-md);
+  padding: var(--spacing-md);
+  background-color: var(--bg-secondary);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-light);
 }
 
 .test-result {
   display: flex;
-  gap: 1rem;
-  padding: 0.5rem;
-  border-bottom: 1px solid #f0f0f0;
+  gap: var(--spacing-md);
+  padding: var(--spacing-sm);
+  border-bottom: 1px solid var(--border-light);
 }
 
 .test-result:last-child {
@@ -521,98 +355,80 @@ h2 {
 }
 
 .status.success {
-  color: #42b883;
-  font-weight: 600;
+  color: var(--color-success);
+  font-weight: var(--font-weight-semibold);
 }
 
 .status.failed {
-  color: #e74c3c;
-  font-weight: 600;
+  color: var(--color-error);
+  font-weight: var(--font-weight-semibold);
 }
 
 .response-time {
-  color: #888;
-  font-size: 0.9rem;
+  color: var(--text-muted);
+  font-size: var(--font-size-sm);
 }
 
 .error-message {
-  color: #e74c3c;
-  font-size: 0.9rem;
-}
-
-.model-testing {
-  margin-top: 1.5rem;
-  padding-top: 1.5rem;
-  border-top: 1px solid #ddd;
-}
-
-.model-testing h3 {
-  margin-bottom: 0.5rem;
-  color: #35495e;
+  color: var(--color-error);
+  font-size: var(--font-size-sm);
 }
 
 .model-list {
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
-  margin-bottom: 1rem;
+  gap: var(--spacing-sm);
+  margin-bottom: var(--spacing-md);
 }
 
 .model-item {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 1rem;
-  background: white;
-  border: 1px solid #ddd;
-  border-radius: 6px;
+  padding: var(--spacing-md);
+  background-color: var(--bg-primary);
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-md);
 }
 
 .model-info {
   display: flex;
   flex-direction: column;
-  gap: 0.25rem;
+  gap: var(--spacing-xs);
 }
 
 .model-info .model-name {
-  font-weight: 600;
-  color: #35495e;
+  font-weight: var(--font-weight-semibold);
+  color: var(--text-primary);
 }
 
 .model-info .model-provider,
 .model-info .model-endpoint {
-  font-size: 0.85rem;
-  color: #888;
+  font-size: var(--font-size-sm);
+  color: var(--text-muted);
 }
 
 .model-actions {
   display: flex;
-  gap: 0.5rem;
+  gap: var(--spacing-sm);
 }
 
-.btn-small {
-  padding: 0.4rem 0.8rem;
-  border: 1px solid #ddd;
-  border-radius: 4px;
-  background: white;
-  cursor: pointer;
-  font-size: 0.9rem;
-  transition: all 0.2s;
+.directory-input-group {
+  display: flex;
+  gap: var(--spacing-sm);
 }
 
-.btn-small:hover {
-  border-color: #42b883;
-  color: #42b883;
+.directory-input-group input {
+  flex: 1;
 }
 
-.btn-small.btn-danger {
-  border-color: #e74c3c;
-  color: #e74c3c;
-}
-
-.btn-small.btn-danger:hover {
-  background: #e74c3c;
-  color: white;
+.form-actions {
+  display: flex;
+  gap: var(--spacing-md);
+  justify-content: flex-end;
+  margin-top: var(--spacing-xl);
+  padding-top: var(--spacing-xl);
+  border-top: 1px solid var(--border-light);
 }
 
 .modal-overlay {
@@ -625,26 +441,17 @@ h2 {
   display: flex;
   align-items: center;
   justify-content: center;
-  z-index: 1000;
+  z-index: var(--z-modal);
 }
 
 .modal-content {
-  background: white;
-  border-radius: 8px;
-  padding: 2rem;
+  background: var(--bg-primary);
+  border-radius: var(--radius-xl);
+  padding: var(--spacing-xl);
   max-width: 600px;
   width: 90%;
   max-height: 80vh;
   overflow-y: auto;
-}
-
-.modal-content h2 {
-  margin-bottom: 1.5rem;
-}
-
-.btn-primary:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-  background: #ccc;
+  box-shadow: var(--shadow-xl);
 }
 </style>

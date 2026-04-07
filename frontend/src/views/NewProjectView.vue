@@ -73,10 +73,10 @@
       </div>
 
       <div class="form-actions">
-        <button type="button" @click="cancel" class="btn-secondary">
+        <button type="button" @click="cancel" class="btn btn-secondary">
           取消
         </button>
-        <button type="submit" :disabled="isSubmitting" class="btn-primary">
+        <button type="submit" :disabled="isSubmitting" class="btn btn-primary">
           {{ isSubmitting ? '创建中...' : '开始创作' }}
         </button>
       </div>
@@ -85,12 +85,16 @@
 </template>
 
 <script setup lang="ts">
-import { reactive, ref } from 'vue'
+import { reactive, ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useProjectStore } from '@/stores/project'
+import { useSettingsStore } from '@/stores/settings'
+import { useAgentStore } from '@/stores/agent'
 
 const router = useRouter()
 const projectStore = useProjectStore()
+const settingsStore = useSettingsStore()
+const agentStore = useAgentStore()
 
 const form = reactive({
   name: '',
@@ -103,13 +107,37 @@ const form = reactive({
 
 const isSubmitting = ref(false)
 
+// 加载设置中的默认值
+onMounted(async () => {
+  await settingsStore.loadSettings()
+
+  // 设置默认输出目录
+  if (settingsStore.output.defaultDirectory) {
+    form.outputDirectory = settingsStore.output.defaultDirectory
+  }
+
+  // 设置默认导出格式
+  if (settingsStore.output.defaultFormat) {
+    form.exportFormat = settingsStore.output.defaultFormat
+  }
+
+  // Initialize WebSocket connection
+  agentStore.initializeWebSocket()
+})
+
 async function handleSubmit() {
   if (isSubmitting.value) return
 
   isSubmitting.value = true
 
   try {
+    // Reset previous agents
+    agentStore.resetAgents()
+
     const project = await projectStore.createProject(form)
+
+    // Join project room to receive workflow updates
+    agentStore.joinProject(project.id)
 
     // Navigate to project detail to watch Agent creation
     router.push(`/project/${project.id}`)
@@ -130,94 +158,25 @@ function cancel() {
 .new-project {
   max-width: 800px;
   margin: 0 auto;
-  padding: 2rem;
+  padding: var(--spacing-2xl);
 }
 
-h1 {
-  margin-bottom: 2rem;
-  color: #35495e;
+.new-project h1 {
+  margin-bottom: var(--spacing-2xl);
+  color: var(--text-primary);
 }
 
 .project-form {
-  background: #f9f9f9;
-  padding: 2rem;
-  border-radius: 12px;
-}
-
-.form-group {
-  margin-bottom: 1.5rem;
-}
-
-.form-group label {
-  display: block;
-  margin-bottom: 0.5rem;
-  font-weight: 600;
-  color: #35495e;
-}
-
-.form-group input,
-.form-group select,
-.form-group textarea {
-  width: 100%;
-  padding: 0.75rem;
-  border: 1px solid #ddd;
-  border-radius: 6px;
-  font-size: 1rem;
-  transition: border-color 0.2s;
-}
-
-.form-group input:focus,
-.form-group select:focus,
-.form-group textarea:focus {
-  outline: none;
-  border-color: #42b883;
-}
-
-.hint {
-  display: block;
-  margin-top: 0.5rem;
-  font-size: 0.85rem;
-  color: #888;
+  background-color: var(--bg-secondary);
+  padding: var(--spacing-2xl);
+  border-radius: var(--radius-xl);
+  border: 1px solid var(--border-light);
 }
 
 .form-actions {
   display: flex;
-  gap: 1rem;
+  gap: var(--spacing-md);
   justify-content: flex-end;
-  margin-top: 2rem;
-}
-
-.btn-secondary,
-.btn-primary {
-  padding: 0.75rem 2rem;
-  border-radius: 6px;
-  font-size: 1rem;
-  cursor: pointer;
-  transition: all 0.2s;
-}
-
-.btn-secondary {
-  background: white;
-  border: 1px solid #ddd;
-  color: #666;
-}
-
-.btn-secondary:hover {
-  border-color: #999;
-}
-
-.btn-primary {
-  background: #42b883;
-  border: none;
-  color: white;
-}
-
-.btn-primary:hover:not(:disabled) {
-  background: #3aa876;
-}
-
-.btn-primary:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
+  margin-top: var(--spacing-2xl);
 }
 </style>
