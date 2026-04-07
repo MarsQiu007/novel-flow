@@ -4,15 +4,11 @@ import pytest
 from agents.base_agent import BaseAgent, AgentOutput
 
 
-class TestAgent(BaseAgent):
+class DummyAgent(BaseAgent):
     """Test implementation of BaseAgent"""
 
     async def execute(self, input_data):
-        return AgentOutput(
-            success=True,
-            data={"result": "test"},
-            quality_score=90
-        )
+        return AgentOutput(success=True, data={"result": "test"}, quality_score=90)
 
     def validate(self, output):
         return output.success and output.quality_score >= 80
@@ -23,11 +19,7 @@ class TestAgent(BaseAgent):
 
 def test_base_agent_initialization():
     """Test BaseAgent initialization"""
-    agent = TestAgent(
-        name="test_agent",
-        role="test_role",
-        goal="test_goal"
-    )
+    agent = DummyAgent(name="test_agent", role="test_role", goal="test_goal")
 
     assert agent.name == "test_agent"
     assert agent.role == "test_role"
@@ -38,11 +30,7 @@ def test_base_agent_initialization():
 
 def test_iteration_tracking():
     """Test iteration tracking"""
-    agent = TestAgent(
-        name="test",
-        role="test",
-        goal="test"
-    )
+    agent = DummyAgent(name="test", role="test", goal="test")
 
     assert agent.should_retry() is True
 
@@ -59,11 +47,17 @@ def test_iteration_tracking():
 async def test_agent_output():
     """Test AgentOutput model"""
     output = AgentOutput(
-        success=True,
-        data={"key": "value"},
-        quality_score=85
+        success=True, data={"key": "value"}, quality_score=85, token_usage=123
     )
 
     assert output.success is True
     assert output.data["key"] == "value"
     assert output.quality_score == 85
+    assert output.token_usage == 123
+
+
+def test_agent_output_token_usage_defaults_to_none():
+    """Test AgentOutput token_usage remains backward compatible"""
+    output = AgentOutput(success=True)
+
+    assert output.token_usage is None

@@ -1,5 +1,6 @@
 """Content Generation Agent - Generates chapter content from outline"""
 
+import re
 from typing import Dict, Any
 from .base_agent import BaseAgent, AgentOutput
 from langchain_openai import ChatOpenAI
@@ -27,7 +28,7 @@ class ContentGenerationAgent(BaseAgent):
             name="ContentGenerationAgent",
             role="章节内容创作师",
             goal="根据章纲生成高质量的章节内容文本",
-            model=model
+            model=model,
         )
 
     async def execute(self, input_data: Dict[str, Any]) -> AgentOutput:
@@ -55,8 +56,7 @@ class ContentGenerationAgent(BaseAgent):
 
             if not chapter_outline:
                 return AgentOutput(
-                    success=False,
-                    error="Missing required field: chapter_outline"
+                    success=False, error="Missing required field: chapter_outline"
                 )
 
             # Initialize LLM
@@ -69,31 +69,35 @@ class ContentGenerationAgent(BaseAgent):
                 characters,
                 world_setting,
                 target_word_count,
-                previous_context
+                previous_context,
             )
 
-            word_count = len(content["text"])
+            text = content["text"]
+            chinese_chars = len(re.findall(r"[\u4e00-\u9fff]", text))
+            english_words = len(re.findall(r"[a-zA-Z]+", text))
+            word_count = chinese_chars + english_words
 
             return AgentOutput(
                 success=True,
                 data={
                     "chapter_text": content["text"],
                     "word_count": word_count,
-                    "plot_structure": content["plot_structure"]
+                    "plot_structure": content["plot_structure"],
                 },
                 quality_score=content.get("quality_score", 80),
+                token_usage=content.get("token_usage", 0),
                 metadata={
                     "model": self.model,
                     "target_word_count": target_word_count,
                     "actual_word_count": word_count,
-                    "meets_target": abs(word_count - target_word_count) < target_word_count * 0.1
-                }
+                    "meets_target": abs(word_count - target_word_count)
+                    < target_word_count * 0.1,
+                },
             )
 
         except Exception as e:
             return AgentOutput(
-                success=False,
-                error=f"Failed to generate content: {str(e)}"
+                success=False, error=f"Failed to generate content: {str(e)}"
             )
 
     def validate(self, output: AgentOutput) -> bool:
@@ -139,7 +143,7 @@ class ContentGenerationAgent(BaseAgent):
             model=self.model,
             openai_api_key=config["api_key"],
             openai_api_base=config["base_url"],
-            temperature=0.9  # Higher temperature for creative writing
+            temperature=0.9,
         )
 
     async def _generate_content(
@@ -149,7 +153,7 @@ class ContentGenerationAgent(BaseAgent):
         characters: list,
         world_setting: str,
         target_word_count: int,
-        previous_context: str
+        previous_context: str,
     ) -> Dict[str, Any]:
         """
         Generate chapter content using LLM.
@@ -166,7 +170,9 @@ class ContentGenerationAgent(BaseAgent):
         if characters:
             char_context = "\n主要角色：\n"
             for char in characters[:3]:  # Top 3 characters
-                char_context += f"- {char.get('name', '未知')}: {char.get('profile', '')}\n"
+                char_context += (
+                    f"- {char.get('name', '未知')}: {char.get('profile', '')}\n"
+                )
 
         system_prompt = f"""你是一位专业的网络小说作家。
 你的任务是根据章纲创作精彩的章节内容。
@@ -189,7 +195,7 @@ class ContentGenerationAgent(BaseAgent):
 {char_context}
 
 世界观设定：
-{world_setting if world_setting else '见大纲设定'}"""
+{world_setting if world_setting else "见大纲设定"}"""
 
         user_prompt = f"""{f"前文提要：{previous_context}\n\n" if previous_context else ""}章纲：
 {chapter_outline}
@@ -201,10 +207,15 @@ class ContentGenerationAgent(BaseAgent):
 
         messages = [
             SystemMessage(content=system_prompt),
-            HumanMessage(content=user_prompt)
+            HumanMessage(content=user_prompt),
         ]
 
         response = await llm.ainvoke(messages)
+
+        token_usage = 0
+        if hasattr(response, "response_metadata"):
+            usage = response.response_metadata.get("token_usage", {})
+            token_usage = usage.get("total_tokens", 0)
 
         content = response.content
 
@@ -215,7 +226,8 @@ class ContentGenerationAgent(BaseAgent):
                 "起": "开篇铺垫",
                 "承": "情节发展",
                 "转": "核心转折",
-                "合": "收尾留悬念"
+                "合": "收尾留悬念",
             },
-            "quality_score": 80
+            "quality_score": 80,
+            "token_usage": token_usage,
         }
