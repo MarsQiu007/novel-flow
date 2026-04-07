@@ -1,6 +1,7 @@
 """Tests for CharacterConsistencyAgent"""
 
 import pytest
+from conftest import make_fake_llm
 from agents.character_consistency_agent import CharacterConsistencyAgent
 
 
@@ -15,17 +16,38 @@ def test_character_consistency_agent_initialization():
 
 
 @pytest.mark.asyncio
-async def test_character_consistency_agent_execute():
+async def test_character_consistency_agent_execute(monkeypatch):
     """Test CharacterConsistencyAgent execute method"""
     agent = CharacterConsistencyAgent()
+    fake_llm = make_fake_llm(
+        """{
+  "consistency_report": {
+    "personality_consistency": 84,
+    "behavior_consistency": 80,
+    "relationship_consistency": 79,
+    "growth_coherence": 81,
+    "overall_consistency": 81
+  },
+  "issues": [
+    {
+      "character": "配角",
+      "type": "relationship_shift",
+      "description": "配角对主角的态度转变略快，建议补充中间事件铺垫。",
+      "severity": "medium"
+    }
+  ],
+  "recommendations": [
+    "补足配角态度转变前的关键互动场景。",
+    "在主角重大决定前增加性格动机提示。"
+  ]
+}"""
+    )
+    monkeypatch.setattr(agent, "_create_llm", lambda: fake_llm)
 
     input_data = {
-        "characters": [
-            {"name": "主角"},
-            {"name": "配角"}
-        ],
+        "characters": [{"name": "主角"}, {"name": "配角"}],
         "content": "小说内容",
-        "character_profiles": {}
+        "character_profiles": {},
     }
 
     output = await agent.execute(input_data)
@@ -43,9 +65,7 @@ async def test_character_consistency_agent_execute_missing_characters():
     """Test CharacterConsistencyAgent execute with missing characters"""
     agent = CharacterConsistencyAgent()
 
-    input_data = {
-        "content": "小说内容"
-    }
+    input_data = {"content": "小说内容"}
 
     output = await agent.execute(input_data)
 
@@ -58,12 +78,13 @@ def test_character_consistency_agent_validate():
     agent = CharacterConsistencyAgent()
 
     from agents.base_agent import AgentOutput
+
     test_output = AgentOutput(
         success=True,
         data={
             "consistency_report": {"personality_consistency": 85},
-            "overall_score": 81
-        }
+            "overall_score": 81,
+        },
     )
 
     assert agent.validate(test_output) is True
