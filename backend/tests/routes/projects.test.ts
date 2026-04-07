@@ -1,6 +1,7 @@
 import { test, expect, describe, beforeEach, afterEach } from 'bun:test';
 import request from 'supertest';
 import { createApp } from '../../src/app.js';
+import { createProjectsRouter } from '../../src/routes/projects.js';
 import { Database } from 'bun:sqlite';
 import { initializeDatabase } from '../../src/database/index.js';
 
@@ -12,11 +13,24 @@ describe('Projects API', () => {
     // 使用内存数据库
     db = initializeDatabase(':memory:');
     app = createApp(db);
+    // 挂载 projects 路由（createApp 不自动挂载，需手动注册）
+    const projectsRouter = createProjectsRouter(db);
+    app.use('/api/projects', projectsRouter);
   });
 
   afterEach(() => {
     db.close();
   });
+
+  function createTestProject(): number {
+    const now = Date.now();
+    const result = db.prepare(`
+      INSERT INTO novel_projects (name, genre, target_word_count_min, target_word_count_max,
+        target_word_count_optimal, user_input, output_directory, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run('测试小说', '都市异能', 1020000, 1380000, 1200000, '主角觉醒超能力', './novels', now, now);
+    return Number(result.lastInsertRowid);
+  }
 
   describe('POST /api/projects', () => {
     test('should create a new project', async () => {
@@ -86,6 +100,183 @@ describe('Projects API', () => {
 
       expect(response.status).toBe(400);
       expect(response.body).toHaveProperty('error');
+    });
+  });
+
+  describe('GET /api/projects/:id/outline', () => {
+    test('should return 404 when project has no outline', async () => {
+      const projectId = createTestProject();
+
+      const response = await request(app)
+        .get(`/api/projects/${projectId}/outline`);
+
+      expect(response.status).toBe(404);
+      expect(response.body.error).toBe('Outline not found');
+    });
+
+    test('should return outline when it exists', async () => {
+      const projectId = createTestProject();
+
+      const now = Date.now();
+      db.prepare(`
+        INSERT INTO outlines (project_id, main_plot, world_setting, agent_type,
+          volume_count, total_chapters, word_count, quality_score, generation_timestamp)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(projectId, '主角觉醒后拯救世界', '现代都市加超能力', 'OutlineAgent',
+        3, 30, 1200000, 85, now);
+
+      const response = await request(app)
+        .get(`/api/projects/${projectId}/outline`);
+
+      expect(response.status).toBe(200);
+      expect(response.body.projectId).toBe(projectId);
+      expect(response.body.mainPlot).toBe('主角觉醒后拯救世界');
+      expect(response.body.worldSetting).toBe('现代都市加超能力');
+      expect(response.body.volumeCount).toBe(3);
+      expect(response.body.totalChapters).toBe(30);
+      expect(response.body.qualityScore).toBe(85);
+    });
+
+    test('should return 400 for invalid project ID', async () => {
+      const response = await request(app)
+        .get('/api/projects/invalid/outline');
+
+      expect(response.status).toBe(400);
+      expect(response.body.error).toBe('Invalid project ID');
+    });
+  });
+
+  describe('GET /api/projects/:id/characters', () => {
+    test('should return empty array when project has no characters', async () => {
+      const projectId = createTestProject();
+
+      const response = await request(app)
+        .get(`/api/projects/${projectId}/characters`);
+
+      expect(response.status).toBe(200);
+      expect(response.body).toEqual([]);
+    });
+
+    test('should return characters when they exist', async () => {
+      const projectId = createTestProject();
+
+      const now = Date.now();
+      db.prepare(`
+        INSERT INTO characters (project_id, character_type, name, profile,
+          relationships, quality_score, generation_timestamp)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+      `).run(projectId, 'protagonist', '林风', '天赋异禀的年轻人',
+        '师傅：张老', 90, now);
+
+      db.prepare(`
+        INSERT INTO characters (project_id, character_type, name, profile,
+          relationships, quality_score, generation_timestamp)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+      `).run(projectId, 'antagonist', '暗影', '神秘的反派',
+        null, 80, now);
+
+      const response = await request(app)
+        .get(`/api/projects/${projectId}/characters`);
+
+      expect(response.status).toBe(200);
+      expect(response.body).toHaveLength(2);
+      expect(response.body[0].name).toBe('林风');
+      expect(response.body[0].characterType).toBe('protagonist');
+      expect(response.body[1].name).toBe('暗影');
+    });
+
+    test('should return 400 for invalid project ID', async () => {
+      const response = await request(app)
+        .get('/api/projects/invalid/characters');
+
+      expect(response.status).toBe(400);
+      expect(response.body.error).toBe('Invalid project ID');
+    });
+  });
+
+  describe('GET /api/projects/:id/chapters', () => {
+    test('should return empty array when project has no chapters', async () => {
+      const projectId = createTestProject();
+
+      const response = await request(app)
+        .get(`/api/projects/${projectId}/chapters`);
+
+      expect(response.status).toBe(200);
+      expect(response.body).toEqual([]);
+    });
+
+    test('should return chapters ordered by volume and chapter number', async () => {
+      const projectId = createTestProject();
+
+      const now = Date.now();
+      const volResult = db.prepare(`
+        INSERT INTO volumes (project_id, volume_number, name, target_word_count_min,
+          target_word_count_max, chapter_count, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+      `).run(projectId, 1, '第一卷：觉醒', 300000, 400000, 10, now);
+      const volumeId = Number(volResult.lastInsertRowid);
+
+      db.prepare(`
+        INSERT INTO chapters (volume_id, chapter_number, name, target_word_count_min,
+          target_word_count_max, phase, status, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(volumeId, 1, '异变', 3000, 5000, 'opening', 'completed', now);
+
+      db.prepare(`
+        INSERT INTO chapters (volume_id, chapter_number, name, target_word_count_min,
+          target_word_count_max, phase, status, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(volumeId, 2, '觉醒', 3000, 5000, 'opening', 'planned', now);
+
+      const response = await request(app)
+        .get(`/api/projects/${projectId}/chapters`);
+
+      expect(response.status).toBe(200);
+      expect(response.body).toHaveLength(2);
+      expect(response.body[0].chapterNumber).toBe(1);
+      expect(response.body[0].name).toBe('异变');
+      expect(response.body[0].volumeNumber).toBe(1);
+      expect(response.body[0].status).toBe('completed');
+      expect(response.body[1].chapterNumber).toBe(2);
+      expect(response.body[1].name).toBe('觉醒');
+    });
+
+    test('should return 400 for invalid project ID', async () => {
+      const response = await request(app)
+        .get('/api/projects/invalid/chapters');
+
+      expect(response.status).toBe(400);
+      expect(response.body.error).toBe('Invalid project ID');
+    });
+  });
+
+  describe('DELETE /api/projects/:id', () => {
+    test('should delete an existing project', async () => {
+      const projectId = createTestProject();
+
+      const response = await request(app)
+        .delete(`/api/projects/${projectId}`);
+
+      expect(response.status).toBe(200);
+      expect(response.body.success).toBe(true);
+
+      const check = await request(app)
+        .get(`/api/projects/${projectId}`);
+      expect(check.status).toBe(404);
+    });
+
+    test('should return 404 for non-existent project', async () => {
+      const response = await request(app)
+        .delete('/api/projects/9999');
+
+      expect(response.status).toBe(404);
+    });
+
+    test('should return 400 for invalid project ID', async () => {
+      const response = await request(app)
+        .delete('/api/projects/invalid');
+
+      expect(response.status).toBe(400);
     });
   });
 });
