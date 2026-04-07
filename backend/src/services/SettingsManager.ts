@@ -2,13 +2,14 @@ import { Database } from 'bun:sqlite';
 
 /**
  * Default settings configuration
+ * Note: Model names must be configured in available_models table via Settings UI
  */
 export const DEFAULT_SETTINGS = {
   models: {
-    outlineModel: 'qwen-long',
-    characterModel: 'qwen-max',
-    contentModel: 'qwen-long',
-    qualityModel: 'qwen-plus'
+    outlineModel: '',  // Must be configured by user
+    characterModel: '',  // Must be configured by user
+    contentModel: '',  // Must be configured by user
+    qualityModel: ''  // Must be configured by user
   },
   output: {
     defaultDirectory: './novels',

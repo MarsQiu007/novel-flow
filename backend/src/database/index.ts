@@ -3,6 +3,22 @@ import fs from 'fs';
 import path from 'path';
 
 /**
+ * Run database migrations for existing tables
+ * Handles schema updates that CREATE TABLE IF NOT EXISTS can't apply
+ */
+function runMigrations(db: Database): void {
+  // Migration 1: Add output_directory column to novel_projects
+  const novelProjectsColumns = db.prepare('PRAGMA table_info(novel_projects)').all() as any[];
+  const hasOutputDirectory = novelProjectsColumns.some(col => col.name === 'output_directory');
+
+  if (!hasOutputDirectory) {
+    console.log('[Database] Running migration: Adding output_directory column to novel_projects');
+    db.exec(`ALTER TABLE novel_projects ADD COLUMN output_directory TEXT NOT NULL DEFAULT './novels'`);
+    console.log('[Database] Migration complete: output_directory column added');
+  }
+}
+
+/**
  * Initialize SQLite database with schema
  * @param dbPath - Path to the database file
  * @returns Initialized Database instance
@@ -50,8 +66,10 @@ export function initializeDatabase(dbPath: string): Database {
     const schema = fs.readFileSync(schemaPath, 'utf8');
     db.exec(schema);
 
+    // Run migrations for existing tables
+    runMigrations(db);
+
     console.log(`Database initialized at ${dbPath}`);
-    console.log('[Database] Performance optimizations enabled: WAL mode, 64MB cache, memory temp store');
 
     return db;
   } catch (error) {

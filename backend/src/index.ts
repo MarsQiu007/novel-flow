@@ -10,6 +10,9 @@ import { createCharactersRouter } from './routes/characters.js';
 import { createSettingsRouter } from './routes/settings.js';
 import { createModelsRouter } from './routes/models.js';
 import { createFilesystemRouter } from './routes/filesystem.js';
+import { createProjectsRouter } from './routes/projects.js';
+import { createAgentTestRouter } from './routes/agentTest.js';
+import { createChatRouter } from './routes/chat.js';
 
 const PORT = process.env.PORT || 3000;
 const HOST = process.env.HOST || '0.0.0.0'; // 默认支持局域网访问
@@ -30,6 +33,10 @@ const io = setupWebSocket(httpServer, CORS_ORIGIN);
 if (db && io) {
   const novelsRouter = createNovelsRouter(db, io);
   app.use('/api/novels', novelsRouter);
+
+  // Projects路由也需要WebSocket启动工作流
+  const projectsRouter = createProjectsRouter(db, io);
+  app.use('/api/projects', projectsRouter);
 }
 
 // 挂载其他API路由
@@ -49,6 +56,16 @@ if (db) {
 
 // Filesystem router doesn't need database
 app.use('/api/filesystem', createFilesystemRouter());
+
+// Agent test router (for isolated agent testing)
+if (db && io) {
+  const agentTestRouter = createAgentTestRouter(db, io);
+  app.use('/api/agent-test', agentTestRouter);
+
+  // Chat router for agent dialogue
+  const chatRouter = createChatRouter(db, io);
+  app.use('/api/projects', chatRouter);
+}
 
 // 404处理 - 必须在所有路由之后
 app.use((req: any, res: any) => {

@@ -1,7 +1,6 @@
 import express, { Application, Request, Response } from 'express';
 import { Database } from 'bun:sqlite';
 import cors from 'cors';
-import { createProjectsRouter } from './routes/projects.js';
 
 export function createApp(db?: Database): Application {
   const app = express();
@@ -21,12 +20,8 @@ export function createApp(db?: Database): Application {
     res.json({ status: 'ok' });
   });
 
-  // API路由
-  if (db) {
-    app.use('/api/projects', createProjectsRouter(db));
-  }
-
-  // novels路由和404处理会在index.ts中动态添加
+  // API路由将在index.ts中注册（需要WebSocket实例）
+  // projects路由需要io参数来启动工作流
 
   return app;
 }

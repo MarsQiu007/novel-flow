@@ -21,17 +21,18 @@ const DEFAULT_CONFIG: FilesystemConfig = {
     '/root',
     '/proc',
     '/sys',
-    '/dev'
+    '/dev',
+    '/etc',
+    '/boot',
+    '/tmp',
+    '/var',
+    '/usr'
   ],
   allowedSystemPaths: [
     '/home',
     '/opt',
     '/mnt',
-    '/media',
-    '/tmp',
-    '/srv',
-    '/var',
-    '/usr/local'
+    '/media'
   ]
 };
 
@@ -68,6 +69,14 @@ export function createFilesystemRouter(config: Partial<FilesystemConfig> = {}): 
       } catch {
         return res.status(400).json({
           error: 'Invalid path format',
+          path: browsePath
+        });
+      }
+
+      // Prevent path traversal attacks
+      if (browsePath.includes('..')) {
+        return res.status(400).json({
+          error: 'Path traversal not allowed',
           path: browsePath
         });
       }
@@ -282,6 +291,15 @@ export function createFilesystemRouter(config: Partial<FilesystemConfig> = {}): 
 
       // Resolve absolute paths
       const absoluteParent = path.resolve(parentPath);
+
+      // Prevent path traversal
+      if (parentPath.includes('..')) {
+        return res.status(400).json({
+          success: false,
+          error: 'Path traversal not allowed'
+        });
+      }
+
       const newDirPath = path.join(absoluteParent, sanitizedName);
 
       // Security check: ensure parent is not restricted

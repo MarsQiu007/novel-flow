@@ -126,6 +126,7 @@ export function setupWebSocket(
     // Handle join project room
     socket.on(WebSocketEvent.JOIN_PROJECT, (payload: JoinProjectPayload) => {
       const roomName = RoomNames.projectRoom(payload.projectId);
+      console.log(`[WebSocket] Client ${socket.id} joining room: ${roomName}`);
 
       // Track connection in pool
       if (!connectionPool.connections.has(payload.projectId.toString())) {

@@ -2,6 +2,27 @@ import { Router, Request, Response } from 'express';
 import { Database } from 'bun:sqlite';
 
 /**
+ * Simple API key obfuscation for storage.
+ * NOT cryptographic security - prevents casual plaintext exposure in DB.
+ */
+const OBFUSCATION_PREFIX = 'obf:';
+
+function obfuscateApiKey(plainKey: string): string {
+  const encoded = Buffer.from(plainKey).toString('base64');
+  return OBFUSCATION_PREFIX + encoded;
+}
+
+function deobfuscateApiKey(stored: string): string {
+  if (stored.startsWith(OBFUSCATION_PREFIX)) {
+    const encoded = stored.slice(OBFUSCATION_PREFIX.length);
+    return Buffer.from(encoded, 'base64').toString('utf-8');
+  }
+
+  // Legacy: return as-is for keys stored before obfuscation was added
+  return stored;
+}
+
+/**
  * Model Configuration Router
  * Handles CRUD operations for available models and connection testing
  */
@@ -143,7 +164,7 @@ export function createModelsRouter(db: Database): Router {
         model_name,
         model_provider,
         api_endpoint,
-        api_key, // Store API key directly (should encrypt in production)
+        obfuscateApiKey(api_key),
         max_context_tokens,
         cost_per_1k_tokens || 0
       );
@@ -206,7 +227,7 @@ export function createModelsRouter(db: Database): Router {
         'model_name',
         'model_provider',
         'api_endpoint',
-        'api_key_ref',
+        'api_key',
         'max_context_tokens',
         'cost_per_1k_tokens',
         'status'
@@ -220,7 +241,7 @@ export function createModelsRouter(db: Database): Router {
           // Handle API key field name mapping
           if (key === 'api_key') {
             updateFields.push('api_key_ref = ?');
-            updateValues.push(value);
+            updateValues.push(obfuscateApiKey(value as string));
           } else {
             updateFields.push(`${key} = ?`);
             updateValues.push(value);
@@ -341,7 +362,7 @@ export function createModelsRouter(db: Database): Router {
         // Dynamic import based on provider
         const testResult = await testModelConnection(
           model.api_endpoint,
-          model.api_key_ref,
+          deobfuscateApiKey(model.api_key_ref),
           model.model_name,
           model.model_provider
         );
