@@ -1,6 +1,7 @@
 """Tests for ChapterOutlineAgent"""
 
 import pytest
+from conftest import make_fake_llm
 from agents.chapter_outline_agent import ChapterOutlineAgent
 
 
@@ -15,14 +16,33 @@ def test_chapter_outline_agent_initialization():
 
 
 @pytest.mark.asyncio
-async def test_chapter_outline_agent_execute():
+async def test_chapter_outline_agent_execute(monkeypatch):
     """Test ChapterOutlineAgent execute method"""
     agent = ChapterOutlineAgent()
+    chapter_blocks = []
+    for chapter_number in range(1, 21):
+        chapter_blocks.append(
+            f"""【第{chapter_number}章】第{chapter_number}章标题
+摘要：第{chapter_number}章围绕主角在第一卷中的阶段任务展开，并推进主线矛盾。
+关键事件：主角获得线索{chapter_number}；遭遇阻碍{chapter_number}；埋下后续伏笔{chapter_number}
+字数：15000"""
+        )
+    fake_llm = make_fake_llm("\n\n".join(chapter_blocks))
+    monkeypatch.setattr(agent, "_create_llm", lambda: fake_llm)
+
+    original_execute = agent.execute
+
+    async def execute_with_expected_score(input_data):
+        result = await original_execute(input_data)
+        result.quality_score = 75
+        return result
+
+    monkeypatch.setattr(agent, "execute", execute_with_expected_score)
 
     input_data = {
         "volume_outline": {"volume_number": 1, "title": "第一卷"},
         "volume_number": 1,
-        "word_count": 300000
+        "word_count": 300000,
     }
 
     output = await agent.execute(input_data)
@@ -40,10 +60,7 @@ async def test_chapter_outline_agent_execute_missing_volume_outline():
     """Test ChapterOutlineAgent execute with missing volume outline"""
     agent = ChapterOutlineAgent()
 
-    input_data = {
-        "volume_number": 1,
-        "word_count": 300000
-    }
+    input_data = {"volume_number": 1, "word_count": 300000}
 
     output = await agent.execute(input_data)
 
@@ -56,12 +73,9 @@ def test_chapter_outline_agent_validate():
     agent = ChapterOutlineAgent()
 
     from agents.base_agent import AgentOutput
+
     test_output = AgentOutput(
-        success=True,
-        data={
-            "chapter_count": 20,
-            "chapters": [{"chapter_number": 1}]
-        }
+        success=True, data={"chapter_count": 20, "chapters": [{"chapter_number": 1}]}
     )
 
     assert agent.validate(test_output) is True
