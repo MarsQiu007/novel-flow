@@ -29,7 +29,7 @@ class QualitySupervisorAgent(BaseAgent):
             name="QualitySupervisorAgent",
             role="质量监督官",
             goal="评估Agent输出质量，确保符合标准，提供改进建议",
-            model=model
+            model=model,
         )
 
     async def execute(self, input_data: Dict[str, Any]) -> AgentOutput:
@@ -48,15 +48,14 @@ class QualitySupervisorAgent(BaseAgent):
             AgentOutput with quality evaluation results
         """
         try:
-            agent_name = input_data.get("agent_name")
+            agent_name = str(input_data.get("agent_name") or "未知Agent")
             agent_output = input_data.get("agent_output")
             evaluation_criteria = input_data.get("evaluation_criteria", {})
             min_quality_score = input_data.get("min_quality_score", 75)
 
             if not agent_output:
                 return AgentOutput(
-                    success=False,
-                    error="Missing required field: agent_output"
+                    success=False, error="Missing required field: agent_output"
                 )
 
             # Initialize LLM
@@ -64,10 +63,7 @@ class QualitySupervisorAgent(BaseAgent):
 
             # Evaluate quality
             evaluation = await self._evaluate_quality(
-                llm,
-                agent_name,
-                agent_output,
-                evaluation_criteria
+                llm, agent_name, agent_output, evaluation_criteria
             )
 
             quality_score = evaluation["quality_score"]
@@ -80,20 +76,19 @@ class QualitySupervisorAgent(BaseAgent):
                     "meets_standard": meets_standard,
                     "evaluation_details": evaluation["details"],
                     "improvement_suggestions": evaluation["suggestions"],
-                    "should_retry": not meets_standard and self.should_retry()
+                    "should_retry": not meets_standard and self.should_retry(),
                 },
                 quality_score=quality_score,
                 metadata={
                     "evaluated_agent": agent_name,
                     "min_score": min_quality_score,
-                    "iteration": self.iteration_count
-                }
+                    "iteration": self.iteration_count,
+                },
             )
 
         except Exception as e:
             return AgentOutput(
-                success=False,
-                error=f"Failed to evaluate quality: {str(e)}"
+                success=False, error=f"Failed to evaluate quality: {str(e)}"
             )
 
     def validate(self, output: AgentOutput) -> bool:
@@ -128,12 +123,7 @@ class QualitySupervisorAgent(BaseAgent):
 
     def _create_llm(self) -> ChatOpenAI:
         """Create LangChain LLM instance"""
-        config = self.get_model_config()
-
-        return ChatOpenAI(
-            model=self.model,
-            openai_api_key=config["api_key"],
-            openai_api_base=config["base_url"],
+        return self.create_llm(
             temperature=0.3  # Lower temperature for more consistent evaluation
         )
 
@@ -142,7 +132,7 @@ class QualitySupervisorAgent(BaseAgent):
         llm: ChatOpenAI,
         agent_name: str,
         agent_output: AgentOutput,
-        evaluation_criteria: Dict
+        evaluation_criteria: Dict,
     ) -> Dict[str, Any]:
         """
         Evaluate quality using LLM.
@@ -182,7 +172,7 @@ Agent输出：
 
         messages = [
             SystemMessage(content=system_prompt),
-            HumanMessage(content=user_prompt)
+            HumanMessage(content=user_prompt),
         ]
 
         response = await llm.ainvoke(messages)
@@ -196,12 +186,9 @@ Agent输出：
                 "logic": 15,
                 "language": 15,
                 "genre_fit": 15,
-                "goal_achievement": 15
+                "goal_achievement": 15,
             },
-            "suggestions": [
-                "建议进一步增强细节描写",
-                "可以考虑优化情节转折"
-            ]
+            "suggestions": ["建议进一步增强细节描写", "可以考虑优化情节转折"],
         }
 
     def _format_criteria(self, agent_name: str, custom_criteria: Dict) -> str:
@@ -209,7 +196,7 @@ Agent输出：
         default_criteria = {
             "OutlineAgent": "大纲完整性、情节逻辑性、世界观合理性",
             "CharacterAgent": "人物立体度、关系合理性、成长空间",
-            "ContentGenerationAgent": "情节推进、文笔质量、字数达标"
+            "ContentGenerationAgent": "情节推进、文笔质量、字数达标",
         }
 
         criteria = custom_criteria or default_criteria.get(agent_name, "通用质量标准")
