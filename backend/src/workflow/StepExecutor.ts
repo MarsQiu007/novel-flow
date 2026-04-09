@@ -1,11 +1,34 @@
 // backend/src/workflow/StepExecutor.ts
 
 import { spawn } from 'child_process';
+import { existsSync } from 'fs';
 import { WorkflowStep } from './types.js';
 import { AgentCallResult } from '../models/Workflow.js';
 import { Database } from 'bun:sqlite';
 
 const OBFUSCATION_PREFIX = 'obf:';
+
+function resolvePythonCommand(projectRoot: string): string {
+  const configuredPython = process.env.AGENTS_PYTHON;
+  if (configuredPython) {
+    return configuredPython;
+  }
+
+  const candidates = [
+    `${projectRoot}/agents/.venv/bin/python3`,
+    `${projectRoot}/agents/venv/bin/python3`,
+    '/usr/bin/python3',
+    'python3'
+  ];
+
+  for (const candidate of candidates) {
+    if (candidate === 'python3' || existsSync(candidate)) {
+      return candidate;
+    }
+  }
+
+  return 'python3';
+}
 
 export function obfuscateApiKey(plainKey: string): string {
   const encoded = Buffer.from(plainKey).toString('base64');
@@ -304,9 +327,7 @@ export class StepExecutor {
       // Get project root for PYTHONPATH
       const projectRoot = process.cwd().replace('/backend', '');
 
-      // Use venv Python if available, fallback to system python3
-      const venvPython = `${projectRoot}/agents/.venv/bin/python3`;
-      const pythonCmd = process.env.AGENTS_PYTHON || venvPython;
+      const pythonCmd = resolvePythonCommand(projectRoot);
 
       // Set PYTHONPATH so Python can find agents module
       const env = {
