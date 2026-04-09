@@ -19,6 +19,7 @@ frontend/.env
 *.sqlite
 *.sqlite3
 data/
+backend/novels/
 
 # Logs - Runtime logs
 logs/
