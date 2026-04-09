@@ -2,9 +2,12 @@ import { Router, Request, Response } from 'express';
 import { Database } from 'bun:sqlite';
 import { Project, CreateProjectInput } from '../models/Project.js';
 import { Server } from 'socket.io';
+import { WorkflowRepository } from '../workflow/WorkflowRepository.js';
+import { validateAgentRuntime } from '../workflow/StepExecutor.js';
 
 export function createProjectsRouter(db: Database, io?: Server): Router {
   const router = Router();
+  const workflowRepository = new WorkflowRepository(db);
 
   // GET /api/projects - 获取所有项目列表
   router.get('/', (req: Request, res: Response) => {
@@ -14,7 +17,21 @@ export function createProjectsRouter(db: Database, io?: Server): Router {
         ORDER BY created_at DESC
       `).all() as any[];
 
-      res.json(projects.map(formatProject));
+      res.json(projects.map((project) => {
+        const formatted = formatProject(project);
+        const latestWorkflow = workflowRepository.getLatestWorkflowStatus(formatted.id);
+        if (latestWorkflow) {
+          return {
+            ...formatted,
+            workflowStatus: latestWorkflow.status,
+            workflowStep: latestWorkflow.step,
+            workflowProgress: latestWorkflow.progress,
+            workflowReason: latestWorkflow.reason,
+            workflowUpdatedAt: latestWorkflow.updatedAt
+          };
+        }
+        return formatted;
+      }));
     } catch (error) {
       console.error('Error fetching projects:', error);
       res.status(500).json({ error: 'Internal server error' });
@@ -35,6 +52,20 @@ export function createProjectsRouter(db: Database, io?: Server): Router {
 
       // 计算字数区间
       const wordCountRange = calculateWordCountRange(input.targetWordCount);
+
+      const workflowValidation = workflowRepository.validateWorkflowModelConfig();
+      if (!workflowValidation.valid) {
+        return res.status(400).json({
+          error: workflowValidation.reason || '工作流模型配置无效，请先完成模型设置'
+        });
+      }
+
+      const runtimeValidation = validateAgentRuntime();
+      if (!runtimeValidation.valid) {
+        return res.status(500).json({
+          error: runtimeValidation.reason || 'Agent 运行环境不可用，请检查服务端配置'
+        });
+      }
 
       // 计算章节数（基于目标字数，每章约3000-5000字）
       const chapterCount = Math.ceil(input.targetWordCount / 4000);
@@ -118,7 +149,20 @@ export function createProjectsRouter(db: Database, io?: Server): Router {
         return res.status(404).json({ error: 'Project not found' });
       }
 
-      res.json(formatProject(project));
+      const formatted = formatProject(project);
+      const latestWorkflow = workflowRepository.getLatestWorkflowStatus(formatted.id);
+      if (latestWorkflow) {
+        return res.json({
+          ...formatted,
+          workflowStatus: latestWorkflow.status,
+          workflowStep: latestWorkflow.step,
+          workflowProgress: latestWorkflow.progress,
+          workflowReason: latestWorkflow.reason,
+          workflowUpdatedAt: latestWorkflow.updatedAt
+        });
+      }
+
+      res.json(formatted);
     } catch (error) {
       console.error('Error fetching project:', error);
       res.status(500).json({ error: 'Internal server error' });

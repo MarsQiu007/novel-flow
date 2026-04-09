@@ -2,11 +2,14 @@ import { Router, Request, Response } from 'express';
 import { Database } from 'bun:sqlite';
 import { Server } from 'socket.io';
 import { WorkflowEngine } from '../workflow/WorkflowEngine.js';
+import { WorkflowRepository } from '../workflow/WorkflowRepository.js';
+import { validateAgentRuntime } from '../workflow/StepExecutor.js';
 import { CreateNovelInput } from '../models/Workflow.js';
 import { WorkflowStep, WorkflowStatus } from '../workflow/types.js';
 
 export function createNovelsRouter(db: Database, io: Server): Router {
   const router = Router();
+  const workflowRepository = new WorkflowRepository(db);
 
   /**
    * POST /api/novels/create - Start novel creation workflow
@@ -46,6 +49,20 @@ export function createNovelsRouter(db: Database, io: Server): Router {
       }
       if (typeof input.chapterCount !== 'number' || input.chapterCount <= 0) {
         return res.status(400).json({ error: 'chapterCount must be a positive number' });
+      }
+
+      const workflowValidation = workflowRepository.validateWorkflowModelConfig();
+      if (!workflowValidation.valid) {
+        return res.status(400).json({
+          error: workflowValidation.reason || '工作流模型配置无效，请先完成模型设置'
+        });
+      }
+
+      const runtimeValidation = validateAgentRuntime();
+      if (!runtimeValidation.valid) {
+        return res.status(500).json({
+          error: runtimeValidation.reason || 'Agent 运行环境不可用，请检查服务端配置'
+        });
       }
 
       // Initialize WorkflowEngine

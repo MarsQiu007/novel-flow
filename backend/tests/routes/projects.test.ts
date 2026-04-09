@@ -4,6 +4,7 @@ import { createApp } from '../../src/app.js';
 import { createProjectsRouter } from '../../src/routes/projects.js';
 import { Database } from 'bun:sqlite';
 import { initializeDatabase } from '../../src/database/index.js';
+import { obfuscateApiKey } from '../../src/workflow/StepExecutor.js';
 
 describe('Projects API', () => {
   let db: Database;
@@ -12,6 +13,39 @@ describe('Projects API', () => {
   beforeEach(() => {
     // 使用内存数据库
     db = initializeDatabase(':memory:');
+
+    const modelConfig = JSON.stringify({
+      outlineModel: 'test-model',
+      characterModel: 'test-model',
+      contentModel: 'test-model',
+      qualityModel: 'test-model'
+    });
+
+    db.prepare('INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)')
+      .run('models', modelConfig, Date.now());
+
+    db.prepare(`
+      INSERT INTO available_models (
+        model_name,
+        model_provider,
+        api_endpoint,
+        api_key_ref,
+        max_context_tokens,
+        cost_per_1k_tokens,
+        status,
+        usage_count
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(
+      'test-model',
+      'test-provider',
+      'https://test.api/v1',
+      obfuscateApiKey('test-api-key'),
+      128000,
+      0.01,
+      'available',
+      0
+    );
+
     app = createApp(db);
     // 挂载 projects 路由（createApp 不自动挂载，需手动注册）
     const projectsRouter = createProjectsRouter(db);
@@ -19,6 +53,7 @@ describe('Projects API', () => {
   });
 
   afterEach(() => {
+    delete process.env.AGENTS_PYTHON;
     db.close();
   });
 
@@ -60,6 +95,22 @@ describe('Projects API', () => {
 
       expect(response.status).toBe(400);
       expect(response.body).toHaveProperty('error');
+    });
+
+    test('should return 500 when agent runtime is unavailable', async () => {
+      process.env.AGENTS_PYTHON = '/tmp/non-existent-agent-python';
+
+      const response = await request(app)
+        .post('/api/projects')
+        .send({
+          name: '测试小说',
+          genre: '都市异能',
+          targetWordCount: 1200000,
+          userInput: '主角觉醒超能力'
+        });
+
+      expect(response.status).toBe(500);
+      expect(response.body.error).toBe('未找到可执行的 Agent Python 运行时：/tmp/non-existent-agent-python');
     });
   });
 
