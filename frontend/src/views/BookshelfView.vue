@@ -117,14 +117,11 @@ import { useRouter } from 'vue-router'
 import { useProjectStore } from '@/stores/project'
 import { api } from '@/utils/api'
 import type { Project } from '@/types'
-
-type WorkflowStatusType = NonNullable<Project['workflowStatus']>
-import { useAgentStore } from '@/stores/agent'
+import { getWorkflowStepLabel } from '@/utils/workflow'
 
 const router = useRouter()
 const projectStore = useProjectStore()
 const { projects } = storeToRefs(projectStore)
-const agentStore = useAgentStore()
 const loading = ref(true)
 const searchQuery = ref('')
 const statusFilter = ref('all')
@@ -140,19 +137,7 @@ const filteredProjects = computed(() => {
 })
 
 onMounted(async () => {
-  agentStore.initializeWebSocket()
-
-  if (agentStore.socket) {
-    agentStore.socket.on('workflow:status', handleWorkflowStatus)
-  }
-
   await loadProjects()
-})
-
-onUnmounted(() => {
-  if (agentStore.socket) {
-    agentStore.socket.off('workflow:status', handleWorkflowStatus)
-  }
 })
 
 async function loadProjects() {
@@ -162,35 +147,6 @@ async function loadProjects() {
     console.error('Failed to load projects:', error)
   } finally {
     loading.value = false
-  }
-}
-
-function handleWorkflowStatus(payload: any) {
-  if (!payload?.projectId) return
-
-  const index = projects.value.findIndex((project) => project.id === payload.projectId)
-  if (index < 0) return
-
-  const project = projects.value[index]
-  const status = payload.status as WorkflowStatusType
-  const progress = typeof payload.progress === 'number'
-    ? payload.progress
-    : (project.workflowProgress ?? calculateProgress(project))
-
-  const normalizedProjectStatus = status === 'completed'
-    ? 'completed'
-    : (status === 'paused' || status === 'failed')
-      ? 'paused'
-      : 'in_progress'
-
-  projects.value[index] = {
-    ...project,
-    status: normalizedProjectStatus,
-    workflowStatus: status,
-    workflowStep: payload.currentStep ?? project.workflowStep,
-    workflowProgress: Math.max(0, Math.min(100, progress)),
-    workflowReason: payload.reason || project.workflowReason,
-    workflowUpdatedAt: Date.now()
   }
 }
 

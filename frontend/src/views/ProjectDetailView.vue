@@ -285,6 +285,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { useProjectStore } from '@/stores/project'
 import { useAgentStore, type WorkflowStatus } from '@/stores/agent'
 import { api, ApiError } from '@/utils/api'
+import { getAgentLabel, getWorkflowStepLabel } from '@/utils/workflow'
 import type { Project, Outline, Character, Chapter, ChapterContent } from '@/types'
 
 const route = useRoute()
@@ -370,8 +371,41 @@ function isWorkflowActive(status?: string): boolean {
   return status === 'running' || status === 'rollback'
 }
 
+function isOutlinePendingStatus(status?: string): boolean {
+  return status === 'connected' || status === 'pending' || isWorkflowActive(status)
+}
+
 function isOutlineExpectedToBeReady(status?: string): boolean {
   return isWorkflowActive(status) || status === 'completed'
+}
+
+function clearOutlineRetryTimer() {
+  if (outlineRetryTimer.value === null) {
+    return
+  }
+
+  window.clearTimeout(outlineRetryTimer.value)
+  outlineRetryTimer.value = null
+}
+
+function scheduleOutlineRetry(projectId: number) {
+  clearOutlineRetryTimer()
+
+  const status = workflowState.value?.status ?? project.value?.workflowStatus
+  if (!isOutlineExpectedToBeReady(status)) {
+    outlinePending.value = isOutlinePendingStatus(status)
+    return
+  }
+
+  if (outlineRetryCount.value >= MAX_OUTLINE_RETRIES) {
+    outlinePending.value = false
+    return
+  }
+
+  outlineRetryTimer.value = window.setTimeout(() => {
+    outlineRetryTimer.value = null
+    void loadOutline(projectId)
+  }, OUTLINE_RETRY_DELAY)
 }
 
 function normalizeLegacyOutline(raw: any): Outline {
@@ -406,11 +440,13 @@ onMounted(async () => {
   }
 
   const initialWorkflow = workflowState.value
+  agentStore.syncAgentsFromWorkflow(initialWorkflow)
+
   if (initialWorkflow && initialWorkflow.projectId === projectId && isOutlineReady.value) {
     void loadOutline(projectId)
   } else {
     outline.value = null
-    outlinePending.value = initialWorkflowStatus === 'connected' || initialWorkflowStatus === 'pending'
+    outlinePending.value = isOutlinePendingStatus(initialWorkflow?.status)
   }
 
   // 加载其他数据
@@ -439,6 +475,10 @@ watch(workflowState, async (state, previous) => {
     return
   }
 
+  agentStore.syncAgentsFromWorkflow(state)
+
+   outlinePending.value = !outline.value && isOutlinePendingStatus(state.status)
+
   if (state.currentStep >= 2 && state.currentStep !== previous?.currentStep) {
     await loadOutline(projectId)
   }
@@ -464,7 +504,7 @@ watch(workflowState, async (state, previous) => {
 async function loadOutline(projectId: number) {
   if (loadingOutline.value) return
 
-  const workflowStatus = agentStore.workflowStatus?.status
+  const workflowStatus = workflowState.value?.status ?? project.value?.workflowStatus
   const shouldSilentNotFound = !isOutlineExpectedToBeReady(workflowStatus)
 
   loadingOutline.value = true
@@ -488,7 +528,7 @@ async function loadOutline(projectId: number) {
       } catch (legacyError: any) {
         if (legacyError instanceof ApiError && legacyError.status === 404) {
           outline.value = null
-          outlinePending.value = true
+          outlinePending.value = isOutlinePendingStatus(workflowStatus) || isOutlineExpectedToBeReady(workflowStatus)
           outlineRetryCount.value += 1
           scheduleOutlineRetry(projectId)
         } else {
@@ -646,21 +686,6 @@ function getWorkflowStatusLabel(status?: string): string {
   return labels[status || ''] || status || '未知'
 }
 
-function getWorkflowStepLabel(step?: number): string {
-  const labels: Record<number, string> = {
-    0: '等待启动',
-    1: '大纲生成',
-    2: '阵营设计',
-    3: '人物设计',
-    4: '卷规划',
-    5: '章节规划',
-    6: '世界刷新',
-    7: '人物刷新',
-    8: '内容生成',
-  }
-  return labels[step || 0] || `步骤 ${step || 0}`
-}
-
 async function refreshProject() {
   const freshProject = await projectStore.fetchProject(projectId)
   projectStore.syncProject(freshProject)
@@ -703,25 +728,6 @@ function getChapterStatusLabel(status: string): string {
     'completed': '已完成'
   }
   return labels[status] || status
-}
-
-function getAgentLabel(name: string): string {
-  const labels: Record<string, string> = {
-    'OutlineAgent': '大纲生成',
-    'FactionDesignAgent': '阵营设计',
-    'CharacterAgent': '人物设计',
-    'VolumeOutlineAgent': '卷规划',
-    'ChapterOutlineAgent': '章节规划',
-    'WorldRefreshAgent': '世界刷新',
-    'CharacterRefreshAgent': '人物刷新',
-    'ContentGenerationAgent': '内容创作',
-    'PlotOptimizationAgent': '情节优化',
-    'StyleConsistencyAgent': '风格一致性',
-    'CharacterConsistencyAgent': '人物一致性',
-    'PolishAgent': '润色',
-    'ReaderAgent': '读者评估'
-  }
-  return labels[name] || name
 }
 
 function shouldRefreshChapters(state: WorkflowStatus, previous: WorkflowStatus | null | undefined): boolean {

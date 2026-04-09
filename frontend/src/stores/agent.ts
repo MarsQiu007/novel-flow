@@ -5,6 +5,7 @@ import { io, Socket } from 'socket.io-client'
 import { getWebSocketUrl } from '@/utils/api'
 import { useNotificationStore } from '@/stores/notification'
 import { useProjectStore } from '@/stores/project'
+import { getAgentNameForStep } from '@/utils/workflow'
 
 export type WorkflowStatus = {
   projectId: number
@@ -28,6 +29,40 @@ export const useAgentStore = defineStore('agent', () => {
   const workflowStatus = ref<WorkflowStatus | null>(null)
   const reconnecting = ref(false)
   const reconnectAttempts = ref(0)
+
+  function upsertAgentFromWorkflow(data: WorkflowStatus) {
+    const agentName = getAgentNameForStep(data.currentStep)
+    const existingIndex = agents.value.findIndex(a => a.name === agentName)
+
+    if (data.currentStep > 0) {
+      agents.value = agents.value.filter(agent => agent.name !== 'Workflow')
+    }
+
+    const agentStatus: AgentStatus = {
+      name: agentName,
+      status: data.status === 'running' ? 'running' :
+              data.status === 'completed' ? 'completed' :
+              data.status === 'paused' ? 'idle' :
+              data.status === 'failed' ? 'failed' :
+              data.status === 'rollback' ? 'running' : 'idle',
+      progress: data.progress || 0,
+      startedAt: Date.now()
+    }
+
+    if (existingIndex >= 0) {
+      agents.value[existingIndex] = agentStatus
+    } else {
+      agents.value.push(agentStatus)
+    }
+  }
+
+  function syncAgentsFromWorkflow(data: WorkflowStatus | null) {
+    if (!data || data.status === 'connected') {
+      return
+    }
+
+    upsertAgentFromWorkflow(data)
+  }
 
   function initializeWebSocket() {
     if (socket.value) return
@@ -127,25 +162,7 @@ export const useAgentStore = defineStore('agent', () => {
         )
       }
 
-      const agentName = getAgentNameForStep(data.currentStep)
-      const existingIndex = agents.value.findIndex(a => a.name === agentName)
-
-      const agentStatus: AgentStatus = {
-        name: agentName,
-        status: data.status === 'running' ? 'running' :
-                data.status === 'completed' ? 'completed' :
-                data.status === 'paused' ? 'idle' :
-                data.status === 'failed' ? 'failed' :
-                data.status === 'rollback' ? 'running' : 'idle',
-        progress: data.progress || 0,
-        startedAt: Date.now()
-      }
-
-      if (existingIndex >= 0) {
-        agents.value[existingIndex] = agentStatus
-      } else {
-        agents.value.push(agentStatus)
-      }
+      upsertAgentFromWorkflow(data)
     })
 
     // Listen for agent status updates
@@ -243,21 +260,6 @@ export const useAgentStore = defineStore('agent', () => {
     workflowStatus.value = null
   }
 
-  function getAgentNameForStep(step: number): string {
-    const stepNames: Record<number, string> = {
-      0: 'Workflow',
-      1: 'OutlineAgent',
-      2: 'FactionDesignAgent',
-      3: 'CharacterAgent',
-      4: 'VolumeOutlineAgent',
-      5: 'ChapterOutlineAgent',
-      6: 'WorldRefreshAgent',
-      7: 'CharacterRefreshAgent',
-      8: 'ContentGenerationAgent'
-    }
-    return stepNames[step] || `Agent-Step-${step}`
-  }
-
   function isWorkflowStatusPayload(status: WorkflowStatus): status is WorkflowStatusPayload {
     return status.status !== 'connected'
       && typeof status.instanceId === 'number'
@@ -273,6 +275,7 @@ export const useAgentStore = defineStore('agent', () => {
     reconnectAttempts,
     currentProjectId,
     workflowStatus,
+    syncAgentsFromWorkflow,
     initializeWebSocket,
     joinProject,
     leaveProject,
