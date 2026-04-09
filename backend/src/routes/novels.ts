@@ -1,17 +1,19 @@
-import { Router, Request, Response } from 'express';
-import { Database } from 'bun:sqlite';
-import { Server } from 'socket.io';
-import { WorkflowEngine } from '../workflow/WorkflowEngine.js';
-import { CreateNovelInput } from '../models/Workflow.js';
-import { WorkflowStep, WorkflowStatus } from '../workflow/types.js';
+import { Router, Request, Response } from 'express'
+import { Database } from 'bun:sqlite'
+import { Server } from 'socket.io'
+import { WorkflowOrchestrator } from '../workflow/WorkflowOrchestrator.js'
+import { WorkflowInstanceRepository } from '../workflow/WorkflowInstanceRepository.js'
+import { CreateNovelInput } from '../models/Workflow.js'
 
 export function createNovelsRouter(db: Database, io: Server): Router {
-  const router = Router();
+  const router = Router()
+  const orchestrator = new WorkflowOrchestrator(db, io)
+  const instanceRepository = new WorkflowInstanceRepository(db)
 
   /**
    * POST /api/novels/create - Start novel creation workflow
    *
-   * Accepts CreateNovelInput and initializes WorkflowEngine to execute the full workflow.
+   * Accepts CreateNovelInput and initializes WorkflowOrchestrator to execute the full workflow.
    * The workflow runs asynchronously and broadcasts status updates via WebSocket.
    *
    * Request body:
@@ -28,47 +30,38 @@ export function createNovelsRouter(db: Database, io: Server): Router {
    */
   router.post('/create', async (req: Request, res: Response) => {
     try {
-      const input = req.body as CreateNovelInput;
+      const input = req.body as CreateNovelInput
 
       // Validate required fields
       if (!input.projectId || !input.userInput || !input.genre || !input.targetWordCount || !input.chapterCount) {
         return res.status(400).json({
           error: 'Missing required fields: projectId, userInput, genre, targetWordCount, chapterCount'
-        });
+        })
       }
 
       // Validate numeric fields
       if (typeof input.projectId !== 'number' || input.projectId <= 0) {
-        return res.status(400).json({ error: 'projectId must be a positive number' });
+        return res.status(400).json({ error: 'projectId must be a positive number' })
       }
       if (typeof input.targetWordCount !== 'number' || input.targetWordCount <= 0) {
-        return res.status(400).json({ error: 'targetWordCount must be a positive number' });
+        return res.status(400).json({ error: 'targetWordCount must be a positive number' })
       }
       if (typeof input.chapterCount !== 'number' || input.chapterCount <= 0) {
-        return res.status(400).json({ error: 'chapterCount must be a positive number' });
+        return res.status(400).json({ error: 'chapterCount must be a positive number' })
       }
 
-      // Initialize WorkflowEngine
-      const engine = new WorkflowEngine(db, io);
+      orchestrator.start(input)
 
-      // Execute workflow asynchronously (non-blocking)
-      engine.executeWorkflow(input).then(result => {
-        console.log(`Workflow completed for project ${input.projectId}:`, result);
-      }).catch(error => {
-        console.error(`Workflow failed for project ${input.projectId}:`, error);
-      });
-
-      // Return immediate response
       res.status(202).json({
         projectId: input.projectId,
         status: 'running',
         message: 'Novel creation workflow started successfully. Monitor progress via WebSocket.'
-      });
+      })
     } catch (error) {
-      console.error('Error starting novel creation workflow:', error);
-      res.status(500).json({ error: 'Internal server error' });
+      console.error('Error starting novel creation workflow:', error)
+      res.status(500).json({ error: error instanceof Error ? error.message : 'Internal server error' })
     }
-  });
+  })
 
   /**
    * GET /api/novels/:id/status - Get workflow status
@@ -87,132 +80,86 @@ export function createNovelsRouter(db: Database, io: Server): Router {
    */
   router.get('/:id/status', (req: Request, res: Response) => {
     try {
-      const projectId = parseInt(req.params.id);
+      const projectId = parseInt(req.params.id)
 
       if (isNaN(projectId) || projectId <= 0) {
-        return res.status(400).json({ error: 'Invalid project ID' });
+        return res.status(400).json({ error: 'Invalid project ID' })
       }
 
-      // Check if project exists
-      const project = db.prepare('SELECT id, status FROM novel_projects WHERE id = ?').get(projectId) as any;
+      const project = db.prepare('SELECT id, status FROM novel_projects WHERE id = ?').get(projectId) as any
       if (!project) {
-        return res.status(404).json({ error: 'Project not found' });
+        return res.status(404).json({ error: 'Project not found' })
       }
 
-      // Query workflow steps for this project
-      const steps = db.prepare(`
-        SELECT
-          step_number,
-          step_name,
-          status,
-          quality_score,
-          started_at,
-          completed_at,
-          iteration_count
-        FROM workflow_steps
-        WHERE project_id = ?
-        ORDER BY step_number ASC
-      `).all(projectId) as any[];
+      const instance = instanceRepository.getInstanceByProjectId(projectId)
+      if (!instance) {
+        return res.json({
+          projectId,
+          currentStep: 'Not Started',
+          currentStepNumber: 0,
+          status: project.status === 'completed' ? 'completed' : 'pending',
+          completedSteps: [],
+          progress: 0,
+          totalIterations: 0,
+          rollbackCount: 0,
+          lastQualityScore: null,
+          lastUpdated: project.updated_at ?? null,
+          rollbackHistory: []
+        })
+      }
 
-      // Get rollback history
-      const rollbackHistory = db.prepare(`
-        SELECT
-          from_step,
-          to_step,
-          reason,
-          rollback_timestamp as rollback_at
-        FROM rollback_history
-        WHERE project_id = ?
-        ORDER BY rollback_timestamp DESC
+      const eventRows = db.prepare(`
+        SELECT payload_json FROM workflow_events
+        WHERE instance_id = ? AND event_type = 'node_completed'
+        ORDER BY id ASC
+      `).all(instance.id) as Array<{ payload_json: string }>
+
+      const rollbackRows = db.prepare(`
+        SELECT payload_json, created_at FROM workflow_events
+        WHERE instance_id = ? AND event_type = 'workflow:rollback'
+        ORDER BY id DESC
         LIMIT 5
-      `).all(projectId) as any[];
+      `).all(instance.id) as Array<{ payload_json: string; created_at: number }>
 
-      // Calculate progress
-      const totalSteps = 13; // Total workflow steps
-      const completedSteps = steps.filter(s => s.status === 'completed');
-      const runningStep = steps.find(s => s.status === 'running');
-      const pausedStep = steps.find(s => s.status === 'paused');
-
-      // Determine current step and status
-      let currentStep: WorkflowStep;
-      let currentStatus: WorkflowStatus;
-
-      if (pausedStep) {
-        currentStep = pausedStep.step_number as WorkflowStep;
-        currentStatus = WorkflowStatus.PAUSED;
-      } else if (runningStep) {
-        currentStep = runningStep.step_number as WorkflowStep;
-        currentStatus = WorkflowStatus.RUNNING;
-      } else if (completedSteps.length === totalSteps) {
-        currentStep = WorkflowStep.FINAL_APPROVAL;
-        currentStatus = WorkflowStatus.COMPLETED;
-      } else {
-        // If no steps yet, starting at first step
-        currentStep = WorkflowStep.OUTLINE_GENERATION;
-        currentStatus = project.status === 'completed' ? WorkflowStatus.COMPLETED : WorkflowStatus.PENDING;
-      }
-
-      // Calculate progress percentage
-      const progress = Math.round((completedSteps.length / totalSteps) * 100);
-
-      // Get last quality score from most recent completed step
-      const lastQualityScore = completedSteps.length > 0
-        ? completedSteps[completedSteps.length - 1].quality_score
-        : null;
-
-      // Get last updated timestamp
-      const lastUpdated = steps.length > 0
-        ? Math.max(...steps.map(s => s.completed_at || s.started_at || 0))
-        : null;
+      const completedSteps = eventRows.map((row) => JSON.parse(row.payload_json)).map((payload) => payload.nodeId as string)
+      const rollbackHistory = rollbackRows.map((row) => {
+        const payload = JSON.parse(row.payload_json)
+        return {
+          fromStep: payload.nodeId,
+          toStep: payload.rollbackTarget,
+          reason: payload.reason,
+          rollbackAt: row.created_at,
+        }
+      })
 
       res.json({
         projectId,
-        currentStep: getStepName(currentStep),
-        currentStepNumber: currentStep,
-        status: currentStatus,
-        completedSteps: completedSteps.map(s => s.step_name),
-        progress,
-        totalIterations: steps.reduce((sum, s) => sum + (s.iteration_count || 0), 0),
+        currentStep: instance.currentNodeId,
+        currentStepNumber: nodeIdToStep(instance.currentNodeId),
+        status: instance.status,
+        completedSteps,
+        progress: workflowProgressByNode(instance.currentNodeId),
+        totalIterations: eventRows.length,
         rollbackCount: rollbackHistory.length,
-        lastQualityScore,
-        lastUpdated,
-        rollbackHistory: rollbackHistory.map(r => ({
-          fromStep: getStepName(r.from_step as WorkflowStep),
-          toStep: getStepName(r.to_step as WorkflowStep),
-          reason: r.reason,
-          rollbackAt: r.rollback_at
-        }))
-      });
+        lastQualityScore: null,
+        lastUpdated: instance.updatedAt,
+        rollbackHistory,
+      })
     } catch (error) {
-      console.error('Error fetching workflow status:', error);
-      res.status(500).json({ error: 'Internal server error' });
+      console.error('Error fetching workflow status:', error)
+      res.status(500).json({ error: 'Internal server error' })
     }
-  });
+  })
 
-  return router;
+  return router
 }
 
-/**
- * Get human-readable step name from WorkflowStep enum
- *
- * @param step - WorkflowStep enum value
- * @returns Step name string
- */
-function getStepName(step: WorkflowStep): string {
-  const stepNames: Record<WorkflowStep, string> = {
-    [WorkflowStep.OUTLINE_GENERATION]: 'Outline Generation',
-    [WorkflowStep.CHARACTER_DESIGN]: 'Character Design',
-    [WorkflowStep.VOLUME_PLANNING]: 'Volume Planning',
-    [WorkflowStep.VOLUME_CONTENT_GENERATION]: 'Volume Content Generation',
-    [WorkflowStep.CHAPTER_PLANNING]: 'Chapter Planning',
-    [WorkflowStep.CHAPTER_CONTENT_GENERATION]: 'Chapter Content Generation',
-    [WorkflowStep.CHAPTER_TEXT_GENERATION]: 'Chapter Text Generation',
-    [WorkflowStep.PLOT_OPTIMIZATION]: 'Plot Optimization',
-    [WorkflowStep.STYLE_UNIFICATION]: 'Style Unification',
-    [WorkflowStep.CHARACTER_CONSISTENCY]: 'Character Consistency',
-    [WorkflowStep.POLISH]: 'Polish',
-    [WorkflowStep.READER_ASSESSMENT]: 'Reader Assessment',
-    [WorkflowStep.FINAL_APPROVAL]: 'Final Approval'
-  };
-  return stepNames[step] || 'Unknown Step';
+function nodeIdToStep(nodeId: string): number {
+  const map: Record<string, number> = { A: 1, B: 2, C: 3, D: 4, E: 5, F: 6, G: 7, H: 8 }
+  return map[nodeId] || 0
+}
+
+function workflowProgressByNode(nodeId: string): number {
+  const map: Record<string, number> = { A: 12, B: 25, C: 37, D: 50, E: 62, F: 75, G: 87, H: 100 }
+  return map[nodeId] || 0
 }

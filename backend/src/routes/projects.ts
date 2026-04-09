@@ -1,51 +1,41 @@
-import { Router, Request, Response } from 'express';
-import { Database } from 'bun:sqlite';
-import { Project, CreateProjectInput } from '../models/Project.js';
-import { Server } from 'socket.io';
+import { Router, Request, Response } from 'express'
+import { Database } from 'bun:sqlite'
+import { Project, CreateProjectInput } from '../models/Project.js'
+import { Server } from 'socket.io'
+import { WorkflowOrchestrator } from '../workflow/WorkflowOrchestrator.js'
+import { WorkflowInstanceRepository } from '../workflow/WorkflowInstanceRepository.js'
 
 export function createProjectsRouter(db: Database, io?: Server): Router {
-  const router = Router();
+  const router = Router()
+  const instanceRepository = new WorkflowInstanceRepository(db)
+  const orchestrator = io ? new WorkflowOrchestrator(db, io) : null
 
-  // GET /api/projects - 获取所有项目列表
-  router.get('/', (req: Request, res: Response) => {
+  router.get('/', (_req: Request, res: Response) => {
     try {
-      const projects = db.prepare(`
-        SELECT * FROM novel_projects
-        ORDER BY created_at DESC
-      `).all() as any[];
-
-      res.json(projects.map(formatProject));
+      const projects = db.prepare(`SELECT * FROM novel_projects ORDER BY created_at DESC`).all() as any[]
+      res.json(projects.map((row) => enrichProject(formatProject(row), instanceRepository)))
     } catch (error) {
-      console.error('Error fetching projects:', error);
-      res.status(500).json({ error: 'Internal server error' });
+      console.error('Error fetching projects:', error)
+      res.status(500).json({ error: 'Internal server error' })
     }
-  });
+  })
 
-  // POST /api/projects - 创建项目并启动工作流
   router.post('/', (req: Request, res: Response) => {
     try {
-      const input = req.body as CreateProjectInput;
-
-      // 验证输入
+      const input = req.body as CreateProjectInput
       if (!input.name || !input.genre || !input.targetWordCount || !input.userInput) {
-        return res.status(400).json({
-          error: 'Missing required fields: name, genre, targetWordCount, userInput'
-        });
+        return res.status(400).json({ error: 'Missing required fields: name, genre, targetWordCount, userInput' })
       }
 
-      // 计算字数区间
-      const wordCountRange = calculateWordCountRange(input.targetWordCount);
-
-      // 计算章节数（基于目标字数，每章约3000-5000字）
-      const chapterCount = Math.ceil(input.targetWordCount / 4000);
-
-      const now = Date.now();
+      const wordCountRange = calculateWordCountRange(input.targetWordCount)
+      const chapterCount = Math.ceil(input.targetWordCount / 4000)
+      const now = Date.now()
       const stmt = db.prepare(`
         INSERT INTO novel_projects (
           name, genre, target_word_count_min, target_word_count_max,
           target_word_count_optimal, user_input, output_directory, created_at, updated_at
         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-      `);
+      `)
 
       const result = stmt.run(
         input.name,
@@ -54,113 +44,136 @@ export function createProjectsRouter(db: Database, io?: Server): Router {
         wordCountRange.max,
         input.targetWordCount,
         input.userInput,
-        input.outputDirectory || './novels',  // Default output directory
+        input.outputDirectory || './novels',
         now,
         now
-      );
+      )
 
-      const projectId = Number(result.lastInsertRowid) as number;
-      const project = db.prepare('SELECT * FROM novel_projects WHERE id = ?').get(projectId) as any;
+      const projectId = Number(result.lastInsertRowid)
+      const project = db.prepare('SELECT * FROM novel_projects WHERE id = ?').get(projectId) as any
 
-      // 启动工作流（如果有WebSocket服务器）
-      if (io) {
-        console.log(`[Projects] Starting workflow for project ${projectId}`);
-
-        // 动态导入WorkflowEngine避免循环依赖
-        import('../workflow/StepExecutor.js').then(({ StepExecutor }) => {
-          // 清除Agent缓存，避免使用过期的测试结果
-          StepExecutor.clearCache();
-        });
-
-        import('../workflow/WorkflowEngine.js').then(({ WorkflowEngine }) => {
-          const engine = new WorkflowEngine(db, io);
-
-          const workflowInput = {
-            projectId: projectId,
-            userInput: input.userInput,
-            genre: input.genre,
-            targetWordCount: input.targetWordCount,
-            chapterCount: chapterCount,
-            outputDirectory: input.outputDirectory
-          };
-
-          engine.executeWorkflow(workflowInput).then((result: any) => {
-            console.log(`[Projects] Workflow completed for project ${projectId}:`, result);
-          }).catch((error: any) => {
-            console.error(`[Projects] Workflow failed for project ${projectId}:`, error);
-          });
-        }).catch((error: any) => {
-          console.error('[Projects] Failed to load WorkflowEngine:', error);
-        });
-      } else {
-        console.warn('[Projects] No WebSocket server, workflow not started');
+      if (orchestrator) {
+        orchestrator.start({
+          projectId,
+          userInput: input.userInput,
+          genre: input.genre,
+          targetWordCount: input.targetWordCount,
+          chapterCount,
+          outputDirectory: input.outputDirectory,
+        })
       }
 
-      res.status(201).json(formatProject(project));
+      res.status(201).json(enrichProject(formatProject(project), instanceRepository))
     } catch (error) {
-      console.error('Error creating project:', error);
-      res.status(500).json({ error: 'Internal server error' });
+      console.error('Error creating project:', error)
+      res.status(500).json({ error: 'Internal server error' })
     }
-  });
+  })
 
-  // GET /api/projects/:id - 获取项目
   router.get('/:id', (req: Request, res: Response) => {
     try {
-      const id = parseInt(req.params.id);
-
+      const id = parseInt(req.params.id)
       if (isNaN(id)) {
-        return res.status(400).json({ error: 'Invalid project ID' });
+        return res.status(400).json({ error: 'Invalid project ID' })
       }
 
-      const project = db.prepare('SELECT * FROM novel_projects WHERE id = ?').get(id) as any;
-
+      const project = db.prepare('SELECT * FROM novel_projects WHERE id = ?').get(id) as any
       if (!project) {
-        return res.status(404).json({ error: 'Project not found' });
+        return res.status(404).json({ error: 'Project not found' })
       }
 
-      res.json(formatProject(project));
+      res.json(enrichProject(formatProject(project), instanceRepository))
     } catch (error) {
-      console.error('Error fetching project:', error);
-      res.status(500).json({ error: 'Internal server error' });
+      console.error('Error fetching project:', error)
+      res.status(500).json({ error: 'Internal server error' })
     }
-  });
+  })
 
-  // DELETE /api/projects/:id - 删除项目
   router.delete('/:id', (req: Request, res: Response) => {
     try {
-      const id = parseInt(req.params.id);
-
+      const id = parseInt(req.params.id)
       if (isNaN(id)) {
-        return res.status(400).json({ error: 'Invalid project ID' });
+        return res.status(400).json({ error: 'Invalid project ID' })
       }
 
-      // 检查项目是否存在
-      const project = db.prepare('SELECT id FROM novel_projects WHERE id = ?').get(id);
+      const project = db.prepare('SELECT id FROM novel_projects WHERE id = ?').get(id)
       if (!project) {
-        return res.status(404).json({ error: 'Project not found' });
+        return res.status(404).json({ error: 'Project not found' })
       }
 
-      // 删除项目（会级联删除相关数据）
-      db.prepare('DELETE FROM novel_projects WHERE id = ?').run(id);
-
-      res.json({ success: true, message: 'Project deleted' });
+      db.prepare('DELETE FROM novel_projects WHERE id = ?').run(id)
+      res.json({ success: true, message: 'Project deleted' })
     } catch (error) {
-      console.error('Error deleting project:', error);
-      res.status(500).json({ error: 'Internal server error' });
+      console.error('Error deleting project:', error)
+      res.status(500).json({ error: 'Internal server error' })
     }
-  });
+  })
 
-  // GET /api/projects/:id/outline - 获取项目大纲
+  router.get('/:id/workflow', (req: Request, res: Response) => {
+    try {
+      const id = parseInt(req.params.id)
+      if (isNaN(id)) {
+        return res.status(400).json({ error: 'Invalid project ID' })
+      }
+
+      const instance = instanceRepository.getInstanceByProjectId(id)
+      if (!instance) {
+        return res.status(404).json({ error: 'Workflow instance not found' })
+      }
+
+      res.json(instance)
+    } catch (error) {
+      console.error('Error fetching workflow:', error)
+      res.status(500).json({ error: 'Internal server error' })
+    }
+  })
+
+  router.post('/:id/workflow/pause', (req: Request, res: Response) => {
+    if (!orchestrator) {
+      return res.status(503).json({ error: 'Workflow orchestrator unavailable' })
+    }
+
+    const id = parseInt(req.params.id)
+    orchestrator.pause(id, req.body?.reason || '用户请求暂停').then((instance) => res.json(instance)).catch((error) => {
+      console.error('Error pausing workflow:', error)
+      res.status(500).json({ error: error instanceof Error ? error.message : 'Internal server error' })
+    })
+  })
+
+  router.post('/:id/workflow/resume', (req: Request, res: Response) => {
+    if (!orchestrator) {
+      return res.status(503).json({ error: 'Workflow orchestrator unavailable' })
+    }
+
+    const id = parseInt(req.params.id)
+    orchestrator.resume(id).then((instance) => res.json(instance)).catch((error) => {
+      console.error('Error resuming workflow:', error)
+      res.status(500).json({ error: error instanceof Error ? error.message : 'Internal server error' })
+    })
+  })
+
+  router.post('/:id/workflow/patch', (req: Request, res: Response) => {
+    if (!orchestrator) {
+      return res.status(503).json({ error: 'Workflow orchestrator unavailable' })
+    }
+
+    const id = parseInt(req.params.id)
+    orchestrator.patch(id, req.body).then((instance) => res.json(instance)).catch((error) => {
+      console.error('Error applying workflow patch:', error)
+      res.status(500).json({ error: error instanceof Error ? error.message : 'Internal server error' })
+    })
+  })
+
   router.get('/:id/outline', (req: Request, res: Response) => {
     try {
-      const id = parseInt(req.params.id);
+      const id = parseInt(req.params.id)
       if (isNaN(id)) {
-        return res.status(400).json({ error: 'Invalid project ID' });
+        return res.status(400).json({ error: 'Invalid project ID' })
       }
 
-      const outline = db.prepare('SELECT * FROM outlines WHERE project_id = ?').get(id) as any;
+      const outline = db.prepare('SELECT * FROM outlines WHERE project_id = ?').get(id) as any
       if (!outline) {
-        return res.status(404).json({ error: 'Outline not found' });
+        return res.status(404).json({ error: 'Outline not found' })
       }
 
       res.json({
@@ -174,22 +187,21 @@ export function createProjectsRouter(db: Database, io?: Server): Router {
         wordCount: outline.word_count,
         qualityScore: outline.quality_score,
         generationTimestamp: outline.generation_timestamp
-      });
+      })
     } catch (error) {
-      console.error('Error fetching outline:', error);
-      res.status(500).json({ error: 'Internal server error' });
+      console.error('Error fetching outline:', error)
+      res.status(500).json({ error: 'Internal server error' })
     }
-  });
+  })
 
-  // GET /api/projects/:id/characters - 获取项目人物
   router.get('/:id/characters', (req: Request, res: Response) => {
     try {
-      const id = parseInt(req.params.id);
+      const id = parseInt(req.params.id)
       if (isNaN(id)) {
-        return res.status(400).json({ error: 'Invalid project ID' });
+        return res.status(400).json({ error: 'Invalid project ID' })
       }
 
-      const characters = db.prepare('SELECT * FROM characters WHERE project_id = ?').all(id) as any[];
+      const characters = db.prepare('SELECT * FROM characters WHERE project_id = ?').all(id) as any[]
       res.json(characters.map(c => ({
         id: c.id,
         projectId: c.project_id,
@@ -200,19 +212,18 @@ export function createProjectsRouter(db: Database, io?: Server): Router {
         growthTrajectory: c.growth_trajectory,
         qualityScore: c.quality_score,
         generationTimestamp: c.generation_timestamp
-      })));
+      })))
     } catch (error) {
-      console.error('Error fetching characters:', error);
-      res.status(500).json({ error: 'Internal server error' });
+      console.error('Error fetching characters:', error)
+      res.status(500).json({ error: 'Internal server error' })
     }
-  });
+  })
 
-  // GET /api/projects/:id/chapters - 获取项目章节列表
   router.get('/:id/chapters', (req: Request, res: Response) => {
     try {
-      const id = parseInt(req.params.id);
+      const id = parseInt(req.params.id)
       if (isNaN(id)) {
-        return res.status(400).json({ error: 'Invalid project ID' });
+        return res.status(400).json({ error: 'Invalid project ID' })
       }
 
       const chapters = db.prepare(`
@@ -231,7 +242,7 @@ export function createProjectsRouter(db: Database, io?: Server): Router {
         JOIN volumes v ON c.volume_id = v.id
         WHERE v.project_id = ?
         ORDER BY v.volume_number, c.chapter_number
-      `).all(id) as any[];
+      `).all(id) as any[]
 
       res.json(chapters.map(c => ({
         id: c.id,
@@ -244,25 +255,21 @@ export function createProjectsRouter(db: Database, io?: Server): Router {
         actualWordCount: c.actual_word_count,
         phase: c.phase,
         status: c.status
-      })));
+      })))
     } catch (error) {
-      console.error('Error fetching chapters:', error);
-      res.status(500).json({ error: 'Internal server error' });
+      console.error('Error fetching chapters:', error)
+      res.status(500).json({ error: 'Internal server error' })
     }
-  });
+  })
 
-  // GET /api/projects/:id/volumes - 获取项目卷列表
   router.get('/:id/volumes', (req: Request, res: Response) => {
     try {
-      const id = parseInt(req.params.id);
+      const id = parseInt(req.params.id)
       if (isNaN(id)) {
-        return res.status(400).json({ error: 'Invalid project ID' });
+        return res.status(400).json({ error: 'Invalid project ID' })
       }
 
-      const volumes = db.prepare(`
-        SELECT * FROM volumes WHERE project_id = ? ORDER BY volume_number
-      `).all(id) as any[];
-
+      const volumes = db.prepare('SELECT * FROM volumes WHERE project_id = ? ORDER BY volume_number').all(id) as any[]
       res.json(volumes.map(v => ({
         id: v.id,
         projectId: v.project_id,
@@ -273,25 +280,20 @@ export function createProjectsRouter(db: Database, io?: Server): Router {
         actualWordCount: v.actual_word_count,
         chapterCount: v.chapter_count,
         status: v.status
-      })));
+      })))
     } catch (error) {
-      console.error('Error fetching volumes:', error);
-      res.status(500).json({ error: 'Internal server error' });
+      console.error('Error fetching volumes:', error)
+      res.status(500).json({ error: 'Internal server error' })
     }
-  });
+  })
 
-  return router;
+  return router
 }
 
-// 辅助函数：计算字数区间（±15%）
 function calculateWordCountRange(target: number): { min: number; max: number } {
-  return {
-    min: Math.floor(target * 0.85),
-    max: Math.floor(target * 1.15)
-  };
+  return { min: Math.floor(target * 0.85), max: Math.floor(target * 1.15) }
 }
 
-// 辅助函数：格式化项目输出（数据库列名 -> TypeScript属性名）
 function formatProject(row: any): Project {
   return {
     id: row.id,
@@ -305,6 +307,29 @@ function formatProject(row: any): Project {
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     userInput: row.user_input,
-    outputDirectory: row.output_directory
-  };
+    outputDirectory: row.output_directory,
+  }
+}
+
+function enrichProject(project: Project, instanceRepository: WorkflowInstanceRepository): Project {
+  const instance = instanceRepository.getInstanceByProjectId(project.id)
+  if (!instance) return project
+  return {
+    ...project,
+    workflowStatus: instance.status,
+    workflowStep: nodeIdToNumber(instance.currentNodeId),
+    workflowProgress: workflowProgressByNode(instance.currentNodeId),
+    workflowReason: instance.lastReason || undefined,
+    workflowUpdatedAt: instance.updatedAt,
+  }
+}
+
+function nodeIdToNumber(nodeId: string): number {
+  const map: Record<string, number> = { A: 1, B: 2, C: 3, D: 4, E: 5, F: 6, G: 7, H: 8 }
+  return map[nodeId] || 0
+}
+
+function workflowProgressByNode(nodeId: string): number {
+  const map: Record<string, number> = { A: 12, B: 25, C: 37, D: 50, E: 62, F: 75, G: 87, H: 100 }
+  return map[nodeId] || 0
 }
