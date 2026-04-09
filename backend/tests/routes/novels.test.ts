@@ -6,7 +6,8 @@ import { createApp } from '../../src/app.js';
 import { initializeDatabase } from '../../src/database/index.js';
 import { createNovelsRouter } from '../../src/routes/novels.js';
 import { obfuscateApiKey } from '../../src/workflow/StepExecutor.js';
-import { WorkflowEngine } from '../../src/workflow/WorkflowEngine.js';
+import { WorkflowOrchestrator } from '../../src/workflow/WorkflowOrchestrator.js';
+import { WorkflowInstanceRepository } from '../../src/workflow/WorkflowInstanceRepository.js';
 
 describe('Novels API', () => {
   let db: Database;
@@ -141,17 +142,37 @@ describe('Novels API', () => {
   test('模型配置有效时返回 202 并启动工作流', async () => {
     seedEnabledModelConfig();
 
-    const originalExecuteWorkflow = WorkflowEngine.prototype.executeWorkflow;
-    const executeWorkflowCalls: Array<unknown> = [];
+    const originalStart = WorkflowOrchestrator.prototype.start;
+    const startCalls: Array<unknown> = [];
 
-    WorkflowEngine.prototype.executeWorkflow = async function mockedExecuteWorkflow(input) {
-      executeWorkflowCalls.push(input);
+    WorkflowOrchestrator.prototype.start = function mockedStart(input) {
+      startCalls.push(input);
       return {
         success: true,
-        stepsCompleted: 13,
-        totalIterations: 13,
-        rollbackCount: 0,
-        finalQuality: 90,
+        instance: {
+          id: 1,
+          projectId: input.projectId,
+          definitionId: 'standard',
+          version: 1,
+          status: 'running',
+          currentNodeId: 'A',
+          currentLoopStack: [],
+          workflowContext: {
+            initialInput: input,
+            totalVolumes: 1,
+            chaptersPerVolume: input.chapterCount,
+            totalChaptersTarget: input.chapterCount,
+            totalChaptersGenerated: 0,
+            currentVolumeNumber: 1,
+            currentChapterNumber: 1,
+            currentVolumeChapterTarget: input.chapterCount,
+          },
+          currentCheckpointId: null,
+          lastJudgeDecision: null,
+          lastReason: null,
+          createdAt: Date.now(),
+          updatedAt: Date.now(),
+        },
       };
     };
 
@@ -172,8 +193,8 @@ describe('Novels API', () => {
         status: 'running',
         message: 'Novel creation workflow started successfully. Monitor progress via WebSocket.',
       });
-      expect(executeWorkflowCalls).toHaveLength(1);
-      expect(executeWorkflowCalls[0]).toEqual({
+      expect(startCalls).toHaveLength(1);
+      expect(startCalls[0]).toEqual({
         projectId: 7,
         userInput: '一个关于龙与魔法的故事',
         genre: 'fantasy',
@@ -181,7 +202,7 @@ describe('Novels API', () => {
         chapterCount: 30,
       });
     } finally {
-      WorkflowEngine.prototype.executeWorkflow = originalExecuteWorkflow;
+      WorkflowOrchestrator.prototype.start = originalStart;
     }
   });
 
@@ -201,5 +222,95 @@ describe('Novels API', () => {
 
     expect(response.status).toBe(500);
     expect(response.body.error).toBe('未找到可执行的 Agent Python 运行时：/tmp/non-existent-agent-python');
+  });
+
+  test('获取工作流状态时返回已完成步骤和回滚历史', async () => {
+    const now = Date.now();
+    new WorkflowInstanceRepository(db).ensureTables();
+
+    db.prepare(`
+      INSERT INTO novel_projects (
+        id, name, genre, target_word_count_min, target_word_count_max,
+        target_word_count_optimal, actual_word_count, status,
+        created_at, updated_at, user_input, output_directory
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(
+      42,
+      '状态查询测试项目',
+      'fantasy',
+      80000,
+      120000,
+      100000,
+      12000,
+      'paused',
+      now,
+      now,
+      '测试工作流状态聚合',
+      './novels',
+    );
+
+    db.prepare(`
+      INSERT INTO workflow_instances (
+        project_id, definition_id, version, status, current_node_id,
+        current_loop_stack_json, workflow_context_json, current_checkpoint_id,
+        last_judge_decision_json, last_reason, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(
+      42,
+      'standard',
+      1,
+      'paused',
+      'B',
+      JSON.stringify([]),
+      JSON.stringify({}),
+      3,
+      null,
+      'Max iterations exceeded',
+      now,
+      now,
+    );
+
+    const instanceId = db.query('SELECT id FROM workflow_instances WHERE project_id = 42').get() as { id: number };
+
+    db.prepare(`
+      INSERT INTO workflow_events (instance_id, event_type, payload_json, created_at)
+      VALUES (?, ?, ?, ?)
+    `).run(
+      instanceId.id,
+      'node_completed',
+      JSON.stringify({ nodeId: 'A', checkpointId: 3 }),
+      now,
+    );
+
+    db.prepare(`
+      INSERT INTO workflow_events (instance_id, event_type, payload_json, created_at)
+      VALUES (?, ?, ?, ?)
+    `).run(
+      instanceId.id,
+      'workflow:rollback',
+      JSON.stringify({ nodeId: 'B', rollbackTarget: 'A', reason: '质量校验未通过' }),
+      now + 1,
+    );
+
+    const response = await request(app).get('/api/novels/42/status');
+
+    expect(response.status).toBe(200);
+    expect(response.body).toMatchObject({
+      projectId: 42,
+      currentStep: 'B',
+      currentStepNumber: 2,
+      status: 'paused',
+      completedSteps: ['A'],
+      progress: 25,
+      rollbackCount: 1,
+    });
+    expect(response.body.rollbackHistory).toEqual([
+      {
+        fromStep: 'B',
+        toStep: 'A',
+        reason: '质量校验未通过',
+        rollbackAt: now + 1,
+      },
+    ]);
   });
 });
