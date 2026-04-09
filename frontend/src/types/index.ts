@@ -1,4 +1,20 @@
 // Project types
+export type WorkflowNodeId = 'A' | 'B' | 'C' | 'D' | 'E' | 'F' | 'G' | 'H'
+
+export interface WorkflowStatusPayload {
+  projectId: number
+  instanceId: number
+  nodeId: WorkflowNodeId
+  currentStep: number
+  status: 'pending' | 'running' | 'paused' | 'failed' | 'completed' | 'rollback'
+  progress: number
+  reason?: string
+  checkpointId?: number | null
+  rollbackTarget?: WorkflowNodeId
+  validationIssues?: string[]
+  updatedAt: number
+}
+
 export interface Project {
   id: number
   name: string
@@ -73,4 +89,19 @@ export interface Chapter {
   name: string
   actualWordCount: number
   status: string
+}
+
+export interface ChapterContent {
+  id: number
+  chapterId: number
+  chapterText: string
+  wordCount: number
+  agentType: string
+  coreEvent?: string | null
+  hook?: string | null
+  hasDialogue: boolean
+  iterationCount: number
+  rollbackCount: number
+  qualityScore?: number | null
+  generationTimestamp?: number | null
 }

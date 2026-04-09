@@ -34,25 +34,7 @@ class PlotOptimizationAgent(BaseAgent):
         )
 
     def _create_llm(self) -> ChatOpenAI:
-        config = self.get_model_config()
-        if not config.get("api_key"):
-            raise ValueError(
-                "API key not configured. Please configure the model in Settings UI before starting workflow."
-            )
-        if not config.get("base_url"):
-            raise ValueError(
-                "API endpoint not configured. Please configure the model in Settings UI before starting workflow."
-            )
-        if not config.get("model"):
-            raise ValueError(
-                "Model name not configured. Please configure the model in Settings UI before starting workflow."
-            )
-        return ChatOpenAI(
-            model=self.model,
-            temperature=0.7,
-            openai_api_key=config["api_key"],
-            openai_api_base=config["base_url"],
-        )
+        return self.create_llm(temperature=0.7)
 
     async def _optimize_plot(
         self, llm: ChatOpenAI, outline: str, genre: str, optimization_focus: str

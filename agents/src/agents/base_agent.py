@@ -3,6 +3,7 @@
 from abc import ABC, abstractmethod
 from typing import Any, Dict, Optional
 from pydantic import BaseModel
+from langchain_openai import ChatOpenAI
 import os
 
 
@@ -113,6 +114,90 @@ class BaseAgent(ABC):
         base_url = os.getenv("ALIBABA_BAILIAN_OPENAI_ENDPOINT")
 
         return {"api_key": api_key, "base_url": base_url, "model": self.model}
+
+    def require_model_config(self) -> Dict[str, Any]:
+        """Validate required model configuration before making API calls"""
+        config = self.get_model_config()
+
+        if not config.get("api_key"):
+            raise ValueError(
+                "API key not configured. Please configure the model in Settings UI before starting workflow."
+            )
+
+        if not config.get("base_url"):
+            raise ValueError(
+                "API endpoint not configured. Please configure the model in Settings UI before starting workflow."
+            )
+
+        if not config.get("model"):
+            raise ValueError(
+                "Model name not configured. Please configure the model in Settings UI before starting workflow."
+            )
+
+        return config
+
+    def create_llm(
+        self,
+        temperature: float,
+        max_tokens: Optional[int] = None,
+        request_timeout: Optional[int] = None,
+    ) -> ChatOpenAI:
+        """Create a unified ChatOpenAI client with safer defaults"""
+        config = self.require_model_config()
+        model_max_tokens = config.get("max_tokens") or 32000
+        default_output_tokens = int(os.getenv("AGENT_MAX_OUTPUT_TOKENS", "8192"))
+        llm_max_tokens = max_tokens or min(model_max_tokens, default_output_tokens)
+        llm_timeout = request_timeout or int(
+            os.getenv("AGENT_LLM_TIMEOUT_SECONDS", "100")
+        )
+
+        extra_body = dict(config.get("extra_body") or {})
+        base_url = str(config.get("base_url") or "")
+        is_dashscope = any(
+            marker in base_url for marker in ("dashscope", "aliyuncs.com", "bailian")
+        )
+        if is_dashscope:
+            extra_body.setdefault("enable_thinking", False)
+
+        llm_kwargs: Dict[str, Any] = {
+            "model": config.get("model", self.model),
+            "openai_api_key": config["api_key"],
+            "openai_api_base": base_url,
+            "temperature": temperature,
+            "max_tokens": llm_max_tokens,
+            "request_timeout": llm_timeout,
+        }
+
+        if extra_body:
+            llm_kwargs["extra_body"] = extra_body
+
+        return ChatOpenAI(**llm_kwargs)
+
+    def extract_text_content(self, response: Any) -> str:
+        """Normalize LangChain response content into plain text"""
+        content = getattr(response, "content", "")
+
+        if isinstance(content, str):
+            return content
+
+        if isinstance(content, list):
+            normalized_parts = []
+            for item in content:
+                if isinstance(item, str):
+                    normalized_parts.append(item)
+                elif isinstance(item, dict):
+                    normalized_parts.append(str(item.get("text", item)))
+                else:
+                    normalized_parts.append(str(item))
+            return "\n".join(part for part in normalized_parts if part)
+
+        return str(content)
+
+    def extract_token_usage(self, response: Any) -> int:
+        """Extract total token usage from LangChain response metadata"""
+        response_metadata = getattr(response, "response_metadata", None) or {}
+        token_usage = response_metadata.get("token_usage", {})
+        return int(token_usage.get("total_tokens", 0) or 0)
 
     def __repr__(self) -> str:
         return f"{self.__class__.__name__}(name='{self.name}', model='{self.model}')"

@@ -1,0 +1,213 @@
+import { spawn } from 'child_process'
+import { existsSync } from 'fs'
+import { Database } from 'bun:sqlite'
+import type { WorkflowNodeId, WorkflowNodeDefinition } from './runtime.js'
+import type { AgentCallResult } from '../models/Workflow.js'
+
+type PythonAgentResponse = {
+  success: boolean
+  result?: unknown
+  qualityScore?: number
+  tokenUsage?: number
+  error?: string
+}
+
+const OBFUSCATION_PREFIX = 'obf:'
+
+function deobfuscateApiKey(stored: string): string {
+  if (stored.startsWith(OBFUSCATION_PREFIX)) {
+    const encoded = stored.slice(OBFUSCATION_PREFIX.length)
+    return Buffer.from(encoded, 'base64').toString('utf-8')
+  }
+
+  return stored
+}
+
+const NODE_TO_AGENT: Record<WorkflowNodeId, string> = {
+  A: 'OutlineAgent',
+  B: 'FactionDesignAgent',
+  C: 'CharacterAgent',
+  D: 'VolumeOutlineAgent',
+  E: 'ChapterOutlineAgent',
+  F: 'WorldRefreshAgent',
+  G: 'CharacterRefreshAgent',
+  H: 'ContentGenerationAgent',
+}
+
+function resolvePythonCommand(projectRoot: string): string {
+  const configuredPython = process.env.AGENTS_PYTHON
+  if (configuredPython) {
+    return configuredPython
+  }
+
+  const candidates = [
+    `${projectRoot}/agents/.venv/bin/python3`,
+    `${projectRoot}/agents/venv/bin/python3`,
+    '/usr/bin/python3',
+    'python3'
+  ]
+
+  for (const candidate of candidates) {
+    if (candidate === 'python3' || existsSync(candidate)) {
+      return candidate
+    }
+  }
+
+  return 'python3'
+}
+
+export class AgentGateway {
+  constructor(private readonly db: Database) {}
+
+  getAgentName(nodeId: WorkflowNodeId): string {
+    return NODE_TO_AGENT[nodeId]
+  }
+
+  getNodeDefinition(nodeId: WorkflowNodeId): WorkflowNodeDefinition {
+    const mapping = this.getAgentName(nodeId)
+    return {
+      id: nodeId,
+      agentType: mapping,
+      judgeEnabled: true,
+      rollbackTargets: ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'].slice(0, ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'].indexOf(nodeId) + 1) as WorkflowNodeId[],
+      checkpointable: true,
+      loopGroup: nodeId === 'A' || nodeId === 'B' || nodeId === 'C' ? 'book' : nodeId === 'D' ? 'volume' : 'chapter'
+    }
+  }
+
+  async execute(nodeId: WorkflowNodeId, input: Record<string, unknown>): Promise<AgentCallResult> {
+    const agentType = this.getAgentName(nodeId)
+    const agentScript = this.getAgentScriptPath()
+    const modelConfig = this.getModelConfigForAgent(agentType)
+
+    const response = await this.callPythonAgent(agentScript, {
+      ...input,
+      agentType,
+      nodeId,
+      modelConfig,
+    })
+
+    return {
+      success: !!response.success,
+      output: response.result ?? null,
+      qualityScore: response.qualityScore ?? 0,
+      tokenUsage: response.tokenUsage ?? 0,
+      error: response.error,
+    }
+  }
+
+  private getAgentScriptPath(): string {
+    const projectRoot = process.cwd().replace('/backend', '')
+    return `${projectRoot}/agents/src/agents/run_agent.py`
+  }
+
+  private getModelConfigForAgent(agentType: string): {
+    modelId: number | null;
+    modelName: string;
+    apiEndpoint: string;
+    apiKey: string;
+    maxTokens: number;
+  } {
+    const agentModelMapping: Record<string, string> = {
+      OutlineAgent: 'outlineModel',
+      FactionDesignAgent: 'contentModel',
+      CharacterAgent: 'characterModel',
+      VolumeOutlineAgent: 'contentModel',
+      ChapterOutlineAgent: 'contentModel',
+      WorldRefreshAgent: 'contentModel',
+      CharacterRefreshAgent: 'characterModel',
+      ContentGenerationAgent: 'contentModel',
+    }
+
+    const settingsField = agentModelMapping[agentType] || 'contentModel'
+    const settingsRow = this.db.prepare('SELECT value FROM settings WHERE key = ?').get('models') as any
+
+    let modelName = ''
+    if (settingsRow) {
+      try {
+        const modelsConfig = JSON.parse(settingsRow.value)
+        modelName = modelsConfig[settingsField] || ''
+      } catch {
+        modelName = ''
+      }
+    }
+
+    if (!modelName) {
+      throw new Error(`Model not configured for ${agentType}. Missing field: ${settingsField}`)
+    }
+
+    const modelRow = this.db.prepare(`
+      SELECT id, model_name, api_endpoint, api_key_ref, max_context_tokens
+      FROM available_models WHERE model_name = ? LIMIT 1
+    `).get(modelName) as any
+
+    if (!modelRow) {
+      throw new Error(`Model '${modelName}' not found in available_models table.`)
+    }
+
+    return {
+      modelId: modelRow.id,
+      modelName: modelRow.model_name,
+      apiEndpoint: modelRow.api_endpoint,
+      apiKey: deobfuscateApiKey(modelRow.api_key_ref),
+      maxTokens: modelRow.max_context_tokens,
+    }
+  }
+
+  private async callPythonAgent(scriptPath: string, input: Record<string, unknown>): Promise<PythonAgentResponse> {
+    return new Promise((resolve, reject) => {
+      const timeoutMs = parseInt(process.env.AGENT_TIMEOUT_MS || '120000', 10)
+      const projectRoot = process.cwd().replace('/backend', '')
+      const pythonCmd = resolvePythonCommand(projectRoot)
+      const env = {
+        ...process.env,
+        PYTHONPATH: `${projectRoot}/agents/src`
+      }
+
+      const pythonProcess = spawn(pythonCmd, [scriptPath], { cwd: process.cwd(), env })
+
+      let stdout = ''
+      let stderr = ''
+      let timedOut = false
+
+      const timeout = setTimeout(() => {
+        timedOut = true
+        pythonProcess.kill('SIGTERM')
+      }, timeoutMs)
+
+      pythonProcess.stdout.on('data', (data) => {
+        stdout += data.toString()
+      })
+
+      pythonProcess.stderr.on('data', (data) => {
+        stderr += data.toString()
+      })
+
+      pythonProcess.on('close', (code) => {
+        clearTimeout(timeout)
+        if (timedOut) {
+          reject(new Error(`Agent execution timed out after ${timeoutMs / 1000}s`))
+          return
+        }
+
+        if (code === 0) {
+          try {
+            resolve(JSON.parse(stdout))
+          } catch {
+            reject(new Error(`Failed to parse agent output: ${stdout}`))
+          }
+        } else {
+          reject(new Error(`Agent execution failed: ${stderr}`))
+        }
+      })
+
+      pythonProcess.on('error', (error) => {
+        clearTimeout(timeout)
+        reject(new Error(`Failed to spawn Python process: ${error.message}`))
+      })
+
+      pythonProcess.stdin.write(JSON.stringify(input))
+      pythonProcess.stdin.end()
+    })
+  }
+}

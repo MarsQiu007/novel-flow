@@ -1,23 +1,23 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
-import type { AgentStatus } from '@/types'
+import type { AgentStatus, WorkflowStatusPayload } from '@/types'
 import { io, Socket } from 'socket.io-client'
 import { getWebSocketUrl } from '@/utils/api'
 import { useNotificationStore } from '@/stores/notification'
+import { useProjectStore } from '@/stores/project'
 
-export interface WorkflowStatus {
+export type WorkflowStatus = {
   projectId: number
   currentStep: number
-  status: string
+  status: WorkflowStatusPayload['status'] | 'connected'
   progress: number
-  iteration?: number
-  qualityScore?: number
   reason?: string
-  rollbackTarget?: number
-  rollbackCount?: number
   validationIssues?: string[]
-  validationFailed?: boolean
-  issues?: string[]
+  instanceId?: number
+  nodeId?: WorkflowStatusPayload['nodeId']
+  checkpointId?: number | null
+  rollbackTarget?: WorkflowStatusPayload['rollbackTarget']
+  updatedAt?: number
 }
 
 export const useAgentStore = defineStore('agent', () => {
@@ -33,6 +33,8 @@ export const useAgentStore = defineStore('agent', () => {
     if (socket.value) return
 
     const wsUrl = getWebSocketUrl()
+    const notificationStore = useNotificationStore()
+    const projectStore = useProjectStore()
 
     console.log('[WebSocket] Connecting to:', wsUrl)
     console.log('[WebSocket] Current page:', window.location.href)
@@ -67,8 +69,6 @@ export const useAgentStore = defineStore('agent', () => {
       isConnected.value = false
     })
 
-    const notificationStore = useNotificationStore()
-
     socket.value.io.on('reconnect_attempt', (attempt: number) => {
       reconnecting.value = true
       reconnectAttempts.value = attempt
@@ -100,6 +100,10 @@ export const useAgentStore = defineStore('agent', () => {
       console.log('[WebSocket] Workflow status:', data)
       workflowStatus.value = data
 
+      if (isWorkflowStatusPayload(data)) {
+        projectStore.applyWorkflowStatus(data)
+      }
+
       if (data.status === 'failed') {
         notificationStore.error(
           data.reason || '工作流步骤执行失败',
@@ -111,14 +115,14 @@ export const useAgentStore = defineStore('agent', () => {
           '工作流暂停'
         )
       } else if (data.status === 'rollback') {
-        const stepName = getAgentNameForStep(data.rollbackTarget ?? 0)
+        const stepName = getAgentNameForStep(data.currentStep)
         notificationStore.warning(
-          `${data.reason || '验证未通过'}，回滚至 ${stepName}（第${data.rollbackCount ?? 0}次回滚）`,
+          `${data.reason || '验证未通过'}，回退到 ${stepName}`,
           '执行回滚'
         )
-      } else if (data.validationFailed && data.issues?.length) {
+      } else if (data.validationIssues?.length) {
         notificationStore.info(
-          `验证问题: ${data.issues.slice(0, 2).join('; ')}`,
+          `验证问题: ${data.validationIssues.slice(0, 2).join('; ')}`,
           '重新尝试中'
         )
       }
@@ -131,7 +135,8 @@ export const useAgentStore = defineStore('agent', () => {
         status: data.status === 'running' ? 'running' :
                 data.status === 'completed' ? 'completed' :
                 data.status === 'paused' ? 'idle' :
-                data.status === 'failed' ? 'failed' : 'idle',
+                data.status === 'failed' ? 'failed' :
+                data.status === 'rollback' ? 'running' : 'idle',
         progress: data.progress || 0,
         startedAt: Date.now()
       }
@@ -240,21 +245,24 @@ export const useAgentStore = defineStore('agent', () => {
 
   function getAgentNameForStep(step: number): string {
     const stepNames: Record<number, string> = {
+      0: 'Workflow',
       1: 'OutlineAgent',
-      2: 'CharacterAgent',
-      3: 'VolumeOutlineAgent',
+      2: 'FactionDesignAgent',
+      3: 'CharacterAgent',
       4: 'VolumeOutlineAgent',
       5: 'ChapterOutlineAgent',
-      6: 'ContentGenerationAgent',
-      7: 'ContentGenerationAgent',
-      8: 'PlotOptimizationAgent',
-      9: 'StyleConsistencyAgent',
-      10: 'CharacterConsistencyAgent',
-      11: 'PolishAgent',
-      12: 'ReaderAgent',
-      13: 'FinalApprovalAgent'
+      6: 'WorldRefreshAgent',
+      7: 'CharacterRefreshAgent',
+      8: 'ContentGenerationAgent'
     }
     return stepNames[step] || `Agent-Step-${step}`
+  }
+
+  function isWorkflowStatusPayload(status: WorkflowStatus): status is WorkflowStatusPayload {
+    return status.status !== 'connected'
+      && typeof status.instanceId === 'number'
+      && status.nodeId !== undefined
+      && typeof status.updatedAt === 'number'
   }
 
   return {

@@ -51,6 +51,12 @@
           </span>
         </div>
 
+        <div v-if="project.workflowStatus" class="workflow-chip">
+          <span class="workflow-chip__label">工作流</span>
+          <span class="workflow-chip__value">{{ getWorkflowStatusLabel(project.workflowStatus) }}</span>
+          <span class="workflow-chip__progress">{{ project.workflowProgress ?? 0 }}%</span>
+        </div>
+
         <div class="card-body">
           <p class="genre">{{ project.genre }}</p>
           <p class="word-count">
@@ -105,8 +111,10 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { ref, computed, onMounted } from 'vue'
+import { storeToRefs } from 'pinia'
 import { useRouter } from 'vue-router'
+import { useProjectStore } from '@/stores/project'
 import { api } from '@/utils/api'
 import type { Project } from '@/types'
 
@@ -114,8 +122,9 @@ type WorkflowStatusType = NonNullable<Project['workflowStatus']>
 import { useAgentStore } from '@/stores/agent'
 
 const router = useRouter()
+const projectStore = useProjectStore()
+const { projects } = storeToRefs(projectStore)
 const agentStore = useAgentStore()
-const projects = ref<Project[]>([])
 const loading = ref(true)
 const searchQuery = ref('')
 const statusFilter = ref('all')
@@ -148,13 +157,7 @@ onUnmounted(() => {
 
 async function loadProjects() {
   try {
-    projects.value = await api.get('/api/projects')
-
-    if (agentStore.socket) {
-      for (const project of projects.value) {
-        agentStore.socket.emit('join:project', { projectId: project.id })
-      }
-    }
+    await projectStore.fetchProjects()
   } catch (error) {
     console.error('Failed to load projects:', error)
   } finally {
@@ -210,36 +213,15 @@ function getStatusLabel(status: string): string {
 
 function getWorkflowStatusLabel(status?: string): string {
   const labels: Record<string, string> = {
-    connected: '已连接',
-    pending: '待执行',
+    pending: '待开始',
     running: '执行中',
+    completed: '已完成',
+    failed: '失败',
     rollback: '回滚中',
-    failed: '执行失败',
     paused: '已暂停',
-    completed: '已完成'
+    connected: '已连接',
   }
-  return labels[status || ''] || '未知'
-}
-
-function getWorkflowStepLabel(step?: number): string {
-  const labels: Record<number, string> = {
-    1: '大纲生成',
-    2: '人物设计',
-    3: '卷规划',
-    4: '卷内容生成',
-    5: '章节规划',
-    6: '章节内容生成',
-    7: '章节正文生成',
-    8: '情节优化',
-    9: '风格统一',
-    10: '人物一致性校验',
-    11: '润色',
-    12: '读者评估',
-    13: '最终审核'
-  }
-
-  if (!step) return '未知步骤'
-  return labels[step] || `步骤 ${step}`
+  return labels[status || ''] || status || '未知'
 }
 
 function formatWordCount(count: number): string {
@@ -304,6 +286,7 @@ async function deleteProject() {
 
   try {
     await api.delete(`/api/projects/${projectToDelete.value.id}`)
+    projectStore.removeProject(projectToDelete.value.id)
     projects.value = projects.value.filter(p => p.id !== projectToDelete.value!.id)
     showDeleteDialog.value = false
     projectToDelete.value = null
@@ -395,6 +378,32 @@ async function deleteProject() {
   justify-content: space-between;
   align-items: flex-start;
   margin-bottom: 1rem;
+}
+
+.workflow-chip {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 0.75rem;
+  margin-bottom: 0.75rem;
+  border-radius: var(--radius-md);
+  background: var(--bg-tertiary);
+  color: var(--text-secondary);
+  font-size: 0.875rem;
+}
+
+.workflow-chip__label {
+  color: var(--text-tertiary);
+}
+
+.workflow-chip__value {
+  font-weight: 600;
+}
+
+.workflow-chip__progress {
+  margin-left: auto;
+  color: var(--color-primary);
+  font-weight: 600;
 }
 
 .card-header h3 {

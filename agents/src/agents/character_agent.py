@@ -27,7 +27,7 @@ class CharacterAgent(BaseAgent):
             name="CharacterAgent",
             role="小说人物设计师",
             goal="创作完整的人物体系，包括角色档案、关系网络和成长路线",
-            model=model
+            model=model,
         )
 
     async def execute(self, input_data: Dict[str, Any]) -> AgentOutput:
@@ -46,40 +46,40 @@ class CharacterAgent(BaseAgent):
         """
         try:
             outline = input_data.get("outline")
-            world_setting = input_data.get("world_setting")
-            genre = input_data.get("genre", "玄幻")
+            world_setting = str(input_data.get("world_setting") or "")
+            genre = str(input_data.get("genre", "玄幻") or "玄幻")
 
             if not outline:
                 return AgentOutput(
-                    success=False,
-                    error="Missing required field: outline"
+                    success=False, error="Missing required field: outline"
                 )
 
             # Initialize LLM
             llm = self._create_llm()
 
             # Generate characters
-            characters = await self._generate_characters(llm, outline, world_setting, genre)
+            characters = await self._generate_characters(
+                llm, outline, world_setting, genre
+            )
 
             return AgentOutput(
                 success=True,
                 data={
                     "main_characters": characters["main_characters"],
                     "supporting_characters": characters["supporting_characters"],
-                    "relationships": characters["relationships"]
+                    "relationships": characters["relationships"],
                 },
                 quality_score=characters.get("quality_score", 85),
                 metadata={
                     "model": self.model,
                     "genre": genre,
-                    "character_count": len(characters["main_characters"])
-                }
+                    "character_count": len(characters["main_characters"]),
+                },
             )
 
         except Exception as e:
             return AgentOutput(
-                success=False,
-                error=f"Failed to generate characters: {str(e)}"
+                success=False, error=f"Failed to generate characters: {str(e)}"
             )
 
     def validate(self, output: AgentOutput) -> bool:
@@ -118,21 +118,12 @@ class CharacterAgent(BaseAgent):
 
     def _create_llm(self) -> ChatOpenAI:
         """Create LangChain LLM instance"""
-        config = self.get_model_config()
-
-        return ChatOpenAI(
-            model=self.model,
-            openai_api_key=config["api_key"],
-            openai_api_base=config["base_url"],
+        return self.create_llm(
             temperature=0.8  # Higher temperature for creative character generation
         )
 
     async def _generate_characters(
-        self,
-        llm: ChatOpenAI,
-        outline: str,
-        world_setting: str,
-        genre: str
+        self, llm: ChatOpenAI, outline: str, world_setting: str, genre: str
     ) -> Dict[str, Any]:
         """
         Generate character profiles using LLM.
@@ -184,7 +175,7 @@ class CharacterAgent(BaseAgent):
 
         messages = [
             SystemMessage(content=system_prompt),
-            HumanMessage(content=user_prompt)
+            HumanMessage(content=user_prompt),
         ]
 
         response = await llm.ainvoke(messages)
@@ -194,13 +185,8 @@ class CharacterAgent(BaseAgent):
         # Parse and structure the response
         # For now, return structured format
         return {
-            "main_characters": [
-                {
-                    "name": "主角",
-                    "profile": "见详细人物设定"
-                }
-            ],
+            "main_characters": [{"name": "主角", "profile": "见详细人物设定"}],
             "supporting_characters": [],
             "relationships": "人物关系见详细设定",
-            "quality_score": 85
+            "quality_score": 85,
         }

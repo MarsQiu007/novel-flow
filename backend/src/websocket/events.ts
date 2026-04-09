@@ -4,7 +4,7 @@
  * WebSocket Event Types
  *
  * Defines all event types for real-time communication between backend and frontend.
- * These events are broadcast by WorkflowEngine to notify clients about workflow progress.
+ * These events are broadcast by the workflow orchestrator to notify clients about workflow progress.
  */
 
 export enum WebSocketEvent {

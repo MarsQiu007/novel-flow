@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
-import type { Project, CreateProjectInput, NovelCreationProgress } from '@/types'
+import type { Project, CreateProjectInput, NovelCreationProgress, WorkflowStatusPayload } from '@/types'
 import { api } from '@/utils/api'
 
 export const useProjectStore = defineStore('project', () => {
@@ -14,8 +14,8 @@ export const useProjectStore = defineStore('project', () => {
 
     try {
       const project = await api.post('/api/projects', input)
+      upsertProject(project)
       currentProject.value = project
-      projects.value.push(project)
 
       return project
     } finally {
@@ -23,11 +23,71 @@ export const useProjectStore = defineStore('project', () => {
     }
   }
 
+  async function fetchProjects(): Promise<Project[]> {
+    const list = await api.get('/api/projects')
+    projects.value = list
+    return list
+  }
+
   async function fetchProject(id: number): Promise<Project> {
     const project = await api.get(`/api/projects/${id}`)
+    upsertProject(project)
     currentProject.value = project
 
     return project
+  }
+
+  function upsertProject(project: Project) {
+    const index = projects.value.findIndex((item) => item.id === project.id)
+    if (index >= 0) {
+      projects.value[index] = project
+    } else {
+      projects.value.unshift(project)
+    }
+  }
+
+  function removeProject(id: number) {
+    projects.value = projects.value.filter((project) => project.id !== id)
+    if (currentProject.value?.id === id) {
+      currentProject.value = null
+    }
+  }
+
+  function mapWorkflowStatusToProjectStatus(status: WorkflowStatusPayload['status']): Project['status'] {
+    if (status === 'completed') {
+      return 'completed'
+    }
+
+    if (status === 'paused' || status === 'failed') {
+      return 'paused'
+    }
+
+    return 'in_progress'
+  }
+
+  function applyWorkflowStatus(status: WorkflowStatusPayload) {
+    const patch: Partial<Project> = {
+      status: mapWorkflowStatusToProjectStatus(status.status),
+      workflowStatus: status.status,
+      workflowStep: status.currentStep,
+      workflowProgress: status.progress,
+      workflowReason: status.reason,
+      workflowUpdatedAt: status.updatedAt,
+    }
+
+    if (currentProject.value?.id === status.projectId) {
+      currentProject.value = { ...currentProject.value, ...patch }
+    }
+
+    const index = projects.value.findIndex((project) => project.id === status.projectId)
+    if (index >= 0) {
+      projects.value[index] = { ...projects.value[index], ...patch }
+    }
+  }
+
+  function syncProject(project: Project) {
+    upsertProject(project)
+    currentProject.value = project
   }
 
   function updateCreationProgress(progress: NovelCreationProgress) {
@@ -45,7 +105,12 @@ export const useProjectStore = defineStore('project', () => {
     isCreating,
     creationProgress,
     createProject,
+    fetchProjects,
     fetchProject,
+    upsertProject,
+    removeProject,
+    applyWorkflowStatus,
+    syncProject,
     updateCreationProgress,
     clearCurrentProject
   }

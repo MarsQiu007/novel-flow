@@ -1,5 +1,16 @@
 import { Router, Request, Response } from 'express';
 import { Database } from 'bun:sqlite';
+
+const OBFUSCATION_PREFIX = 'obf:';
+
+function deobfuscateApiKey(stored: string): string {
+  if (stored.startsWith(OBFUSCATION_PREFIX)) {
+    const encoded = stored.slice(OBFUSCATION_PREFIX.length);
+    return Buffer.from(encoded, 'base64').toString('utf-8');
+  }
+
+  return stored;
+}
 import { Server } from 'socket.io';
 
 interface ChatMessage {
@@ -154,7 +165,7 @@ async function callLLM(modelConfig: any, messages: ChatMessage[]): Promise<strin
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      'Authorization': `Bearer ${modelConfig.api_key_ref}`
+      'Authorization': `Bearer ${deobfuscateApiKey(modelConfig.api_key_ref)}`
     },
     body: JSON.stringify({
       model: modelConfig.model_name,

@@ -137,14 +137,7 @@ class ContentGenerationAgent(BaseAgent):
 
     def _create_llm(self) -> ChatOpenAI:
         """Create LangChain LLM instance"""
-        config = self.get_model_config()
-
-        return ChatOpenAI(
-            model=self.model,
-            openai_api_key=config["api_key"],
-            openai_api_base=config["base_url"],
-            temperature=0.9,
-        )
+        return self.create_llm(temperature=0.7, max_tokens=5000)
 
     async def _generate_content(
         self,
