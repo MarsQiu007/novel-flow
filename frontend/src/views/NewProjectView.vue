@@ -90,6 +90,7 @@ import { useRouter } from 'vue-router'
 import { useProjectStore } from '@/stores/project'
 import { useSettingsStore } from '@/stores/settings'
 import { useAgentStore } from '@/stores/agent'
+import { ApiError } from '@/utils/api'
 
 const router = useRouter()
 const projectStore = useProjectStore()
@@ -136,14 +137,16 @@ async function handleSubmit() {
 
     const project = await projectStore.createProject(form)
 
-    // Join project room to receive workflow updates
-    agentStore.joinProject(project.id)
-
     // Navigate to project detail to watch Agent creation
     router.push(`/project/${project.id}`)
   } catch (error) {
     console.error('Failed to create project:', error)
-    alert('创建项目失败，请重试')
+
+    if (error instanceof ApiError) {
+      alert(error.message)
+    } else {
+      alert('创建项目失败，请重试')
+    }
   } finally {
     isSubmitting.value = false
   }

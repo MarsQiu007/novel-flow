@@ -176,7 +176,23 @@ export const useAgentStore = defineStore('agent', () => {
   }
 
   function joinProject(projectId: number) {
-    // Save project ID first
+    const previousProjectId = currentProjectId.value
+
+    if (previousProjectId === projectId) {
+      if (!socket.value) {
+        initializeWebSocket()
+      } else if (!isConnected.value) {
+        console.log('[WebSocket] Will join project after connection')
+      } else {
+        console.log(`[WebSocket] Already in project room: project:${projectId}`)
+      }
+      return
+    }
+
+    if (previousProjectId) {
+      leaveProject(previousProjectId)
+    }
+
     currentProjectId.value = projectId
 
     if (!socket.value) {
@@ -191,19 +207,19 @@ export const useAgentStore = defineStore('agent', () => {
       return
     }
 
-    // Leave previous project room if any
-    leaveProject()
-
     console.log(`[WebSocket] Joining project room: project:${projectId}`)
     socket.value.emit('join:project', { projectId })
   }
 
-  function leaveProject() {
-    if (!socket.value || !currentProjectId.value) return
+  function leaveProject(projectId = currentProjectId.value) {
+    if (!socket.value || !projectId) return
 
-    console.log(`[WebSocket] Leaving project room: project:${currentProjectId.value}`)
-    socket.value.emit('leave:project', { projectId: currentProjectId.value })
-    currentProjectId.value = null
+    console.log(`[WebSocket] Leaving project room: project:${projectId}`)
+    socket.value.emit('leave:project', { projectId })
+
+    if (currentProjectId.value === projectId) {
+      currentProjectId.value = null
+    }
   }
 
   function disconnectWebSocket() {

@@ -57,6 +57,16 @@
             {{ formatWordCount(project.actualWordCount) }} /
             {{ formatWordCount(project.targetWordCountOptimal) }}
           </p>
+          <p v-if="project.workflowStatus" class="workflow-status">
+            工作流：{{ getWorkflowStatusLabel(project.workflowStatus) }}
+            <span v-if="project.workflowStep">（{{ getWorkflowStepLabel(project.workflowStep) }}）</span>
+          </p>
+          <p v-if="project.workflowUpdatedAt" class="workflow-updated-at">
+            最近更新：{{ formatDateTime(project.workflowUpdatedAt) }}
+          </p>
+          <p v-if="project.workflowReason && ['failed', 'paused'].includes(project.workflowStatus || '')" class="workflow-reason">
+            原因：{{ project.workflowReason }}
+          </p>
           <div class="progress-bar">
             <div
               class="progress-fill"
@@ -95,12 +105,16 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { api } from '@/utils/api'
 import type { Project } from '@/types'
 
+type WorkflowStatusType = NonNullable<Project['workflowStatus']>
+import { useAgentStore } from '@/stores/agent'
+
 const router = useRouter()
+const agentStore = useAgentStore()
 const projects = ref<Project[]>([])
 const loading = ref(true)
 const searchQuery = ref('')
@@ -117,16 +131,63 @@ const filteredProjects = computed(() => {
 })
 
 onMounted(async () => {
+  agentStore.initializeWebSocket()
+
+  if (agentStore.socket) {
+    agentStore.socket.on('workflow:status', handleWorkflowStatus)
+  }
+
   await loadProjects()
+})
+
+onUnmounted(() => {
+  if (agentStore.socket) {
+    agentStore.socket.off('workflow:status', handleWorkflowStatus)
+  }
 })
 
 async function loadProjects() {
   try {
     projects.value = await api.get('/api/projects')
+
+    if (agentStore.socket) {
+      for (const project of projects.value) {
+        agentStore.socket.emit('join:project', { projectId: project.id })
+      }
+    }
   } catch (error) {
     console.error('Failed to load projects:', error)
   } finally {
     loading.value = false
+  }
+}
+
+function handleWorkflowStatus(payload: any) {
+  if (!payload?.projectId) return
+
+  const index = projects.value.findIndex((project) => project.id === payload.projectId)
+  if (index < 0) return
+
+  const project = projects.value[index]
+  const status = payload.status as WorkflowStatusType
+  const progress = typeof payload.progress === 'number'
+    ? payload.progress
+    : (project.workflowProgress ?? calculateProgress(project))
+
+  const normalizedProjectStatus = status === 'completed'
+    ? 'completed'
+    : (status === 'paused' || status === 'failed')
+      ? 'paused'
+      : 'in_progress'
+
+  projects.value[index] = {
+    ...project,
+    status: normalizedProjectStatus,
+    workflowStatus: status,
+    workflowStep: payload.currentStep ?? project.workflowStep,
+    workflowProgress: Math.max(0, Math.min(100, progress)),
+    workflowReason: payload.reason || project.workflowReason,
+    workflowUpdatedAt: Date.now()
   }
 }
 
@@ -147,6 +208,40 @@ function getStatusLabel(status: string): string {
   return labels[status] || status
 }
 
+function getWorkflowStatusLabel(status?: string): string {
+  const labels: Record<string, string> = {
+    connected: '已连接',
+    pending: '待执行',
+    running: '执行中',
+    rollback: '回滚中',
+    failed: '执行失败',
+    paused: '已暂停',
+    completed: '已完成'
+  }
+  return labels[status || ''] || '未知'
+}
+
+function getWorkflowStepLabel(step?: number): string {
+  const labels: Record<number, string> = {
+    1: '大纲生成',
+    2: '人物设计',
+    3: '卷规划',
+    4: '卷内容生成',
+    5: '章节规划',
+    6: '章节内容生成',
+    7: '章节正文生成',
+    8: '情节优化',
+    9: '风格统一',
+    10: '人物一致性校验',
+    11: '润色',
+    12: '读者评估',
+    13: '最终审核'
+  }
+
+  if (!step) return '未知步骤'
+  return labels[step] || `步骤 ${step}`
+}
+
 function formatWordCount(count: number): string {
   if (!count) return '0字'
   if (count >= 10000) {
@@ -159,7 +254,22 @@ function formatDate(timestamp: number): string {
   return new Date(timestamp).toLocaleDateString('zh-CN')
 }
 
+function formatDateTime(timestamp: number): string {
+  return new Date(timestamp).toLocaleString('zh-CN', {
+    hour12: false,
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit'
+  })
+}
+
 function calculateProgress(project: Project): number {
+  if (typeof project.workflowProgress === 'number') {
+    return Math.max(0, Math.min(100, Math.round(project.workflowProgress)))
+  }
+
   if (!project.targetWordCountOptimal) return 0
   return Math.min(100, Math.round((project.actualWordCount / project.targetWordCountOptimal) * 100))
 }
@@ -331,6 +441,25 @@ async function deleteProject() {
 .word-count {
   margin: 0.5rem 0;
   font-weight: 500;
+}
+
+.workflow-status {
+  margin: 0.25rem 0;
+  font-size: 0.875rem;
+  color: var(--text-secondary);
+}
+
+.workflow-updated-at {
+  margin: 0.125rem 0 0.375rem;
+  font-size: 0.75rem;
+  color: var(--text-tertiary);
+}
+
+.workflow-reason {
+  margin: 0.25rem 0;
+  font-size: 0.8125rem;
+  color: var(--color-danger);
+  line-height: 1.4;
 }
 
 .progress-bar {
