@@ -21,6 +21,9 @@ from agents.character_agent import CharacterAgent
 from agents.volume_outline_agent import VolumeOutlineAgent
 from agents.chapter_outline_agent import ChapterOutlineAgent
 from agents.content_generation_agent import ContentGenerationAgent
+from agents.faction_design_agent import FactionDesignAgent
+from agents.world_refresh_agent import WorldRefreshAgent
+from agents.character_refresh_agent import CharacterRefreshAgent
 from agents.plot_optimization_agent import PlotOptimizationAgent
 from agents.style_consistency_agent import StyleConsistencyAgent
 from agents.character_consistency_agent import CharacterConsistencyAgent
@@ -32,10 +35,13 @@ def get_agent(agent_type: str):
     """Get agent instance by type"""
     agents = {
         "OutlineAgent": OutlineAgent,
+        "FactionDesignAgent": FactionDesignAgent,
         "CharacterAgent": CharacterAgent,
         "VolumeOutlineAgent": VolumeOutlineAgent,
         "ChapterOutlineAgent": ChapterOutlineAgent,
         "ContentGenerationAgent": ContentGenerationAgent,
+        "WorldRefreshAgent": WorldRefreshAgent,
+        "CharacterRefreshAgent": CharacterRefreshAgent,
         "PlotOptimizationAgent": PlotOptimizationAgent,
         "StyleConsistencyAgent": StyleConsistencyAgent,
         "CharacterConsistencyAgent": CharacterConsistencyAgent,
