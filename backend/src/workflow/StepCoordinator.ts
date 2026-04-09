@@ -59,7 +59,8 @@ export class StepCoordinator {
         projectId: state.projectId,
         currentStep: step,
         status: WorkflowStatus.RUNNING,
-        iteration: iterations,
+        currentStepNumber: step,
+        currentIteration: iterations,
         progress: calculateProgress(step)
       });
 
@@ -104,6 +105,8 @@ export class StepCoordinator {
           projectId: state.projectId,
           currentStep: step,
           status: WorkflowStatus.COMPLETED,
+          currentStepNumber: step,
+          currentIteration: iterations,
           qualityScore: validation.qualityScore,
           progress: calculateProgress(step)
         });
@@ -119,9 +122,10 @@ export class StepCoordinator {
         projectId: state.projectId,
         currentStep: step,
         status: WorkflowStatus.RUNNING,
+        currentStepNumber: step,
+        currentIteration: iterations,
         validationFailed: true,
-        issues: validation.issues,
-        iteration: iterations
+        issues: validation.issues
       });
     }
 
@@ -158,6 +162,7 @@ export class StepCoordinator {
       projectId: state.projectId,
       currentStep: step,
       status: WorkflowStatus.FAILED,
+      currentStepNumber: step,
       reason: 'Step execution failed after all retries',
       validationIssues: lastValidation ? lastValidation.issues : undefined
     });
@@ -195,6 +200,7 @@ export class StepCoordinator {
         projectId: state.projectId,
         currentStep: step,
         status: WorkflowStatus.PAUSED,
+        currentStepNumber: step,
         reason: 'Max rollback iterations exceeded',
         validationIssues: validation.issues
       });
@@ -217,6 +223,7 @@ export class StepCoordinator {
       projectId: state.projectId,
       currentStep: step,
       status: WorkflowStatus.ROLLBACK,
+      currentStepNumber: step,
       rollbackTarget,
       reason,
       rollbackCount: rollbackHistory.length

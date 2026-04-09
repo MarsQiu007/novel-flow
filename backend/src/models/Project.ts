@@ -11,6 +11,11 @@ export interface Project {
   updatedAt: number;
   userInput: string;
   outputDirectory: string;
+  workflowStatus?: 'pending' | 'running' | 'completed' | 'failed' | 'rollback' | 'paused' | 'connected';
+  workflowStep?: number;
+  workflowProgress?: number;
+  workflowReason?: string;
+  workflowUpdatedAt?: number;
 }
 
 export interface CreateProjectInput {
