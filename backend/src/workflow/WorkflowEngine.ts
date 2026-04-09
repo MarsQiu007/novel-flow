@@ -51,6 +51,7 @@ export class WorkflowEngine {
     this.state.projectId = input.projectId;
     this.state.status = WorkflowStatus.RUNNING;
     this.state.currentStep = WorkflowStep.OUTLINE_GENERATION;
+    this.repository.updateProjectStatus(input.projectId, 'in_progress');
     let isPaused = false;
     this.broadcaster.broadcastStatus(input.projectId, { projectId: input.projectId, currentStep: WorkflowStep.OUTLINE_GENERATION, status: WorkflowStatus.RUNNING, progress: 0 });
 
@@ -68,8 +69,22 @@ export class WorkflowEngine {
 
       if (result.status === WorkflowStatus.PAUSED) {
         this.state.status = WorkflowStatus.PAUSED;
+        this.repository.updateProjectStatus(input.projectId, 'paused');
         isPaused = true;
         this.broadcaster.broadcastStatus(input.projectId, { projectId: input.projectId, currentStep: step, status: WorkflowStatus.PAUSED, reason: 'Max iterations exceeded', iterationCount: this.state.iterationCount[step] });
+        break;
+      }
+
+      if (result.status === WorkflowStatus.FAILED) {
+        this.state.status = WorkflowStatus.FAILED;
+        this.repository.updateProjectStatus(input.projectId, 'paused');
+        this.broadcaster.broadcastStatus(input.projectId, {
+          projectId: input.projectId,
+          currentStep: step,
+          status: WorkflowStatus.FAILED,
+          reason: result.reason || '执行失败',
+          validationIssues: result.issues
+        });
         break;
       }
 

@@ -19,6 +19,8 @@ type ExecuteStepResult = {
   iterations: number;
   rollback?: boolean;
   rollbackTarget?: WorkflowStep;
+  reason?: string;
+  issues?: string[];
 };
 
 export class StepCoordinator {
@@ -154,18 +156,41 @@ export class StepCoordinator {
     }
 
     // Broadcast FAILED status to frontend before returning
+    const failedReason = 'Step execution failed after all retries';
+    const failedIssues = lastValidation ? lastValidation.issues : [];
+
+    const failedStepRecord: StepRecord & { iterationCount: number } = {
+      stepId: 0,
+      step,
+      status: WorkflowStatus.FAILED,
+      agentType: this.executor.getAgentType(step),
+      qualityScore: 0,
+      startedAt: startTime,
+      completedAt: Date.now(),
+      output: lastOutput,
+      iterationCount: iterationCount[step] || 0
+    };
+
+    this.repository.recordStep(state.projectId, failedStepRecord);
+    if (lastValidation) {
+      this.repository.recordValidationResult(failedStepRecord.stepId, lastValidation);
+    }
+    stepHistory.push(failedStepRecord);
+
     this.broadcaster.broadcastStatus(state.projectId, {
       projectId: state.projectId,
       currentStep: step,
       status: WorkflowStatus.FAILED,
-      reason: 'Step execution failed after all retries',
-      validationIssues: lastValidation ? lastValidation.issues : undefined
+      reason: failedReason,
+      validationIssues: failedIssues
     });
 
     return {
       status: WorkflowStatus.FAILED,
       qualityScore: 0,
-      iterations
+      iterations,
+      reason: failedReason,
+      issues: failedIssues
     };
   }
 
