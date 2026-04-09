@@ -63,9 +63,10 @@
         <div class="model-testing">
           <h3>模型测试</h3>
           <p class="hint">测试模型连接是否正常</p>
+          <p v-if="testProgressMessage" class="test-progress">{{ testProgressMessage }}</p>
 
-          <button @click="testSelectedModels" class="btn btn-secondary">
-            🧪 测试所有已选模型
+          <button @click="testSelectedModels" class="btn btn-secondary" :disabled="isTestingSelectedModels">
+            {{ isTestingSelectedModels ? '🧪 测试中...' : '🧪 测试所有已选模型' }}
           </button>
           <div v-if="testResults.length > 0" class="test-results">
             <div v-for="result in testResults" :key="result.modelName" class="test-result">
@@ -172,6 +173,8 @@ const settingsStore = useSettingsStore()
 
 const showBrowser = ref(false)
 const showAddModel = ref(false)
+const isTestingSelectedModels = ref(false)
+const testProgressMessage = ref('')
 const testResults = ref<Array<{
   modelName: string
   connected: boolean
@@ -245,21 +248,12 @@ async function deleteModel(modelId: number) {
   }
 }
 
-// TODO: User to implement this function
 async function testSelectedModels() {
-  /*
-    USER IMPLEMENTATION TASK:
+  if (isTestingSelectedModels.value) {
+    return
+  }
 
-    Requirements:
-    1. Get all selected models from settingsStore.models
-    2. Find their IDs from settingsStore.availableModels
-    3. Test each model sequentially
-    4. Show progress indicator
-    5. Display results in testResults ref
-    6. Handle errors gracefully
-
-    Example implementation skeleton:
-  */
+  isTestingSelectedModels.value = true
   testResults.value = []
 
   const selectedModels = [
@@ -267,17 +261,49 @@ async function testSelectedModels() {
     settingsStore.models.characterModel,
     settingsStore.models.contentModel,
     settingsStore.models.qualityModel
-  ].filter((v, i, a) => a.indexOf(v) === i) // Dedupe
+  ].filter((modelName, index, allModels) => Boolean(modelName) && allModels.indexOf(modelName) === index)
 
-  for (const modelName of selectedModels) {
-    const model = settingsStore.availableModels.find(m => m.model_name === modelName)
-    if (model) {
-      const result = await settingsStore.testModel(model.id)
-      testResults.value.push({
-        modelName: model.model_name,
-        ...result
-      })
+  if (selectedModels.length === 0) {
+    testProgressMessage.value = '请先选择至少一个模型'
+    isTestingSelectedModels.value = false
+    return
+  }
+
+  try {
+    for (const [index, modelName] of selectedModels.entries()) {
+      testProgressMessage.value = `正在测试 ${index + 1}/${selectedModels.length}：${modelName}`
+
+      const model = settingsStore.availableModels.find(m => m.model_name === modelName)
+
+      if (!model) {
+        testResults.value.push({
+          modelName,
+          connected: false,
+          response_time_ms: 0,
+          error: '未找到对应的模型配置，请先添加并保存该模型'
+        })
+        continue
+      }
+
+      try {
+        const result = await settingsStore.testModel(model.id)
+        testResults.value.push({
+          modelName: model.model_name,
+          ...result
+        })
+      } catch (error) {
+        testResults.value.push({
+          modelName: model.model_name,
+          connected: false,
+          response_time_ms: 0,
+          error: error instanceof Error ? error.message : '测试过程中发生未知错误'
+        })
+      }
     }
+
+    testProgressMessage.value = `测试完成，共 ${selectedModels.length} 个模型`
+  } finally {
+    isTestingSelectedModels.value = false
   }
 }
 
@@ -333,6 +359,12 @@ function goBack() {
 .model-testing h3 {
   margin-bottom: var(--spacing-sm);
   color: var(--text-primary);
+}
+
+.test-progress {
+  margin: 0 0 var(--spacing-md);
+  color: var(--text-secondary);
+  font-size: var(--font-size-sm);
 }
 
 .test-results {
