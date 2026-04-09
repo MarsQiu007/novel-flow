@@ -46,6 +46,9 @@ dist/
 build/
 *.local
 
+# Worktrees
+.worktrees/
+
 # Superpowers plugin
 .superpowers/
 

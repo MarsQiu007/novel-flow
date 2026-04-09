@@ -63,6 +63,16 @@
             {{ formatWordCount(project.actualWordCount) }} /
             {{ formatWordCount(project.targetWordCountOptimal) }}
           </p>
+          <p v-if="project.workflowStatus" class="workflow-status">
+            工作流：{{ getWorkflowStatusLabel(project.workflowStatus) }}
+            <span v-if="project.workflowStep">（{{ getWorkflowStepLabel(project.workflowStep) }}）</span>
+          </p>
+          <p v-if="project.workflowUpdatedAt" class="workflow-updated-at">
+            最近更新：{{ formatDateTime(project.workflowUpdatedAt) }}
+          </p>
+          <p v-if="project.workflowReason && ['failed', 'paused'].includes(project.workflowStatus || '')" class="workflow-reason">
+            原因：{{ project.workflowReason }}
+          </p>
           <div class="progress-bar">
             <div
               class="progress-fill"
@@ -108,9 +118,13 @@ import { useProjectStore } from '@/stores/project'
 import { api } from '@/utils/api'
 import type { Project } from '@/types'
 
+type WorkflowStatusType = NonNullable<Project['workflowStatus']>
+import { useAgentStore } from '@/stores/agent'
+
 const router = useRouter()
 const projectStore = useProjectStore()
 const { projects } = storeToRefs(projectStore)
+const agentStore = useAgentStore()
 const loading = ref(true)
 const searchQuery = ref('')
 const statusFilter = ref('all')
@@ -126,7 +140,19 @@ const filteredProjects = computed(() => {
 })
 
 onMounted(async () => {
+  agentStore.initializeWebSocket()
+
+  if (agentStore.socket) {
+    agentStore.socket.on('workflow:status', handleWorkflowStatus)
+  }
+
   await loadProjects()
+})
+
+onUnmounted(() => {
+  if (agentStore.socket) {
+    agentStore.socket.off('workflow:status', handleWorkflowStatus)
+  }
 })
 
 async function loadProjects() {
@@ -136,6 +162,35 @@ async function loadProjects() {
     console.error('Failed to load projects:', error)
   } finally {
     loading.value = false
+  }
+}
+
+function handleWorkflowStatus(payload: any) {
+  if (!payload?.projectId) return
+
+  const index = projects.value.findIndex((project) => project.id === payload.projectId)
+  if (index < 0) return
+
+  const project = projects.value[index]
+  const status = payload.status as WorkflowStatusType
+  const progress = typeof payload.progress === 'number'
+    ? payload.progress
+    : (project.workflowProgress ?? calculateProgress(project))
+
+  const normalizedProjectStatus = status === 'completed'
+    ? 'completed'
+    : (status === 'paused' || status === 'failed')
+      ? 'paused'
+      : 'in_progress'
+
+  projects.value[index] = {
+    ...project,
+    status: normalizedProjectStatus,
+    workflowStatus: status,
+    workflowStep: payload.currentStep ?? project.workflowStep,
+    workflowProgress: Math.max(0, Math.min(100, progress)),
+    workflowReason: payload.reason || project.workflowReason,
+    workflowUpdatedAt: Date.now()
   }
 }
 
@@ -181,7 +236,22 @@ function formatDate(timestamp: number): string {
   return new Date(timestamp).toLocaleDateString('zh-CN')
 }
 
+function formatDateTime(timestamp: number): string {
+  return new Date(timestamp).toLocaleString('zh-CN', {
+    hour12: false,
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit'
+  })
+}
+
 function calculateProgress(project: Project): number {
+  if (typeof project.workflowProgress === 'number') {
+    return Math.max(0, Math.min(100, Math.round(project.workflowProgress)))
+  }
+
   if (!project.targetWordCountOptimal) return 0
   return Math.min(100, Math.round((project.actualWordCount / project.targetWordCountOptimal) * 100))
 }
@@ -380,6 +450,25 @@ async function deleteProject() {
 .word-count {
   margin: 0.5rem 0;
   font-weight: 500;
+}
+
+.workflow-status {
+  margin: 0.25rem 0;
+  font-size: 0.875rem;
+  color: var(--text-secondary);
+}
+
+.workflow-updated-at {
+  margin: 0.125rem 0 0.375rem;
+  font-size: 0.75rem;
+  color: var(--text-tertiary);
+}
+
+.workflow-reason {
+  margin: 0.25rem 0;
+  font-size: 0.8125rem;
+  color: var(--color-danger);
+  line-height: 1.4;
 }
 
 .progress-bar {

@@ -134,7 +134,7 @@
     <div v-if="activeTab === 'outline'" class="tab-content">
       <div v-if="loadingOutline" class="loading">加载中...</div>
       <div v-else-if="!outline" class="empty-state">
-        <p>大纲尚未生成</p>
+        <p>{{ outlinePending ? '大纲生成中，正在自动刷新...' : '大纲尚未生成' }}</p>
       </div>
       <div v-else class="outline-content">
         <h2>📖 故事大纲</h2>
@@ -359,6 +359,32 @@ const selectedChapter = ref<Chapter | null>(null)
 const selectedChapterContent = ref<ChapterContent | null>(null)
 const loadingChapterContent = ref(false)
 const chapterContentError = ref('')
+const outlinePending = ref(false)
+const outlineRetryCount = ref(0)
+const outlineRetryTimer = ref<number | null>(null)
+
+const OUTLINE_RETRY_DELAY = 3000
+const MAX_OUTLINE_RETRIES = 20
+
+function isWorkflowActive(status?: string): boolean {
+  return status === 'running' || status === 'rollback'
+}
+
+function isOutlineExpectedToBeReady(status?: string): boolean {
+  return isWorkflowActive(status) || status === 'completed'
+}
+
+function normalizeLegacyOutline(raw: any): Outline {
+  return {
+    id: raw.id,
+    projectId: raw.project_id,
+    mainPlot: raw.main_plot,
+    worldSetting: raw.world_setting,
+    volumeCount: raw.volume_count,
+    totalChapters: raw.total_chapters,
+    qualityScore: raw.quality_score
+  }
+}
 
 const showChatDialog = ref(false)
 const chatInput = ref('')
@@ -381,7 +407,10 @@ onMounted(async () => {
 
   const initialWorkflow = workflowState.value
   if (initialWorkflow && initialWorkflow.projectId === projectId && isOutlineReady.value) {
-    loadOutline(projectId)
+    void loadOutline(projectId)
+  } else {
+    outline.value = null
+    outlinePending.value = initialWorkflowStatus === 'connected' || initialWorkflowStatus === 'pending'
   }
 
   // 加载其他数据
@@ -394,6 +423,7 @@ onUnmounted(() => {
     clearTimeout(chapterRefreshTimer)
     chapterRefreshTimer = null
   }
+  clearOutlineRetryTimer()
   agentStore.leaveProject()
   agentStore.resetAgents()
 })
@@ -431,15 +461,45 @@ watch(workflowState, async (state, previous) => {
     ])
   }
 }, { deep: true })
-
 async function loadOutline(projectId: number) {
+  if (loadingOutline.value) return
+
+  const workflowStatus = agentStore.workflowStatus?.status
+  const shouldSilentNotFound = !isOutlineExpectedToBeReady(workflowStatus)
+
   loadingOutline.value = true
   try {
-    outline.value = await api.get(`/api/projects/${projectId}/outline`)
+    outline.value = await api.get(`/api/projects/${projectId}/outline`, {
+      silentErrorStatuses: shouldSilentNotFound ? [404] : []
+    })
+    outlinePending.value = false
+    outlineRetryCount.value = 0
+    clearOutlineRetryTimer()
   } catch (error: any) {
     if (error instanceof ApiError && error.status === 404) {
-      outline.value = null
+      try {
+        const legacyOutline = await api.get(`/api/outlines/${projectId}`, {
+          silentErrorStatuses: shouldSilentNotFound ? [404] : []
+        })
+        outline.value = normalizeLegacyOutline(legacyOutline)
+        outlinePending.value = false
+        outlineRetryCount.value = 0
+        clearOutlineRetryTimer()
+      } catch (legacyError: any) {
+        if (legacyError instanceof ApiError && legacyError.status === 404) {
+          outline.value = null
+          outlinePending.value = true
+          outlineRetryCount.value += 1
+          scheduleOutlineRetry(projectId)
+        } else {
+          outlinePending.value = false
+          clearOutlineRetryTimer()
+          console.error('Failed to load outline from fallback endpoint:', legacyError)
+        }
+      }
     } else {
+      outlinePending.value = false
+      clearOutlineRetryTimer()
       console.error('Failed to load outline:', error)
     }
   } finally {

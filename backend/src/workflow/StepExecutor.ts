@@ -1,33 +1,18 @@
 // backend/src/workflow/StepExecutor.ts
 
 import { spawn } from 'child_process';
-import { existsSync } from 'fs';
+import { accessSync, constants } from 'fs';
 import { WorkflowStep } from './types.js';
 import { AgentCallResult } from '../models/Workflow.js';
 import { Database } from 'bun:sqlite';
 
 const OBFUSCATION_PREFIX = 'obf:';
 
-function resolvePythonCommand(projectRoot: string): string {
-  const configuredPython = process.env.AGENTS_PYTHON;
-  if (configuredPython) {
-    return configuredPython;
-  }
-
-  const candidates = [
-    `${projectRoot}/agents/.venv/bin/python3`,
-    `${projectRoot}/agents/venv/bin/python3`,
-    '/usr/bin/python3',
-    'python3'
-  ];
-
-  for (const candidate of candidates) {
-    if (candidate === 'python3' || existsSync(candidate)) {
-      return candidate;
-    }
-  }
-
-  return 'python3';
+export interface AgentRuntimeInfo {
+  projectRoot: string;
+  pythonCmd: string;
+  scriptPath: string;
+  pythonResolvedPath?: string;
 }
 
 export function obfuscateApiKey(plainKey: string): string {
@@ -41,6 +26,52 @@ export function deobfuscateApiKey(stored: string): string {
     return Buffer.from(encoded, 'base64').toString('utf-8');
   }
   return stored;
+}
+
+export function resolveAgentRuntime(currentWorkingDirectory: string = process.cwd()): AgentRuntimeInfo {
+  const projectRoot = currentWorkingDirectory.endsWith('/backend')
+    ? currentWorkingDirectory.slice(0, -'/backend'.length)
+    : currentWorkingDirectory;
+
+  const scriptPath = `${projectRoot}/agents/src/agents/run_agent.py`;
+  const defaultPython = `${projectRoot}/agents/.venv/bin/python3`;
+  const pythonCmd = process.env.AGENTS_PYTHON || defaultPython;
+  const pythonResolvedPath = pythonCmd.includes('/') ? pythonCmd : Bun.which(pythonCmd) || undefined;
+
+  return {
+    projectRoot,
+    pythonCmd,
+    scriptPath,
+    pythonResolvedPath,
+  };
+}
+
+export function validateAgentRuntime(currentWorkingDirectory: string = process.cwd()): { valid: boolean; reason?: string; runtime?: AgentRuntimeInfo } {
+  const runtime = resolveAgentRuntime(currentWorkingDirectory);
+
+  try {
+    accessSync(runtime.scriptPath, constants.R_OK);
+  } catch {
+    return {
+      valid: false,
+      reason: `未找到 Agent 运行脚本：${runtime.scriptPath}`,
+      runtime,
+    };
+  }
+
+  const pythonPathToCheck = runtime.pythonResolvedPath || runtime.pythonCmd;
+
+  try {
+    accessSync(pythonPathToCheck, constants.X_OK);
+  } catch {
+    return {
+      valid: false,
+      reason: `未找到可执行的 Agent Python 运行时：${runtime.pythonCmd}`,
+      runtime,
+    };
+  }
+
+  return { valid: true, runtime };
 }
 
 export class StepExecutor {
@@ -153,11 +184,7 @@ export class StepExecutor {
   }
 
   private getAgentScriptPath(_agentType: string): string {
-    // Get project root directory (agents are in project root, not backend)
-    const projectRoot = process.cwd().replace('/backend', '');
-
-    // Use the unified agent runner instead of individual scripts
-    return `${projectRoot}/agents/src/agents/run_agent.py`;
+    return resolveAgentRuntime().scriptPath;
   }
 
   /**
@@ -324,21 +351,18 @@ export class StepExecutor {
     return new Promise((resolve, reject) => {
       const timeoutMs = parseInt(process.env.AGENT_TIMEOUT_MS || '120000', 10);
 
-      // Get project root for PYTHONPATH
-      const projectRoot = process.cwd().replace('/backend', '');
-
-      const pythonCmd = resolvePythonCommand(projectRoot);
+      const runtime = resolveAgentRuntime();
 
       // Set PYTHONPATH so Python can find agents module
       const env = {
         ...process.env,
-        PYTHONPATH: `${projectRoot}/agents/src`
+        PYTHONPATH: `${runtime.projectRoot}/agents/src`
       };
 
-      console.log(`[StepExecutor] Using Python: ${pythonCmd}`);
+      console.log(`[StepExecutor] Using Python: ${runtime.pythonCmd}`);
       console.log(`[StepExecutor] PYTHONPATH: ${env.PYTHONPATH}`);
 
-      const pythonProcess = spawn(pythonCmd, [scriptPath], {
+      const pythonProcess = spawn(runtime.pythonCmd, [scriptPath], {
         cwd: process.cwd(),
         env
       });

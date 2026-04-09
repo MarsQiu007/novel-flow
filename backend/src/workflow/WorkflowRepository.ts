@@ -98,6 +98,105 @@ export class WorkflowRepository {
     stmt.run(status, Date.now(), projectId);
   }
 
+  validateWorkflowModelConfig(): { valid: boolean; reason?: string } {
+    const modelsRow = this.db.prepare('SELECT value FROM settings WHERE key = ?').get('models') as any;
+
+    if (!modelsRow || !modelsRow.value) {
+      return { valid: false, reason: '未配置模型映射，请先在设置页面配置模型' };
+    }
+
+    let modelsConfig: any;
+    try {
+      modelsConfig = JSON.parse(modelsRow.value);
+    } catch {
+      return { valid: false, reason: '模型配置格式错误，请重新保存模型设置' };
+    }
+
+    const requiredFields = ['outlineModel', 'characterModel', 'contentModel', 'qualityModel'];
+    const missingFields = requiredFields.filter((field) => !modelsConfig[field]);
+    if (missingFields.length > 0) {
+      return {
+        valid: false,
+        reason: `缺少模型配置字段：${missingFields.join('、')}`
+      };
+    }
+
+    const modelRows = this.db.prepare(
+      'SELECT model_name FROM available_models WHERE status = ?'
+    ).all('available') as Array<{ model_name: string }>;
+
+    const availableModelSet = new Set(modelRows.map((row) => row.model_name));
+    const configuredModels = requiredFields.map((field) => modelsConfig[field]);
+    const missingModels = configuredModels.filter((modelName: string) => !availableModelSet.has(modelName));
+
+    if (missingModels.length > 0) {
+      return {
+        valid: false,
+        reason: `以下模型未在可用模型中启用：${missingModels.join('、')}`
+      };
+    }
+
+    return { valid: true };
+  }
+
+  getLatestWorkflowStatus(projectId: number): {
+    status: string;
+    step: number;
+    progress: number;
+    reason?: string;
+    updatedAt?: number;
+  } | null {
+    const latestStep = this.db.prepare(
+      `SELECT
+         step_number,
+         status,
+         completed_at,
+         started_at,
+         created_at
+       FROM workflow_steps
+       WHERE project_id = ?
+       ORDER BY created_at DESC
+       LIMIT 1`
+    ).get(projectId) as any;
+
+    if (!latestStep) {
+      return null;
+    }
+
+    const totalSteps = 13;
+    const step = Number(latestStep.step_number || 0);
+    const progress = Math.min(100, Math.round((step / totalSteps) * 100));
+
+    const latestValidation = this.db.prepare(
+      `SELECT issues
+       FROM validation_results vr
+       JOIN workflow_steps ws ON vr.step_id = ws.id
+       WHERE ws.project_id = ?
+       ORDER BY vr.validated_at DESC
+       LIMIT 1`
+    ).get(projectId) as any;
+
+    let reason: string | undefined;
+    if (latestValidation?.issues) {
+      try {
+        const issues = JSON.parse(latestValidation.issues);
+        if (Array.isArray(issues) && issues.length > 0) {
+          reason = issues.join('；');
+        }
+      } catch {
+        reason = undefined;
+      }
+    }
+
+    return {
+      status: latestStep.status,
+      step,
+      progress,
+      reason,
+      updatedAt: latestStep.completed_at || latestStep.started_at || latestStep.created_at
+    };
+  }
+
   async getProjectData(projectId: number): Promise<Project> {
     const row = this.db.prepare('SELECT * FROM novel_projects WHERE id = ?').get(projectId) as any;
     if (!row) {

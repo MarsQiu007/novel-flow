@@ -4,10 +4,13 @@ import { Project, CreateProjectInput } from '../models/Project.js'
 import { Server } from 'socket.io'
 import { WorkflowOrchestrator } from '../workflow/WorkflowOrchestrator.js'
 import { WorkflowInstanceRepository } from '../workflow/WorkflowInstanceRepository.js'
+import { WorkflowRepository } from '../workflow/WorkflowRepository.js'
+import { validateAgentRuntime } from '../workflow/StepExecutor.js'
 
 export function createProjectsRouter(db: Database, io?: Server): Router {
   const router = Router()
   const instanceRepository = new WorkflowInstanceRepository(db)
+  const workflowRepository = new WorkflowRepository(db)
   const orchestrator = io ? new WorkflowOrchestrator(db, io) : null
 
   router.get('/', (_req: Request, res: Response) => {
@@ -30,6 +33,21 @@ export function createProjectsRouter(db: Database, io?: Server): Router {
       const wordCountRange = calculateWordCountRange(input.targetWordCount)
       const chapterCount = Math.ceil(input.targetWordCount / 4000)
       const now = Date.now()
+
+      const workflowValidation = workflowRepository.validateWorkflowModelConfig()
+      if (!workflowValidation.valid) {
+        return res.status(400).json({
+          error: workflowValidation.reason || '工作流模型配置无效，请先完成模型设置'
+        })
+      }
+
+      const runtimeValidation = validateAgentRuntime()
+      if (!runtimeValidation.valid) {
+        return res.status(500).json({
+          error: runtimeValidation.reason || 'Agent 运行环境不可用，请检查服务端配置'
+        })
+      }
+
       const stmt = db.prepare(`
         INSERT INTO novel_projects (
           name, genre, target_word_count_min, target_word_count_max,

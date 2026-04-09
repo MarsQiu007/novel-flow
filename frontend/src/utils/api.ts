@@ -19,6 +19,16 @@ export class ApiError extends Error {
 }
 
 /**
+ * API请求选项
+ * - silentErrorStatuses: 指定状态码不输出错误日志（例如可预期的404）
+ * - suppressErrorLog: 完全关闭本次请求的错误日志
+ */
+export interface ApiRequestOptions extends RequestInit {
+  silentErrorStatuses?: number[]
+  suppressErrorLog?: boolean
+}
+
+/**
  * 获取API基础URL
  * 在开发环境中，使用相对路径通过Vite代理访问后端
  */
@@ -75,8 +85,14 @@ export function getWebSocketUrl(): string {
  */
 export async function apiRequest(
   endpoint: string,
-  options: RequestInit = {}
+  options: ApiRequestOptions = {}
 ): Promise<Response> {
+  const {
+    silentErrorStatuses = [],
+    suppressErrorLog = false,
+    ...fetchOptions
+  } = options
+
   const baseUrl = getApiBaseUrl()
   const url = `${baseUrl}${endpoint}`
 
@@ -89,19 +105,19 @@ export async function apiRequest(
 
   const defaultHeaders: HeadersInit = {
     'Content-Type': 'application/json',
-    ...options.headers,
+    ...fetchOptions.headers,
   }
 
   try {
     const response = await fetch(url, {
-      ...options,
+      ...fetchOptions,
       signal: controller.signal,
       headers: defaultHeaders,
     })
 
     clearTimeout(timeoutId)
 
-    if (!response.ok) {
+    if (!response.ok && !suppressErrorLog && !silentErrorStatuses.includes(response.status)) {
       console.error(`[API] Response error: ${response.status} ${response.statusText}`)
     }
 
@@ -110,11 +126,15 @@ export async function apiRequest(
     clearTimeout(timeoutId)
 
     if (error.name === 'AbortError') {
-      console.error(`[API] Timeout after 30s: ${url}`)
+      if (!suppressErrorLog) {
+        console.error(`[API] Timeout after 30s: ${url}`)
+      }
       throw new Error('请求超时，请检查网络连接或后端服务是否运行')
     }
 
-    console.error(`[API] Fetch error:`, error)
+    if (!suppressErrorLog) {
+      console.error(`[API] Fetch error:`, error)
+    }
     throw new Error(`网络错误: ${error.message || '无法连接到服务器'}`)
   }
 }
@@ -143,8 +163,11 @@ export async function testConnection(): Promise<{ ok: boolean; message: string }
  * API便捷方法
  */
 export const api = {
-  async get(endpoint: string) {
-    const response = await apiRequest(endpoint, { method: 'GET' })
+  async get(endpoint: string, options: ApiRequestOptions = {}) {
+    const response = await apiRequest(endpoint, {
+      ...options,
+      method: 'GET'
+    })
     if (!response.ok) {
       const body = await response.json().catch(() => ({ error: 'Request failed' }))
       throw new ApiError(body.error || `HTTP ${response.status}`, response.status, body)
@@ -152,8 +175,9 @@ export const api = {
     return response.json()
   },
 
-  async post(endpoint: string, data?: any) {
+  async post(endpoint: string, data?: any, options: ApiRequestOptions = {}) {
     const response = await apiRequest(endpoint, {
+      ...options,
       method: 'POST',
       body: data ? JSON.stringify(data) : undefined,
     })
@@ -164,8 +188,9 @@ export const api = {
     return response.json()
   },
 
-  async put(endpoint: string, data?: any) {
+  async put(endpoint: string, data?: any, options: ApiRequestOptions = {}) {
     const response = await apiRequest(endpoint, {
+      ...options,
       method: 'PUT',
       body: data ? JSON.stringify(data) : undefined,
     })
@@ -176,8 +201,11 @@ export const api = {
     return response.json()
   },
 
-  async delete(endpoint: string) {
-    const response = await apiRequest(endpoint, { method: 'DELETE' })
+  async delete(endpoint: string, options: ApiRequestOptions = {}) {
+    const response = await apiRequest(endpoint, {
+      ...options,
+      method: 'DELETE'
+    })
     if (!response.ok) {
       const body = await response.json().catch(() => ({ error: 'Request failed' }))
       throw new ApiError(body.error || `HTTP ${response.status}`, response.status, body)
