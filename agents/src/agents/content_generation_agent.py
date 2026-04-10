@@ -203,14 +203,20 @@ class ContentGenerationAgent(BaseAgent):
             HumanMessage(content=user_prompt),
         ]
 
-        response = await llm.ainvoke(messages)
-
+        content_parts = []
         token_usage = 0
-        if hasattr(response, "response_metadata"):
-            usage = response.response_metadata.get("token_usage", {})
-            token_usage = usage.get("total_tokens", 0)
 
-        content = response.content
+        async for chunk in llm.astream(messages):
+            text = self.extract_text_content(chunk)
+            if text:
+                content_parts.append(text)
+                self.emit_stream_chunk(text)
+
+            if hasattr(chunk, "response_metadata"):
+                usage = chunk.response_metadata.get("token_usage", {})
+                token_usage = usage.get("total_tokens", token_usage)
+
+        content = "".join(content_parts)
 
         # In production, would parse and structure the content better
         return {

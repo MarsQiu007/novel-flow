@@ -46,6 +46,7 @@ def get_agent(agent_type: str):
         "StyleConsistencyAgent": StyleConsistencyAgent,
         "CharacterConsistencyAgent": CharacterConsistencyAgent,
         "PolishAgent": QualitySupervisorAgent,
+        "FinalApprovalAgent": QualitySupervisorAgent,
         "ReaderAgent": ReaderAgent,
     }
 
@@ -54,6 +55,10 @@ def get_agent(agent_type: str):
         raise ValueError(f"Unknown agent type: {agent_type}")
 
     return agent_class()
+
+
+def emit_protocol_event(payload: Dict[str, Any]) -> None:
+    print(json.dumps(payload, ensure_ascii=False), flush=True)
 
 
 async def execute_agent(input_data: Dict[str, Any]) -> Dict[str, Any]:
@@ -65,6 +70,24 @@ async def execute_agent(input_data: Dict[str, Any]) -> Dict[str, Any]:
 
     try:
         agent = get_agent(agent_type)
+
+        stream_meta = input_data.get("streamMeta") or {}
+
+        def emit_stream_chunk(chunk: str):
+            emit_protocol_event(
+                {
+                    "type": "chunk",
+                    "streamType": stream_meta.get("streamType"),
+                    "projectId": stream_meta.get("projectId"),
+                    "chapterId": stream_meta.get("chapterId"),
+                    "volumeNumber": stream_meta.get("volumeNumber"),
+                    "chapterNumber": stream_meta.get("chapterNumber"),
+                    "agentType": agent_type,
+                    "chunk": chunk,
+                }
+            )
+
+        agent.set_stream_callback(emit_stream_chunk)
 
         # Set model config if provided
         model_config = input_data.get("modelConfig")
@@ -88,15 +111,19 @@ async def execute_agent(input_data: Dict[str, Any]) -> Dict[str, Any]:
             "tokenUsage": result.token_usage or 0,
         }
 
+        emit_protocol_event({"type": "result", "payload": output})
+
         return output
 
     except Exception as e:
-        return {
+        output = {
             "success": False,
             "error": f"Agent execution failed: {str(e)}",
             "qualityScore": 0,
             "tokenUsage": 0,
         }
+        emit_protocol_event({"type": "result", "payload": output})
+        return output
 
 
 def convert_camel_to_snake(data: Dict[str, Any]) -> Dict[str, Any]:
@@ -129,7 +156,7 @@ def main():
                 "qualityScore": 0,
                 "tokenUsage": 0,
             }
-            print(json.dumps(output))
+            emit_protocol_event({"type": "result", "payload": output})
             sys.exit(1)
 
         # Parse input
@@ -143,9 +170,6 @@ def main():
 
         # Execute agent asynchronously
         output = asyncio.run(execute_agent(input_data))
-
-        # Output JSON result
-        print(json.dumps(output))
 
         if output.get("success"):
             print(f"[AgentRunner] Agent completed successfully", file=sys.stderr)
@@ -161,7 +185,7 @@ def main():
             "qualityScore": 0,
             "tokenUsage": 0,
         }
-        print(json.dumps(output))
+        emit_protocol_event({"type": "result", "payload": output})
         sys.exit(1)
 
     except Exception as e:
@@ -171,7 +195,7 @@ def main():
             "qualityScore": 0,
             "tokenUsage": 0,
         }
-        print(json.dumps(output))
+        emit_protocol_event({"type": "result", "payload": output})
         sys.exit(1)
 
 

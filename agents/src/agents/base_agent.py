@@ -1,7 +1,7 @@
 """Base Agent class for all novel creation agents"""
 
 from abc import ABC, abstractmethod
-from typing import Any, Dict, Optional
+from typing import Any, Callable, Dict, Optional
 from pydantic import BaseModel
 from langchain_openai import ChatOpenAI
 import os
@@ -43,6 +43,7 @@ class BaseAgent(ABC):
         self.max_iterations = max_iterations
         self.iteration_count = 0
         self.model_config = None  # Will be set via input_data
+        self.stream_callback: Optional[Callable[[str], None]] = None
 
     @abstractmethod
     async def execute(self, input_data: Dict[str, Any]) -> AgentOutput:
@@ -114,6 +115,15 @@ class BaseAgent(ABC):
         base_url = os.getenv("ALIBABA_BAILIAN_OPENAI_ENDPOINT")
 
         return {"api_key": api_key, "base_url": base_url, "model": self.model}
+
+    def set_stream_callback(self, callback: Optional[Callable[[str], None]]):
+        """Set callback for streaming incremental output."""
+        self.stream_callback = callback
+
+    def emit_stream_chunk(self, chunk: str):
+        """Emit text chunk to stream callback when enabled."""
+        if self.stream_callback and chunk:
+            self.stream_callback(chunk)
 
     def require_model_config(self) -> Dict[str, Any]:
         """Validate required model configuration before making API calls"""
