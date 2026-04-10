@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { ApiError, api } from '@/utils/api'
 import { useSettingsStore } from './settings'
+import { createDefaultModelConfig } from '@/utils/agentModels'
 
 vi.mock('@/utils/api', async () => {
   const actual = await vi.importActual<typeof import('@/utils/api')>('@/utils/api')
@@ -38,5 +39,6 @@ describe('useSettingsStore', () => {
     expect(store.error).toBe('Request failed')
     expect(store.isLoading).toBe(false)
     expect(store.availableModels).toEqual([])
+    expect(store.models).toEqual(createDefaultModelConfig())
   })
 })

@@ -1,16 +1,12 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { reactive } from 'vue'
+import { createDefaultModelConfig } from '@/utils/agentModels'
 
 const pushMock = vi.fn()
 
 const settingsStore = reactive({
-  models: {
-    outlineModel: 'qwen-long',
-    characterModel: 'qwen-max',
-    contentModel: 'qwen-long',
-    qualityModel: 'qwen-plus',
-  },
+  models: createDefaultModelConfig(),
   output: {
     defaultDirectory: '',
     defaultFormat: 'markdown',
@@ -18,8 +14,6 @@ const settingsStore = reactive({
   availableModels: [],
   isLoading: false,
   error: null as string | null,
-  chapterModel: 'qwen-long',
-  reviewModel: 'qwen-plus',
   loadSettings: vi.fn(),
   saveSettings: vi.fn(),
   resetSettings: vi.fn(),
@@ -55,12 +49,7 @@ vi.mock('@/components/AddModelDialog.vue', () => ({
 
 describe('SettingsView', () => {
   beforeEach(() => {
-    settingsStore.models = {
-      outlineModel: 'qwen-long',
-      characterModel: 'qwen-max',
-      contentModel: 'qwen-long',
-      qualityModel: 'qwen-plus',
-    }
+    settingsStore.models = createDefaultModelConfig()
     settingsStore.output = {
       defaultDirectory: '',
       defaultFormat: 'markdown',
@@ -68,8 +57,6 @@ describe('SettingsView', () => {
     settingsStore.availableModels = []
     settingsStore.isLoading = false
     settingsStore.error = null
-    settingsStore.chapterModel = 'qwen-long'
-    settingsStore.reviewModel = 'qwen-plus'
     settingsStore.loadSettings = vi.fn().mockResolvedValue(undefined)
     settingsStore.saveSettings = vi.fn()
     settingsStore.resetSettings = vi.fn()
@@ -96,5 +83,16 @@ describe('SettingsView', () => {
     await flushPromises()
 
     expect(wrapper.text()).toContain('错误: Request failed')
+  })
+
+  it('按分组展示 agent 模型配置', async () => {
+    const { default: SettingsView } = await import('./SettingsView.vue')
+
+    const wrapper = mount(SettingsView)
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('创作筹备')
+    expect(wrapper.text()).toContain('章节推进')
+    expect(wrapper.text()).toContain('质检交付')
   })
 })

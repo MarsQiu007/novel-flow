@@ -76,7 +76,7 @@ export function mergeAgentsFromWorkflow(existingAgents: AgentStatus[], data: Wor
   return [...normalizedAgents, nextAgent]
 }
 
-function hasWorkflowStatusChanged(current: WorkflowStatus | null, next: WorkflowStatus): boolean {
+export function hasWorkflowStatusChanged(current: WorkflowStatus | null, next: WorkflowStatus): boolean {
   if (!current) {
     return true
   }

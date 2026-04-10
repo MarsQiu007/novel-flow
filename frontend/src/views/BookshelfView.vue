@@ -1,51 +1,67 @@
 <template>
-  <div class="bookshelf">
-    <header class="bookshelf-header">
-      <h1>📚 我的书架</h1>
+  <div class="bookshelf page-shell">
+    <section class="bookshelf-header card">
+      <div>
+        <p class="bookshelf-header__eyebrow">Project archive</p>
+        <h2>把所有小说项目放进同一张可检索的创作地图。</h2>
+        <p>
+          搜索、筛选、查看工作流进度、导出成品与清理旧项目都在这里完成。
+        </p>
+      </div>
+
       <div class="header-actions">
-        <button @click="goToNewProject" class="btn-primary">
+        <button @click="goToNewProject" class="btn btn-primary">
           ✨ 新建小说
         </button>
       </div>
-    </header>
+    </section>
 
-    <!-- 搜索和筛选 -->
-    <div class="filters">
-      <input
-        v-model="searchQuery"
-        type="text"
-        placeholder="搜索小说名称..."
-        class="search-input"
-      />
-      <select v-model="statusFilter" class="status-filter">
-        <option value="all">全部状态</option>
-        <option value="in_progress">创作中</option>
-        <option value="completed">已完成</option>
-        <option value="paused">已暂停</option>
-      </select>
-    </div>
+    <section class="filters card">
+      <div class="filters__group">
+        <label class="filters__label" for="searchProjects">搜索项目</label>
+        <input
+          id="searchProjects"
+          v-model="searchQuery"
+          type="text"
+          placeholder="搜索小说名称..."
+          class="search-input"
+        />
+      </div>
 
-    <!-- 项目列表 -->
+      <div class="filters__group filters__group--compact">
+        <label class="filters__label" for="statusFilter">状态筛选</label>
+        <select id="statusFilter" v-model="statusFilter" class="status-filter">
+          <option value="all">全部状态</option>
+          <option value="in_progress">创作中</option>
+          <option value="completed">已完成</option>
+          <option value="paused">已暂停</option>
+        </select>
+      </div>
+    </section>
+
     <div v-if="loading" class="loading">
       加载中...
     </div>
 
-    <div v-else-if="filteredProjects.length === 0" class="empty-state">
+    <div v-else-if="filteredProjects.length === 0" class="empty-state bookshelf-empty card">
       <p>还没有任何小说项目</p>
-      <button @click="goToNewProject" class="btn-secondary">
+      <button @click="goToNewProject" class="btn btn-secondary">
         开始创作第一部小说
       </button>
     </div>
 
-    <div v-else class="projects-grid">
-      <div
+    <section v-else class="projects-grid editor-surface">
+      <article
         v-for="project in filteredProjects"
         :key="project.id"
         class="project-card"
         @click="goToProject(project.id)"
       >
-        <div class="card-header">
-          <h3>{{ project.name }}</h3>
+        <div class="project-card__top">
+          <div>
+            <p class="project-card__genre">{{ project.genre }}</p>
+            <h3>{{ project.name }}</h3>
+          </div>
           <span :class="['status-badge', project.status]">
             {{ getStatusLabel(project.status) }}
           </span>
@@ -57,15 +73,25 @@
           <span class="workflow-chip__progress">{{ project.workflowProgress ?? 0 }}%</span>
         </div>
 
-        <div class="card-body">
-          <p class="genre">{{ project.genre }}</p>
-          <p class="word-count">
-            {{ formatWordCount(project.actualWordCount) }} /
-            {{ formatWordCount(project.targetWordCountOptimal) }}
-          </p>
+        <div class="project-card__stats">
+          <div>
+            <span>字数</span>
+            <strong>{{ formatWordCount(project.actualWordCount) }}</strong>
+          </div>
+          <div>
+            <span>目标</span>
+            <strong>{{ formatWordCount(project.targetWordCountOptimal) }}</strong>
+          </div>
+          <div>
+            <span>创建于</span>
+            <strong>{{ formatDate(project.createdAt) }}</strong>
+          </div>
+        </div>
+
+        <div class="project-card__body">
           <p v-if="project.workflowStatus" class="workflow-status">
             工作流：{{ getWorkflowStatusLabel(project.workflowStatus) }}
-            <span v-if="project.workflowStep">（{{ getWorkflowStepLabel(project.workflowStep) }}）</span>
+            <span v-if="project.workflowStep"> · {{ getWorkflowStepLabel(project.workflowStep) }}</span>
           </p>
           <p v-if="project.workflowUpdatedAt" class="workflow-updated-at">
             最近更新：{{ formatDateTime(project.workflowUpdatedAt) }}
@@ -73,15 +99,10 @@
           <p v-if="project.workflowReason && ['failed', 'paused'].includes(project.workflowStatus || '')" class="workflow-reason">
             原因：{{ project.workflowReason }}
           </p>
-          <div class="progress-bar">
-            <div
-              class="progress-fill"
-              :style="{ width: calculateProgress(project) + '%' }"
-            ></div>
-          </div>
-          <p class="created-at">
-            创建于 {{ formatDate(project.createdAt) }}
-          </p>
+        </div>
+
+        <div class="progress-bar project-card__progress">
+          <div class="progress-fill" :style="{ width: calculateProgress(project) + '%' }"></div>
         </div>
 
         <div class="card-actions" @click.stop>
@@ -92,18 +113,17 @@
             🗑️
           </button>
         </div>
-      </div>
-    </div>
+      </article>
+    </section>
 
-    <!-- 删除确认对话框 -->
     <div v-if="showDeleteDialog" class="dialog-overlay" @click="cancelDelete">
-      <div class="dialog" @click.stop>
+      <div class="dialog delete-dialog" @click.stop>
         <h2>确认删除</h2>
         <p>确定要删除《{{ projectToDelete?.name }}》吗？</p>
-        <p class="warning">此操作不可恢复！</p>
+        <p class="warning">此操作不可恢复。</p>
         <div class="dialog-actions">
-          <button @click="cancelDelete" class="btn-secondary">取消</button>
-          <button @click="deleteProject" class="btn-danger">删除</button>
+          <button @click="cancelDelete" class="btn btn-secondary">取消</button>
+          <button @click="deleteProject" class="btn btn-danger">删除</button>
         </div>
       </div>
     </div>
@@ -160,9 +180,9 @@ function goToProject(id: number) {
 
 function getStatusLabel(status: string): string {
   const labels: Record<string, string> = {
-    'in_progress': '创作中',
-    'completed': '已完成',
-    'paused': '已暂停'
+    in_progress: '创作中',
+    completed: '已完成',
+    paused: '已暂停'
   }
   return labels[status] || status
 }
@@ -254,129 +274,187 @@ async function deleteProject() {
 </script>
 
 <style scoped>
-.bookshelf {
-  max-width: 1200px;
-  margin: 0 auto;
-  padding: 2rem;
+.page-shell {
+  display: grid;
+  gap: 1rem;
 }
 
 .bookshelf-header {
   display: flex;
   justify-content: space-between;
-  align-items: center;
-  margin-bottom: 2rem;
-}
-
-.bookshelf-header h1 {
-  color: var(--text-primary);
-  margin: 0;
-}
-
-.header-actions {
-  display: flex;
+  align-items: end;
   gap: 1rem;
+}
+
+.bookshelf-header__eyebrow {
+  color: var(--text-muted);
+  font-size: 0.74rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  margin-bottom: 0.55rem;
+}
+
+.bookshelf-header h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(1.8rem, 3.4vw, 2.5rem);
+  line-height: 1;
+}
+
+.bookshelf-header p:last-child {
+  margin-top: 0.45rem;
+  color: var(--text-secondary);
+  max-width: 56ch;
+  font-size: 0.95rem;
 }
 
 .filters {
-  display: flex;
-  gap: 1rem;
-  margin-bottom: 2rem;
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(220px, 0.6fr);
+  gap: 0.8rem;
+  align-items: end;
 }
 
-.search-input {
-  flex: 1;
-  padding: 0.75rem 1rem;
-  border: 1px solid var(--border-light);
-  border-radius: var(--radius-md);
-  font-size: 1rem;
-  background: var(--bg-primary);
-  color: var(--text-primary);
+.filters__group {
+  display: grid;
+  gap: 0.55rem;
 }
 
-.status-filter {
-  padding: 0.75rem 1rem;
-  border: 1px solid var(--border-light);
-  border-radius: var(--radius-md);
-  font-size: 1rem;
-  background: var(--bg-primary);
-  color: var(--text-primary);
-  min-width: 150px;
-}
-
-.loading, .empty-state {
-  text-align: center;
-  padding: 4rem 2rem;
-  color: var(--text-secondary);
+.filters__label {
+  font-size: 0.84rem;
+  color: var(--text-muted);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
 }
 
 .projects-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
-  gap: 1.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  padding: 0.2rem 1rem;
 }
 
 .project-card {
-  background: var(--bg-secondary);
-  border: 1px solid var(--border-light);
-  border-radius: var(--radius-lg);
-  padding: 1.5rem;
+  display: grid;
+  gap: 0.65rem;
+  padding: 1rem 0.25rem;
+  border-radius: 0;
+  border: none;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  background: transparent;
+  box-shadow: none;
   cursor: pointer;
-  transition: transform 0.2s, box-shadow 0.2s;
+  transition: transform var(--transition-base), border-color var(--transition-base), box-shadow var(--transition-base);
 }
 
 .project-card:hover {
-  transform: translateY(-4px);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+  transform: translateX(2px);
+  border-color: rgba(255, 255, 255, 0.12);
+  box-shadow: none;
 }
 
-.card-header {
+.project-card__top {
   display: flex;
   justify-content: space-between;
-  align-items: flex-start;
-  margin-bottom: 1rem;
+  gap: 1rem;
+}
+
+.project-card__genre {
+  margin: 0 0 0.45rem;
+  color: var(--text-muted);
+  letter-spacing: 0.14em;
+  font-size: 0.76rem;
+  text-transform: uppercase;
+}
+
+.project-card h3 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.28rem;
 }
 
 .workflow-chip {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
-  padding: 0.5rem 0.75rem;
-  margin-bottom: 0.75rem;
-  border-radius: var(--radius-md);
-  background: var(--bg-tertiary);
+  gap: 0.6rem;
+  padding: 0.55rem 0.7rem;
+  border-radius: 999px;
+  background: transparent;
+  border: 1px solid rgba(255, 255, 255, 0.05);
   color: var(--text-secondary);
-  font-size: 0.875rem;
 }
 
 .workflow-chip__label {
-  color: var(--text-tertiary);
+  color: var(--text-muted);
 }
 
-.workflow-chip__value {
+.workflow-chip__value,
+.workflow-chip__progress {
   font-weight: 600;
+  color: var(--text-primary);
 }
 
 .workflow-chip__progress {
   margin-left: auto;
-  color: var(--color-primary);
-  font-weight: 600;
 }
 
-.card-header h3 {
+.project-card__stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.6rem;
+  max-width: 520px;
+}
+
+.project-card__stats div {
+  display: grid;
+  gap: 0.24rem;
+  padding: 0.68rem 0.78rem;
+  border-radius: 0.9rem;
+  background: transparent;
+  border: none;
+}
+
+.project-card__stats span {
+  color: var(--text-muted);
+  font-size: 0.78rem;
+}
+
+.project-card__stats strong {
+  font-size: 0.96rem;
+}
+
+.project-card__body {
+  display: grid;
+  gap: 0.36rem;
+  color: var(--text-secondary);
+  max-width: 70ch;
+}
+
+.workflow-status,
+.workflow-updated-at,
+.workflow-reason {
   margin: 0;
-  font-size: 1.25rem;
-  color: var(--text-primary);
-  flex: 1;
-  margin-right: 1rem;
-  word-break: break-word;
+}
+
+.workflow-updated-at {
+  color: var(--text-muted);
+  font-size: 0.88rem;
+}
+
+.workflow-reason {
+  color: var(--color-error);
+}
+
+.project-card__progress {
+  height: 0.6rem;
 }
 
 .status-badge {
-  padding: 0.25rem 0.75rem;
-  border-radius: var(--radius-full);
-  font-size: 0.875rem;
-  font-weight: 500;
-  white-space: nowrap;
+  align-self: start;
+  padding: 0.38rem 0.72rem;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 700;
 }
 
 .status-badge.in_progress {
@@ -394,128 +472,74 @@ async function deleteProject() {
   color: var(--color-neutral);
 }
 
-.card-body {
-  color: var(--text-secondary);
-}
-
-.genre {
-  color: var(--text-tertiary);
-  margin: 0 0 0.5rem 0;
-}
-
-.word-count {
-  margin: 0.5rem 0;
-  font-weight: 500;
-}
-
-.workflow-status {
-  margin: 0.25rem 0;
-  font-size: 0.875rem;
-  color: var(--text-secondary);
-}
-
-.workflow-updated-at {
-  margin: 0.125rem 0 0.375rem;
-  font-size: 0.75rem;
-  color: var(--text-tertiary);
-}
-
-.workflow-reason {
-  margin: 0.25rem 0;
-  font-size: 0.8125rem;
-  color: var(--color-danger);
-  line-height: 1.4;
-}
-
-.progress-bar {
-  height: 8px;
-  background: var(--bg-tertiary);
-  border-radius: var(--radius-full);
-  margin: 1rem 0;
-  overflow: hidden;
-}
-
-.progress-fill {
-  height: 100%;
-  background: linear-gradient(90deg, var(--color-primary), var(--color-primary-dark));
-  border-radius: var(--radius-full);
-  transition: width 0.3s;
-}
-
-.created-at {
-  font-size: 0.875rem;
-  color: var(--text-tertiary);
-  margin: 0;
-}
-
 .card-actions {
   display: flex;
   justify-content: flex-end;
-  gap: 0.5rem;
-  margin-top: 1rem;
-  padding-top: 1rem;
-  border-top: 1px solid var(--border-light);
+  gap: 0.45rem;
 }
 
 .btn-icon {
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 999px;
+  color: var(--text-primary);
   background: transparent;
-  border: none;
-  padding: 0.5rem;
-  font-size: 1.25rem;
+  border: 1px solid rgba(255, 255, 255, 0.08);
   cursor: pointer;
-  border-radius: var(--radius-md);
-  transition: background 0.2s;
+  transition: background var(--transition-base), transform var(--transition-fast);
 }
 
 .btn-icon:hover {
-  background: var(--bg-tertiary);
+  transform: translateY(-1px);
+  background: rgba(255, 255, 255, 0.04);
 }
 
 .btn-icon.danger:hover {
-  background: var(--color-danger-light);
+  background: rgba(201, 149, 153, 0.08);
 }
 
-/* Dialog */
-.dialog-overlay {
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  background: rgba(0, 0, 0, 0.5);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 1000;
+.bookshelf-empty {
+  gap: 1rem;
 }
 
-.dialog {
-  background: var(--bg-primary);
-  padding: 2rem;
-  border-radius: var(--radius-lg);
-  max-width: 400px;
-  width: 90%;
+.delete-dialog {
+  width: min(460px, 92vw);
+  padding: 1.2rem;
 }
 
-.dialog h2 {
-  margin: 0 0 1rem 0;
-  color: var(--text-primary);
+.delete-dialog h2 {
+  margin-bottom: 0.75rem;
 }
 
-.dialog p {
-  margin: 0.5rem 0;
+.delete-dialog p {
   color: var(--text-secondary);
 }
 
-.dialog .warning {
-  color: var(--color-danger);
-  font-weight: 500;
+.delete-dialog .warning {
+  margin-top: 0.4rem;
+  color: #ffd8d7;
 }
 
 .dialog-actions {
   display: flex;
   justify-content: flex-end;
-  gap: 1rem;
-  margin-top: 1.5rem;
+  gap: 0.6rem;
+  margin-top: 1.1rem;
+}
+
+@media (max-width: 860px) {
+  .bookshelf-header,
+  .filters,
+  .project-card__stats {
+    grid-template-columns: 1fr;
+  }
+
+  .bookshelf-header {
+    align-items: start;
+  }
+
+  .project-card__top {
+    flex-direction: column;
+  }
 }
 </style>

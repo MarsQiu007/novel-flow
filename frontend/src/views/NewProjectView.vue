@@ -1,86 +1,100 @@
 <template>
-  <div class="new-project">
-    <h1>✨ 创建新项目</h1>
-
-    <form @submit.prevent="handleSubmit" class="project-form">
-      <div class="form-group">
-        <label for="name">小说名称</label>
-        <input
-          id="name"
-          v-model="form.name"
-          type="text"
-          placeholder="例如：修仙之路"
-          required
-        />
+  <div class="new-project page-shell">
+    <section class="kickoff card">
+      <div class="kickoff__intro">
+        <p class="kickoff__eyebrow">Draft setup</p>
+        <h2>像建立一份文稿那样，先把项目背景整理清楚。</h2>
+        <p>
+          这里决定故事的起点、规模和导出策略。把创意前提写清楚，后续的大纲与正文会更稳定，也更容易回看。
+        </p>
       </div>
 
-      <div class="form-group">
-        <label for="genre">小说类型</label>
-        <select id="genre" v-model="form.genre" required>
-          <option value="玄幻">玄幻</option>
-          <option value="仙侠">仙侠</option>
-          <option value="都市">都市</option>
-          <option value="历史">历史</option>
-          <option value="科幻">科幻</option>
-          <option value="奇幻">奇幻</option>
-        </select>
-      </div>
+      <form @submit.prevent="handleSubmit" class="project-form kickoff__form">
+        <div class="form-cluster">
+          <div class="form-group">
+            <label for="name">小说名称</label>
+            <input
+              id="name"
+              v-model="form.name"
+              type="text"
+              placeholder="例如：修仙之路"
+              required
+            />
+          </div>
 
-      <div class="form-group">
-        <label for="targetWordCount">目标字数</label>
-        <input
-          id="targetWordCount"
-          v-model.number="form.targetWordCount"
-          type="number"
-          placeholder="例如：1200000（120万字）"
-          required
-          min="10000"
-          step="10000"
-        />
-        <span class="hint">建议：100万字以上</span>
-      </div>
+          <div class="form-grid form-grid--compact">
+            <div class="form-group">
+              <label for="genre">小说类型</label>
+              <select id="genre" v-model="form.genre" required>
+                <option value="玄幻">玄幻</option>
+                <option value="仙侠">仙侠</option>
+                <option value="都市">都市</option>
+                <option value="历史">历史</option>
+                <option value="科幻">科幻</option>
+                <option value="奇幻">奇幻</option>
+              </select>
+            </div>
 
-      <div class="form-group">
-        <label for="userInput">创意构思</label>
-        <textarea
-          id="userInput"
-          v-model="form.userInput"
-          placeholder="描述您的故事创意、核心情节、主角设定等..."
-          rows="6"
-          required
-        ></textarea>
-        <span class="hint">详细描述有助于AI生成更符合您期望的内容</span>
-      </div>
+            <div class="form-group">
+              <label for="targetWordCount">目标字数</label>
+              <input
+                id="targetWordCount"
+                v-model.number="form.targetWordCount"
+                type="number"
+                placeholder="例如：1200000（120万字）"
+                required
+                min="10000"
+                step="10000"
+              />
+              <span class="hint">建议 100 万字以上，便于长线规划。</span>
+            </div>
+          </div>
+        </div>
 
-      <div class="form-group">
-        <label for="outputDirectory">输出目录</label>
-        <input
-          id="outputDirectory"
-          v-model="form.outputDirectory"
-          type="text"
-          placeholder="/path/to/novels/my-novel"
-        />
-        <span class="hint">小说文件将保存到此目录（留空则使用默认目录）</span>
-      </div>
+        <div class="form-group">
+          <label for="userInput">创意构思</label>
+          <textarea
+            id="userInput"
+            v-model="form.userInput"
+            placeholder="描述故事基调、主线冲突、角色关系和想要保留的名场面……"
+            rows="8"
+            required
+          ></textarea>
+          <span class="hint">至少写清楚世界观、主角目标和主要矛盾。</span>
+        </div>
 
-      <div class="form-group">
-        <label for="exportFormat">导出格式</label>
-        <select id="exportFormat" v-model="form.exportFormat">
-          <option value="markdown">Markdown (.md)</option>
-          <option value="txt">纯文本 (.txt)</option>
-        </select>
-        <span class="hint">选择章节内容的导出格式</span>
-      </div>
+        <div class="form-grid">
+          <div class="form-group">
+            <label for="outputDirectory">输出目录</label>
+            <input
+              id="outputDirectory"
+              v-model="form.outputDirectory"
+              type="text"
+              placeholder="/path/to/novels/my-novel"
+            />
+            <span class="hint">留空则使用全局默认目录。</span>
+          </div>
 
-      <div class="form-actions">
-        <button type="button" @click="cancel" class="btn btn-secondary">
-          取消
-        </button>
-        <button type="submit" :disabled="isSubmitting" class="btn btn-primary">
-          {{ isSubmitting ? '创建中...' : '开始创作' }}
-        </button>
-      </div>
-    </form>
+          <div class="form-group">
+            <label for="exportFormat">导出格式</label>
+            <select id="exportFormat" v-model="form.exportFormat">
+              <option value="markdown">Markdown (.md)</option>
+              <option value="txt">纯文本 (.txt)</option>
+            </select>
+            <span class="hint">决定章节正文最终导出形式。</span>
+          </div>
+        </div>
+
+        <div class="form-actions">
+          <button type="button" @click="cancel" class="btn btn-secondary">
+            取消
+          </button>
+          <button type="submit" :disabled="isSubmitting" class="btn btn-primary">
+            {{ isSubmitting ? '创建中...' : '开始创作' }}
+          </button>
+        </div>
+      </form>
+    </section>
   </div>
 </template>
 
@@ -108,21 +122,17 @@ const form = reactive({
 
 const isSubmitting = ref(false)
 
-// 加载设置中的默认值
 onMounted(async () => {
   await settingsStore.loadSettings()
 
-  // 设置默认输出目录
   if (settingsStore.output.defaultDirectory) {
     form.outputDirectory = settingsStore.output.defaultDirectory
   }
 
-  // 设置默认导出格式
   if (settingsStore.output.defaultFormat) {
     form.exportFormat = settingsStore.output.defaultFormat
   }
 
-  // Initialize WebSocket connection
   agentStore.initializeWebSocket()
 })
 
@@ -132,12 +142,8 @@ async function handleSubmit() {
   isSubmitting.value = true
 
   try {
-    // Reset previous agents
     agentStore.resetAgents()
-
     const project = await projectStore.createProject(form)
-
-    // Navigate to project detail to watch Agent creation
     router.push(`/project/${project.id}`)
   } catch (error) {
     console.error('Failed to create project:', error)
@@ -158,28 +164,79 @@ function cancel() {
 </script>
 
 <style scoped>
-.new-project {
-  max-width: 800px;
-  margin: 0 auto;
-  padding: var(--spacing-2xl);
+.page-shell {
+  display: grid;
 }
 
-.new-project h1 {
-  margin-bottom: var(--spacing-2xl);
-  color: var(--text-primary);
+.kickoff {
+  display: grid;
+  grid-template-columns: minmax(260px, 0.72fr) minmax(0, 1.18fr);
+  gap: 1.5rem;
+  padding: 1.55rem;
 }
 
-.project-form {
-  background-color: var(--bg-secondary);
-  padding: var(--spacing-2xl);
-  border-radius: var(--radius-xl);
-  border: 1px solid var(--border-light);
+.kickoff__intro {
+  display: grid;
+  align-content: start;
+  gap: 1rem;
+}
+
+.kickoff__eyebrow {
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.kickoff__intro h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(1.95rem, 3.4vw, 2.95rem);
+  line-height: 1.08;
+}
+
+.kickoff__intro p {
+  color: var(--text-secondary);
+  line-height: 1.72;
+}
+
+.kickoff__form {
+  display: grid;
+  gap: 1.1rem;
+  padding: 1.3rem 1.35rem;
+  border-radius: 1rem;
+  background: var(--bg-paper);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.form-cluster {
+  display: grid;
+  gap: 1rem;
+}
+
+.form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.95rem;
+}
+
+.form-grid--compact {
+  align-items: start;
 }
 
 .form-actions {
   display: flex;
-  gap: var(--spacing-md);
   justify-content: flex-end;
-  margin-top: var(--spacing-2xl);
+  gap: 0.7rem;
+  margin-top: 0.4rem;
+  padding-top: 0.9rem;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+@media (max-width: 980px) {
+  .kickoff,
+  .form-grid {
+    grid-template-columns: 1fr;
+  }
 }
 </style>

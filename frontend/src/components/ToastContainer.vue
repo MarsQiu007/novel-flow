@@ -43,8 +43,8 @@ function getIcon(type: string): string {
 <style scoped>
 .toast-container {
   position: fixed;
-  top: var(--spacing-lg);
-  right: var(--spacing-lg);
+  top: 1rem;
+  right: 1rem;
   z-index: 1200;
   display: flex;
   flex-direction: column;
@@ -57,13 +57,14 @@ function getIcon(type: string): string {
   display: flex;
   align-items: flex-start;
   gap: var(--spacing-sm);
-  padding: var(--spacing-sm) var(--spacing-md);
-  background: var(--bg-primary);
-  border: 1px solid var(--border-light);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-lg);
+  padding: 0.55rem 0.85rem;
+  background: rgba(20, 24, 29, 0.96);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 1rem;
+  box-shadow: var(--shadow-sm);
   pointer-events: auto;
-  border-left: 4px solid var(--border-medium);
+  border-left: 3px solid var(--border-medium);
+  backdrop-filter: blur(8px);
 }
 
 .toast--success { border-left-color: var(--color-success); }
@@ -94,13 +95,13 @@ function getIcon(type: string): string {
 
 .toast__title {
   font-weight: var(--font-weight-semibold);
-  font-size: var(--font-size-sm);
+  font-size: 0.84rem;
   color: var(--text-primary);
   margin-bottom: 2px;
 }
 
 .toast__message {
-  font-size: var(--font-size-sm);
+  font-size: 0.84rem;
   color: var(--text-secondary);
   line-height: var(--line-height-normal);
 }

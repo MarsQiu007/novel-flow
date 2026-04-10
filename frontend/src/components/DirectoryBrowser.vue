@@ -240,49 +240,48 @@ async function createDirectory() {
 
 <style scoped>
 .directory-browser {
-  background: white;
-  border: 1px solid #ddd;
-  border-radius: 8px;
-  padding: 1.5rem;
+  background: transparent;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 1.3rem;
+  padding: 1.2rem;
 }
 
 .browser-header {
   display: flex;
   gap: 0.5rem;
   align-items: center;
-  margin-bottom: 1rem;
-  padding-bottom: 0.75rem;
-  border-bottom: 2px solid #f0f0f0;
+  margin-bottom: 0.85rem;
+  padding-bottom: 0.6rem;
+  border-bottom: 1px solid var(--border-light);
 }
 
 .btn-home,
 .btn-up,
 .btn-create {
-  padding: 0.5rem 1rem;
-  border: 1px solid #ddd;
-  border-radius: 6px;
-  background: white;
+  padding: 0.42rem 0.85rem;
+  border: 1px solid var(--border-light);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text-primary);
   cursor: pointer;
   transition: all 0.2s;
-  font-size: 0.9rem;
+  font-size: 0.86rem;
 }
 
 .btn-home:hover:not(:disabled),
 .btn-up:hover:not(:disabled) {
-  background: #42b883;
-  color: white;
-  border-color: #42b883;
+  background: rgba(255, 255, 255, 0.12);
+  border-color: var(--border-medium);
 }
 
 .btn-create {
-  background: #42b883;
-  color: white;
-  border-color: #42b883;
+  background: var(--accent-gold);
+  color: #111418;
+  border-color: transparent;
 }
 
 .btn-create:hover {
-  background: #3aa876;
-  border-color: #3aa876;
+  background: #e5edf7;
 }
 
 .btn-home:disabled,
@@ -294,11 +293,11 @@ async function createDirectory() {
 .current-path {
   flex: 1;
   padding: 0.5rem 0.75rem;
-  background: #f9f9f9;
-  border: 1px solid #e0e0e0;
-  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 1rem;
   font-size: 0.9rem;
-  color: #35495e;
+  color: var(--text-secondary);
   overflow: hidden;
   text-overflow: ellipsis;
   font-family: monospace;
@@ -308,10 +307,10 @@ async function createDirectory() {
   min-height: 250px;
   max-height: 400px;
   overflow-y: auto;
-  padding: 0.75rem;
-  background: #fafafa;
-  border: 1px solid #e0e0e0;
-  border-radius: 6px;
+  padding: 0.65rem;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 1rem;
 }
 
 .loading,
@@ -319,13 +318,13 @@ async function createDirectory() {
 .empty {
   text-align: center;
   padding: 2rem;
-  color: #888;
+  color: var(--text-muted);
 }
 
 .error {
-  color: #e74c3c;
-  background: #fdf2f2;
-  border-radius: 6px;
+  color: var(--color-error);
+  background: rgba(255, 126, 132, 0.1);
+  border-radius: 1rem;
 }
 
 .directories-list {
@@ -338,29 +337,29 @@ async function createDirectory() {
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  padding: 0.6rem;
-  border-radius: 6px;
+  padding: 0.52rem;
+  border-radius: 1rem;
   cursor: pointer;
   transition: all 0.2s;
-  background: white;
+  background: rgba(255, 255, 255, 0.05);
   border: 1px solid transparent;
 }
 
 .directory-item:hover:not(.disabled) {
-  background: #f0f9f6;
-  border-color: #42b883;
+  background: rgba(255, 255, 255, 0.09);
+  border-color: rgba(255, 255, 255, 0.14);
 }
 
 .directory-item.selected {
-  background: #42b883;
-  color: white;
-  border-color: #42b883;
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text-primary);
+  border-color: rgba(255, 255, 255, 0.12);
 }
 
 .directory-item.disabled {
   opacity: 0.5;
   cursor: not-allowed;
-  background: #f5f5f5;
+  background: rgba(255, 255, 255, 0.03);
 }
 
 .icon {
@@ -377,41 +376,41 @@ async function createDirectory() {
 }
 
 .browser-footer {
-  margin-top: 1.25rem;
-  padding-top: 1.25rem;
-  border-top: 2px solid #f0f0f0;
+  margin-top: 1rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--border-light);
 }
 
 .selected-path {
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  margin-bottom: 0.75rem;
+  margin-bottom: 0.6rem;
 }
 
 .selected-path label {
   font-weight: 600;
-  color: #35495e;
+  color: var(--text-primary);
   font-size: 0.95rem;
 }
 
 .path-input {
   flex: 1;
-  padding: 0.6rem 0.75rem;
-  border: 1px solid #ddd;
-  border-radius: 6px;
+  padding: 0.52rem 0.7rem;
+  border: 1px solid var(--border-light);
+  border-radius: 1rem;
   font-size: 0.95rem;
-  background: white;
-  color: #2c3e50;
-  caret-color: #42b883;
+  background: var(--bg-input);
+  color: var(--text-primary);
+  caret-color: var(--accent-gold);
   font-family: monospace;
 }
 
 .path-input:focus {
   outline: none;
-  border-color: #42b883;
-  color: #2c3e50;
-  caret-color: #42b883;
+  border-color: var(--border-focus);
+  color: var(--text-primary);
+  caret-color: var(--accent-gold);
 }
 
 .actions {
@@ -422,32 +421,32 @@ async function createDirectory() {
 
 .btn-validate,
 .btn-confirm {
-  padding: 0.6rem 1.25rem;
-  border-radius: 6px;
-  font-size: 0.95rem;
+  padding: 0.52rem 1rem;
+  border-radius: 999px;
+  font-size: 0.88rem;
   cursor: pointer;
   transition: all 0.2s;
 }
 
 .btn-validate {
-  background: white;
-  border: 1px solid #ddd;
-  color: #666;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--border-light);
+  color: var(--text-primary);
 }
 
 .btn-validate:hover {
-  border-color: #42b883;
-  color: #42b883;
+  border-color: var(--border-medium);
+  color: var(--text-primary);
 }
 
 .btn-confirm {
-  background: #42b883;
+  background: var(--accent-gold);
   border: none;
-  color: white;
+  color: #111418;
 }
 
 .btn-confirm:hover:not(:disabled) {
-  background: #3aa876;
+  background: #e5edf7;
 }
 
 .btn-confirm:disabled {
@@ -470,87 +469,87 @@ async function createDirectory() {
 }
 
 .create-dialog {
-  background: white;
-  border-radius: 12px;
-  padding: 2rem;
+  background: rgba(20, 24, 29, 0.98);
+  border-radius: 1.5rem;
+  padding: 1.5rem;
   min-width: 400px;
   max-width: 90%;
   box-shadow: 0 10px 40px rgba(0, 0, 0, 0.2);
 }
 
 .create-dialog h3 {
-  margin: 0 0 1.5rem 0;
-  color: #35495e;
-  font-size: 1.25rem;
+  margin: 0 0 1.1rem 0;
+  color: var(--text-primary);
+  font-size: 1.1rem;
 }
 
 .create-form {
-  margin-bottom: 1.5rem;
+  margin-bottom: 1.1rem;
 }
 
 .create-form label {
   display: block;
   margin-bottom: 0.5rem;
   font-weight: 600;
-  color: #35495e;
+  color: var(--text-primary);
 }
 
 .create-form input {
   width: 100%;
-  padding: 0.75rem;
-  border: 1px solid #ddd;
-  border-radius: 6px;
+  padding: 0.62rem 0.75rem;
+  border: 1px solid var(--border-light);
+  border-radius: 1rem;
   font-size: 1rem;
-  background: white;
-  color: #2c3e50;
-  caret-color: #42b883;
+  background: var(--bg-input);
+  color: var(--text-primary);
+  caret-color: var(--accent-gold);
 }
 
 .create-form input:focus {
   outline: none;
-  border-color: #42b883;
+  border-color: var(--border-focus);
 }
 
 .create-hint {
   margin-top: 0.5rem;
   font-size: 0.85rem;
-  color: #888;
+  color: var(--text-muted);
   font-family: monospace;
 }
 
 .create-actions {
   display: flex;
-  gap: 0.75rem;
+  gap: 0.6rem;
   justify-content: flex-end;
 }
 
 .btn-cancel,
 .btn-create-confirm {
-  padding: 0.6rem 1.5rem;
-  border-radius: 6px;
-  font-size: 0.95rem;
+  padding: 0.52rem 1.15rem;
+  border-radius: 999px;
+  font-size: 0.88rem;
   cursor: pointer;
   transition: all 0.2s;
 }
 
 .btn-cancel {
-  background: white;
-  border: 1px solid #ddd;
-  color: #666;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--border-light);
+  color: var(--text-primary);
 }
 
 .btn-cancel:hover {
-  border-color: #999;
+  border-color: var(--border-medium);
 }
 
 .btn-create-confirm {
-  background: #42b883;
+  background: var(--accent-gold);
   border: none;
-  color: white;
+  color: #111418;
 }
 
 .btn-create-confirm:hover:not(:disabled) {
-  background: #3aa876;
+  background: #e5edf7;
 }
 
 .btn-create-confirm:disabled {

@@ -1,19 +1,17 @@
 import { defineStore } from 'pinia'
-import { ref, computed } from 'vue'
+import { ref } from 'vue'
 import { api } from '@/utils/api'
+import {
+  type ModelConfig,
+  createDefaultModelConfig,
+  normalizeModelConfig,
+} from '@/utils/agentModels'
 
 /**
  * Settings Store
  * Manages global application settings via backend API
  * Handles model configuration and output directory settings
  */
-
-export interface ModelConfig {
-  outlineModel: string
-  characterModel: string
-  contentModel: string  // Backend field name
-  qualityModel: string  // Backend field name
-}
 
 export interface OutputConfig {
   defaultDirectory: string
@@ -33,12 +31,7 @@ export interface AvailableModel {
 
 export const useSettingsStore = defineStore('settings', () => {
   // State
-  const models = ref<ModelConfig>({
-    outlineModel: 'qwen-long',
-    characterModel: 'qwen-max',
-    contentModel: 'qwen-long',
-    qualityModel: 'qwen-plus'
-  })
+  const models = ref<ModelConfig>(createDefaultModelConfig())
 
   const output = ref<OutputConfig>({
     defaultDirectory: '',
@@ -48,18 +41,6 @@ export const useSettingsStore = defineStore('settings', () => {
   const availableModels = ref<AvailableModel[]>([])
   const isLoading = ref(false)
   const error = ref<string | null>(null)
-
-  // Computed properties for field name alignment
-  // Frontend uses 'chapterModel' and 'reviewModel', backend uses 'contentModel' and 'qualityModel'
-  const chapterModel = computed({
-    get: () => models.value.contentModel,
-    set: (value: string) => { models.value.contentModel = value }
-  })
-
-  const reviewModel = computed({
-    get: () => models.value.qualityModel,
-    set: (value: string) => { models.value.qualityModel = value }
-  })
 
   /**
    * Load settings from backend
@@ -74,7 +55,7 @@ export const useSettingsStore = defineStore('settings', () => {
 
       // Update state with backend data
       if (settingsData.models) {
-        models.value = { ...models.value, ...settingsData.models }
+        models.value = normalizeModelConfig(settingsData.models, models.value)
       }
 
       if (settingsData.output) {
@@ -107,7 +88,7 @@ export const useSettingsStore = defineStore('settings', () => {
       if (result.success) {
         // Update state with confirmed backend data
         if (result.settings.models) {
-          models.value = result.settings.models
+          models.value = normalizeModelConfig(result.settings.models, models.value)
         }
         if (result.settings.output) {
           output.value = result.settings.output
@@ -128,7 +109,7 @@ export const useSettingsStore = defineStore('settings', () => {
    * Update specific model in settings
    */
   async function updateModelConfig(newModels: Partial<ModelConfig>) {
-    models.value = { ...models.value, ...newModels }
+    models.value = normalizeModelConfig({ ...models.value, ...newModels }, models.value)
     return await saveSettings()
   }
 
@@ -229,12 +210,7 @@ export const useSettingsStore = defineStore('settings', () => {
    * Reset to default settings
    */
   async function resetSettings() {
-    models.value = {
-      outlineModel: 'qwen-long',
-      characterModel: 'qwen-max',
-      contentModel: 'qwen-long',
-      qualityModel: 'qwen-plus'
-    }
+    models.value = createDefaultModelConfig()
 
     output.value = {
       defaultDirectory: '',
@@ -251,10 +227,6 @@ export const useSettingsStore = defineStore('settings', () => {
     availableModels,
     isLoading,
     error,
-
-    // Computed (for field name alignment)
-    chapterModel,
-    reviewModel,
 
     // Actions
     loadSettings,

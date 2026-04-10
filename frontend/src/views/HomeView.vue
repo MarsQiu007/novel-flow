@@ -1,39 +1,49 @@
 <template>
-  <div class="home">
-    <div class="hero">
-      <h1>🚀 Novel Flow</h1>
-      <p class="subtitle">AI驱动的网络小说创作系统</p>
-      <p class="description">
-        输入您的创意，AI将自动生成完整小说大纲、人物设定和章节内容
-      </p>
-    </div>
+  <div class="home page-shell">
+    <section class="hero card">
+      <div class="hero-copy">
+        <p class="hero-copy__eyebrow">Editor overview</p>
+        <h2>让创作像整理文稿一样自然展开。</h2>
+        <p class="hero-copy__summary">
+          Novel Flow 把项目启动、状态追踪与产物回看放进一套更安静的写作环境里，减少控制台感，保留真正有用的信息。
+        </p>
 
-    <div class="actions">
-      <button @click="goToNewProject" class="btn btn-primary btn-lg">
-        ✨ 开始创作
-      </button>
-      <button @click="goToBookshelf" class="btn btn-secondary btn-lg">
-        📚 我的书架
-      </button>
-      <button @click="goToSettings" class="btn btn-secondary btn-lg">
-        ⚙️ 设置
-      </button>
-    </div>
+        <div class="actions">
+          <button @click="goToNewProject" class="btn btn-primary btn-lg">
+            ✨ 开始创作
+          </button>
+          <button @click="goToBookshelf" class="btn btn-secondary btn-lg">
+            📚 我的书架
+          </button>
+          <button @click="goToSettings" class="btn btn-secondary btn-lg">
+            ⚙️ 设置
+          </button>
+        </div>
+      </div>
 
-    <div class="features">
-      <div class="feature">
-        <h3>📝 智能大纲</h3>
-        <p>AI自动生成完整故事框架和世界观设定</p>
+      <div class="hero-panel">
+        <div class="hero-panel__note">
+          <span>写作模式</span>
+          <strong>Draft ready</strong>
+          <p>从这里开始新项目，或回到书架继续上一份文稿。</p>
+        </div>
       </div>
-      <div class="feature">
-        <h3>👥 人物设计</h3>
-        <p>创建立体角色档案和关系网络</p>
-      </div>
-      <div class="feature">
-        <h3>📖 内容生成</h3>
-        <p>自动撰写章节内容，质量监督把关</p>
-      </div>
-    </div>
+    </section>
+
+    <section class="features">
+      <article class="feature card editor-surface">
+        <h3>项目启动</h3>
+        <p>快速定义题材、规模和创意，直接进入工作流。</p>
+      </article>
+      <article class="feature card editor-surface">
+        <h3>状态追踪</h3>
+        <p>在一个页面里查看进度、阶段和异常原因。</p>
+      </article>
+      <article class="feature card editor-surface">
+        <h3>产物回看</h3>
+        <p>大纲、人物和章节内容都按统一层级呈现。</p>
+      </article>
+    </section>
   </div>
 </template>
 
@@ -56,70 +66,116 @@ function goToSettings() {
 </script>
 
 <style scoped>
-.home {
-  max-width: 1200px;
-  margin: 0 auto;
-  padding: 2rem;
+.page-shell {
+  display: grid;
+  gap: 1.2rem;
 }
 
 .hero {
-  text-align: center;
-  padding: 4rem 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(220px, 0.55fr);
+  gap: 1.2rem;
+  padding: 1.5rem 1.55rem;
 }
 
-.hero h1 {
-  font-size: 3rem;
-  margin-bottom: 1rem;
-  color: var(--primary-color);
+.hero-copy {
+  display: grid;
+  gap: 0.95rem;
+  align-content: start;
 }
 
-.subtitle {
-  font-size: 1.5rem;
-  color: var(--text-secondary);
-  margin-bottom: 0.5rem;
-}
-
-.description {
-  font-size: 1.1rem;
+.hero-copy__eyebrow {
   color: var(--text-muted);
-  max-width: 600px;
-  margin: 0 auto;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  font-size: 0.74rem;
+}
+
+.hero-copy h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(2rem, 4vw, 3.15rem);
+  line-height: 1.08;
+  max-width: 12ch;
+}
+
+.hero-copy__summary {
+  max-width: 60ch;
+  color: var(--text-secondary);
+  font-size: 1rem;
+  line-height: 1.75;
 }
 
 .actions {
-  text-align: center;
-  margin: 3rem 0;
   display: flex;
-  gap: 1rem;
+  flex-wrap: wrap;
+  gap: 0.7rem;
+  margin-top: 0.2rem;
+}
+
+.hero-panel {
+  display: flex;
+  align-items: stretch;
+  justify-content: flex-end;
+}
+
+.hero-panel__note {
+  display: flex;
+  flex-direction: column;
   justify-content: center;
+  gap: 0.35rem;
+  min-width: 220px;
+  padding: 1.15rem 1.2rem;
+  border-radius: 1rem;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.02);
+  color: var(--text-muted);
+}
+
+.hero-panel__note strong {
+  color: var(--text-primary);
+  font-family: var(--font-display);
+  font-size: 1.22rem;
+}
+
+.hero-panel__note p {
+  color: var(--text-secondary);
+  line-height: 1.65;
 }
 
 .features {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
-  gap: 2rem;
-  margin-top: 4rem;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.7rem;
 }
 
 .feature {
-  background: var(--bg-secondary);
-  padding: 2rem;
-  border-radius: var(--radius-lg);
-  border: 1px solid var(--border-light);
-  text-align: center;
-  transition: box-shadow var(--transition-base);
-}
-
-.feature:hover {
-  box-shadow: var(--shadow-md);
+  min-height: 0;
+  display: grid;
+  align-content: start;
+  gap: 0.55rem;
 }
 
 .feature h3 {
-  margin-bottom: 1rem;
-  color: var(--text-primary);
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.18rem;
 }
 
 .feature p {
   color: var(--text-secondary);
+  font-size: 0.94rem;
+  line-height: 1.65;
+}
+
+@media (max-width: 980px) {
+  .hero,
+  .features {
+    grid-template-columns: 1fr;
+  }
+
+  .hero-copy h2 {
+    max-width: none;
+  }
 }
 </style>

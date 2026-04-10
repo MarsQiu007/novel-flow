@@ -1,9 +1,26 @@
 <template>
-  <div class="settings">
-    <div class="settings-header">
-      <button @click="goBack" class="btn btn-text">← 返回</button>
-      <h1>全局设置</h1>
-    </div>
+  <div class="settings page-shell">
+    <section class="settings-hero editor-surface">
+      <div>
+        <button @click="goBack" class="btn btn-text settings-hero__back">← 返回</button>
+        <p class="settings-hero__eyebrow">System lab</p>
+        <h2>把模型、导出与目录策略统一设定成一套可复用规则。</h2>
+        <p>
+          这里决定项目启动后的默认模型映射、目录习惯和测试方式。设置清楚之后，整个创作流程会稳定很多。
+        </p>
+      </div>
+
+      <div class="settings-hero__meta">
+        <div>
+          <span>可用模型</span>
+          <strong>{{ settingsStore.availableModels.length }}</strong>
+        </div>
+        <div>
+          <span>默认导出</span>
+          <strong>{{ settingsStore.output.defaultFormat.toUpperCase() }}</strong>
+        </div>
+      </div>
+    </section>
 
     <div v-if="settingsStore.isLoading" class="loading">
       加载中...
@@ -14,82 +31,79 @@
     </div>
 
     <div v-else class="settings-content">
-      <!-- Model Configuration Section -->
-      <section class="card">
-        <h2 class="card-header">模型配置</h2>
-        <p class="text-muted mb-md">选择生成内容时使用的AI模型</p>
-
-        <div class="form-group">
-          <label for="outlineModel">大纲模型</label>
-          <select id="outlineModel" v-model="settingsStore.models.outlineModel">
-            <option v-for="model in settingsStore.availableModels" :key="model.id" :value="model.model_name">
-              {{ model.model_name }} ({{ model.model_provider }})
-            </option>
-          </select>
-          <span class="hint">用于生成小说大纲和世界观设定</span>
+      <section class="settings-panel editor-surface">
+        <div class="settings-panel__header">
+          <div>
+            <h3>模型配置</h3>
+            <p>为不同阶段绑定合适的模型，避免每次新建项目都重新选择。</p>
+          </div>
         </div>
 
-        <div class="form-group">
-          <label for="characterModel">人物模型</label>
-          <select id="characterModel" v-model="settingsStore.models.characterModel">
-            <option v-for="model in settingsStore.availableModels" :key="model.id" :value="model.model_name">
-              {{ model.model_name }} ({{ model.model_provider }})
-            </option>
-          </select>
-          <span class="hint">用于生成人物设定和关系网络</span>
+        <div class="settings-groups">
+          <section v-for="group in modelGroups" :key="group.id" class="settings-group">
+            <header class="settings-group__header">
+              <div>
+                <p class="settings-group__eyebrow">{{ group.id }}</p>
+                <h4>{{ group.title }}</h4>
+              </div>
+              <p>{{ group.description }}</p>
+            </header>
+
+            <div class="settings-grid">
+              <div v-for="item in group.items" :key="item.agentType" class="form-group settings-group__field">
+                <label :for="item.agentType">{{ item.label }}</label>
+                <select :id="item.agentType" v-model="settingsStore.models[item.agentType]">
+                  <option v-for="model in settingsStore.availableModels" :key="model.id" :value="model.model_name">
+                    {{ model.model_name }} ({{ model.model_provider }})
+                  </option>
+                </select>
+                <span class="hint">{{ item.description }}</span>
+              </div>
+            </div>
+          </section>
         </div>
 
-        <div class="form-group">
-          <label for="chapterModel">章节模型</label>
-          <select id="chapterModel" v-model="settingsStore.chapterModel">
-            <option v-for="model in settingsStore.availableModels" :key="model.id" :value="model.model_name">
-              {{ model.model_name }} ({{ model.model_provider }})
-            </option>
-          </select>
-          <span class="hint">用于生成章节内容</span>
-        </div>
-
-        <div class="form-group">
-          <label for="reviewModel">审核模型</label>
-          <select id="reviewModel" v-model="settingsStore.reviewModel">
-            <option v-for="model in settingsStore.availableModels" :key="model.id" :value="model.model_name">
-              {{ model.model_name }} ({{ model.model_provider }})
-            </option>
-          </select>
-          <span class="hint">用于质量检查和内容审核</span>
-        </div>
-
-        <!-- Model Testing -->
         <div class="model-testing">
-          <h3>模型测试</h3>
-          <p class="hint">测试模型连接是否正常</p>
+          <div class="model-testing__header">
+            <div>
+              <h4>模型测试</h4>
+              <p>批量确认已选模型当前是否可连通。</p>
+            </div>
+            <button @click="testSelectedModels" class="btn btn-secondary" :disabled="isTestingSelectedModels">
+              {{ isTestingSelectedModels ? '🧪 测试中...' : '🧪 测试所有已选模型' }}
+            </button>
+          </div>
+
           <p v-if="testProgressMessage" class="test-progress">{{ testProgressMessage }}</p>
 
-          <button @click="testSelectedModels" class="btn btn-secondary" :disabled="isTestingSelectedModels">
-            {{ isTestingSelectedModels ? '🧪 测试中...' : '🧪 测试所有已选模型' }}
-          </button>
           <div v-if="testResults.length > 0" class="test-results">
             <div v-for="result in testResults" :key="result.modelName" class="test-result">
-              <span class="model-name">{{ result.modelName }}</span>
+              <div>
+                <strong class="model-name">{{ result.modelName }}</strong>
+                <span class="response-time">{{ result.response_time_ms }}ms</span>
+              </div>
               <span :class="['status', result.connected ? 'success' : 'failed']">
                 {{ result.connected ? '✅ 成功' : '❌ 失败' }}
               </span>
-              <span class="response-time">{{ result.response_time_ms }}ms</span>
               <span v-if="result.error" class="error-message">{{ result.error }}</span>
             </div>
           </div>
         </div>
       </section>
 
-      <!-- Model Management Section -->
-      <section class="card">
-        <h2 class="card-header">模型管理</h2>
-        <p class="text-muted mb-md">添加和管理可用的AI模型配置</p>
+      <section class="settings-panel editor-surface">
+        <div class="settings-panel__header">
+          <div>
+            <h3>模型管理</h3>
+            <p>维护所有可用模型配置，并随时做单独连通测试。</p>
+          </div>
+          <button @click="showAddModelDialog" class="btn btn-secondary">+ 添加新模型</button>
+        </div>
 
         <div class="model-list">
           <div v-for="model in settingsStore.availableModels" :key="model.id" class="model-item">
             <div class="model-info">
-              <span class="model-name">{{ model.model_name }}</span>
+              <strong class="model-name">{{ model.model_name }}</strong>
               <span class="model-provider">{{ model.model_provider }}</span>
               <span class="model-endpoint">{{ model.api_endpoint }}</span>
             </div>
@@ -99,40 +113,43 @@
             </div>
           </div>
         </div>
-
-        <button @click="showAddModelDialog" class="btn btn-secondary">+ 添加新模型</button>
       </section>
 
-      <!-- Export Settings Section -->
-      <section class="card">
-        <h2 class="card-header">导出设置</h2>
-        <p class="text-muted mb-md">配置默认导出格式和目录</p>
-
-        <div class="form-group">
-          <label for="defaultExportFormat">默认导出格式</label>
-          <select id="defaultExportFormat" v-model="settingsStore.output.defaultFormat">
-            <option value="markdown">Markdown (.md)</option>
-            <option value="txt">纯文本 (.txt)</option>
-          </select>
-        </div>
-
-        <div class="form-group">
-          <label for="defaultOutputDir">默认输出目录</label>
-          <div class="directory-input-group">
-            <input
-              id="defaultOutputDir"
-              v-model="settingsStore.output.defaultDirectory"
-              type="text"
-              placeholder="点击浏览选择目录..."
-              readonly
-            />
-            <button @click="showDirectoryBrowser" class="btn btn-secondary">浏览...</button>
+      <section class="settings-panel editor-surface">
+        <div class="settings-panel__header">
+          <div>
+            <h3>导出设置</h3>
+            <p>统一项目默认输出格式与目录策略。</p>
           </div>
-          <span class="hint">新建项目时的默认输出目录</span>
+        </div>
+
+        <div class="settings-grid settings-grid--output">
+          <div class="form-group">
+            <label for="defaultExportFormat">默认导出格式</label>
+            <select id="defaultExportFormat" v-model="settingsStore.output.defaultFormat">
+              <option value="markdown">Markdown (.md)</option>
+              <option value="txt">纯文本 (.txt)</option>
+            </select>
+          </div>
+
+          <div class="form-group settings-grid__wide">
+            <label for="defaultOutputDir">默认输出目录</label>
+            <div class="directory-input-group">
+              <input
+                id="defaultOutputDir"
+                v-model="settingsStore.output.defaultDirectory"
+                type="text"
+                placeholder="点击浏览选择目录..."
+                readonly
+              />
+              <button @click="showDirectoryBrowser" class="btn btn-secondary">浏览...</button>
+            </div>
+            <span class="hint">新建项目时自动填入的默认输出目录。</span>
+          </div>
         </div>
       </section>
 
-      <div class="form-actions">
+      <div class="form-actions settings-actions">
         <button @click="resetSettings" class="btn btn-secondary" :disabled="settingsStore.isLoading">
           重置默认
         </button>
@@ -142,9 +159,8 @@
       </div>
     </div>
 
-    <!-- Directory Browser Modal -->
     <div v-if="showBrowser" class="modal-overlay" @click.self="closeDirectoryBrowser">
-      <div class="modal-content">
+      <div class="modal-content settings-modal">
         <DirectoryBrowser
           @select="handleDirectorySelect"
           @cancel="closeDirectoryBrowser"
@@ -152,7 +168,6 @@
       </div>
     </div>
 
-    <!-- Add Model Dialog -->
     <AddModelDialog
       :visible="showAddModel"
       @submit="handleAddModelSubmit"
@@ -162,11 +177,12 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useSettingsStore } from '@/stores/settings'
 import DirectoryBrowser from '@/components/DirectoryBrowser.vue'
 import AddModelDialog from '@/components/AddModelDialog.vue'
+import { agentModelFieldMeta, agentModelGroups } from '@/utils/agentModels'
 
 const router = useRouter()
 const settingsStore = useSettingsStore()
@@ -181,6 +197,17 @@ const testResults = ref<Array<{
   response_time_ms: number
   error?: string
 }>>([])
+
+const modelGroups = computed(() => {
+  const itemMap = new Map(agentModelFieldMeta.map((item) => [item.agentType, item]))
+
+  return agentModelGroups.map((group) => ({
+    ...group,
+    items: group.agentTypes
+      .map((agentType) => itemMap.get(agentType))
+      .filter((item): item is NonNullable<typeof item> => Boolean(item)),
+  }))
+})
 
 onMounted(async () => {
   await settingsStore.loadSettings()
@@ -256,12 +283,8 @@ async function testSelectedModels() {
   isTestingSelectedModels.value = true
   testResults.value = []
 
-  const selectedModels = [
-    settingsStore.models.outlineModel,
-    settingsStore.models.characterModel,
-    settingsStore.models.contentModel,
-    settingsStore.models.qualityModel
-  ].filter((modelName, index, allModels) => Boolean(modelName) && allModels.indexOf(modelName) === index)
+  const selectedModels = Object.values(settingsStore.models)
+    .filter((modelName, index, allModels) => Boolean(modelName) && allModels.indexOf(modelName) === index)
 
   if (selectedModels.length === 0) {
     testProgressMessage.value = '请先选择至少一个模型'
@@ -313,177 +336,268 @@ function goBack() {
 </script>
 
 <style scoped>
-.settings {
-  max-width: 900px;
-  margin: 0 auto;
-  padding: var(--spacing-2xl);
+.page-shell {
+  display: grid;
+  gap: 1rem;
 }
 
-.settings-header {
-  display: flex;
-  align-items: center;
-  gap: var(--spacing-md);
-  margin-bottom: var(--spacing-2xl);
+.settings-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(220px, 0.7fr);
+  gap: 0.85rem;
+  align-items: end;
 }
 
-.settings-header h1 {
-  color: var(--text-primary);
+.settings-hero__back {
+  margin-bottom: 0.45rem;
+}
+
+.settings-hero__eyebrow {
+  color: var(--text-muted);
+  font-size: 0.74rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  margin-bottom: 0.55rem;
+}
+
+.settings-hero h2 {
   margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(1.8rem, 3.4vw, 2.5rem);
+  line-height: 1;
 }
 
-.loading,
-.error {
-  text-align: center;
-  padding: var(--spacing-2xl);
-  font-size: var(--font-size-lg);
+.settings-hero p:last-child {
+  margin-top: 0.45rem;
+  color: var(--text-secondary);
+  max-width: 58ch;
+  font-size: 0.95rem;
 }
 
-.error {
-  color: var(--color-error);
-  background-color: var(--bg-secondary);
-  border-radius: var(--radius-lg);
+.settings-hero__meta {
+  display: grid;
+  gap: 0.6rem;
+}
+
+.settings-hero__meta div {
+  padding: 0.85rem 0.95rem;
+  border-radius: 1rem;
+  background: transparent;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.settings-hero__meta span {
+  display: block;
+  color: var(--text-muted);
+  font-size: 0.8rem;
+  margin-bottom: 0.24rem;
+}
+
+.settings-hero__meta strong {
+  font-size: 1.1rem;
 }
 
 .settings-content {
+  display: grid;
+  gap: 1rem;
+  max-width: 780px;
+}
+
+.settings-panel {
+  display: grid;
+  gap: 1rem;
+  padding: 1.2rem 1.25rem;
+}
+
+.settings-panel__header {
   display: flex;
-  flex-direction: column;
-  gap: var(--spacing-xl);
+  align-items: start;
+  justify-content: space-between;
+  gap: 0.85rem;
+}
+
+.settings-panel__header h3 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.3rem;
+}
+
+.settings-panel__header p {
+  margin-top: 0.22rem;
+  color: var(--text-secondary);
+  font-size: 0.93rem;
+}
+
+.settings-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.8rem;
+}
+
+.settings-groups {
+  display: grid;
+  gap: 1rem;
+}
+
+.settings-group {
+  display: grid;
+  gap: 0.85rem;
+  padding: 1rem 0 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.settings-group:first-child {
+  padding-top: 0;
+  border-top: none;
+}
+
+.settings-group__header {
+  display: grid;
+  gap: 0.28rem;
+}
+
+.settings-group__eyebrow {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.72rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.settings-group__header h4 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.08rem;
+}
+
+.settings-group__header p {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 0.92rem;
+  max-width: 58ch;
+}
+
+.settings-group__field {
+  padding: 0.9rem;
+  border-radius: 0.95rem;
+  background: rgba(255, 255, 255, 0.015);
+  border: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+.settings-grid__wide {
+  grid-column: 1 / -1;
 }
 
 .model-testing {
-  margin-top: var(--spacing-xl);
-  padding-top: var(--spacing-xl);
+  display: grid;
+  gap: 0.75rem;
+  padding-top: 0.85rem;
   border-top: 1px solid var(--border-light);
 }
 
-.model-testing h3 {
-  margin-bottom: var(--spacing-sm);
-  color: var(--text-primary);
+.model-testing__header {
+  display: flex;
+  justify-content: space-between;
+  align-items: start;
+  gap: 0.8rem;
 }
 
-.test-progress {
-  margin: 0 0 var(--spacing-md);
+.model-testing__header h4 {
+  margin: 0;
+}
+
+.model-testing__header p,
+.test-progress,
+.response-time,
+.model-provider,
+.model-endpoint,
+.error-message {
   color: var(--text-secondary);
-  font-size: var(--font-size-sm);
 }
 
-.test-results {
-  margin-top: var(--spacing-md);
-  padding: var(--spacing-md);
-  background-color: var(--bg-secondary);
-  border-radius: var(--radius-md);
-  border: 1px solid var(--border-light);
+.test-results,
+.model-list {
+  display: grid;
+  gap: 0.6rem;
+}
+
+.test-result,
+.model-item {
+  display: grid;
+  gap: 0.35rem;
+  padding: 0.88rem 0.95rem;
+  border-radius: 0.95rem;
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: 0;
+  padding-inline: 0;
 }
 
 .test-result {
-  display: flex;
-  gap: var(--spacing-md);
-  padding: var(--spacing-sm);
-  border-bottom: 1px solid var(--border-light);
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
 }
 
-.test-result:last-child {
-  border-bottom: none;
+.model-name {
+  color: var(--text-primary);
 }
 
 .status.success {
   color: var(--color-success);
-  font-weight: var(--font-weight-semibold);
 }
 
 .status.failed {
   color: var(--color-error);
-  font-weight: var(--font-weight-semibold);
-}
-
-.response-time {
-  color: var(--text-muted);
-  font-size: var(--font-size-sm);
-}
-
-.error-message {
-  color: var(--color-error);
-  font-size: var(--font-size-sm);
-}
-
-.model-list {
-  display: flex;
-  flex-direction: column;
-  gap: var(--spacing-sm);
-  margin-bottom: var(--spacing-md);
 }
 
 .model-item {
-  display: flex;
-  justify-content: space-between;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  padding: var(--spacing-md);
-  background-color: var(--bg-primary);
-  border: 1px solid var(--border-light);
-  border-radius: var(--radius-md);
 }
 
 .model-info {
-  display: flex;
-  flex-direction: column;
-  gap: var(--spacing-xs);
+  display: grid;
+  gap: 0.26rem;
 }
 
-.model-info .model-name {
-  font-weight: var(--font-weight-semibold);
-  color: var(--text-primary);
-}
-
-.model-info .model-provider,
-.model-info .model-endpoint {
-  font-size: var(--font-size-sm);
-  color: var(--text-muted);
-}
-
-.model-actions {
-  display: flex;
-  gap: var(--spacing-sm);
-}
-
+.model-actions,
+.form-actions,
 .directory-input-group {
   display: flex;
-  gap: var(--spacing-sm);
+  gap: 0.6rem;
 }
 
 .directory-input-group input {
   flex: 1;
 }
 
-.form-actions {
-  display: flex;
-  gap: var(--spacing-md);
+.settings-actions {
   justify-content: flex-end;
-  margin-top: var(--spacing-xl);
-  padding-top: var(--spacing-xl);
-  border-top: 1px solid var(--border-light);
 }
 
-.modal-overlay {
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  background: rgba(0, 0, 0, 0.5);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: var(--z-modal);
+.settings-modal {
+  width: min(880px, 94vw);
+  padding: 0.8rem;
 }
 
-.modal-content {
-  background: var(--bg-primary);
-  border-radius: var(--radius-xl);
-  padding: var(--spacing-xl);
-  max-width: 600px;
-  width: 90%;
-  max-height: 80vh;
-  overflow-y: auto;
-  box-shadow: var(--shadow-xl);
+@media (max-width: 980px) {
+  .settings-hero,
+  .settings-grid,
+  .model-item,
+  .test-result {
+    grid-template-columns: 1fr;
+  }
+
+  .settings-panel__header,
+  .model-testing__header {
+    flex-direction: column;
+  }
+
+  .model-actions,
+  .form-actions,
+  .directory-input-group {
+    flex-direction: column;
+  }
 }
 </style>
