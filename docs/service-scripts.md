@@ -1,13 +1,13 @@
-# Novel Flow 服务管理脚本
+# Novel Flow 服务管理命令
 
-## 📋 可用脚本
+## 📋 可用命令
 
-### 1. `start.sh` - 启动服务
+### 1. `npm run services:start` - 启动服务
 
 启动前后端服务，支持局域网访问。
 
 ```bash
-./start.sh
+npm run services:start
 ```
 
 **功能：**
@@ -20,7 +20,7 @@
 **输出示例：**
 ```
 ═══════════════════════════════════════
-   Novel Flow 服务启动脚本
+   Novel Flow 服务启动命令
 ═══════════════════════════════════════
 
 📍 本机IP: 192.168.179.193
@@ -45,12 +45,12 @@
 
 ---
 
-### 2. `stop.sh` - 停止服务
+### 2. `npm run services:stop` - 停止服务
 
 停止前后端服务。
 
 ```bash
-./stop.sh
+npm run services:stop
 ```
 
 **功能：**
@@ -77,12 +77,12 @@
 
 ---
 
-### 3. `restart.sh` - 重启服务
+### 3. `npm run services:restart` - 重启服务
 
 重启前后端服务（先停止再启动）。
 
 ```bash
-./restart.sh
+npm run services:restart
 ```
 
 **功能：**
@@ -97,12 +97,12 @@
 
 ---
 
-### 4. `status.sh` - 查看状态
+### 4. `npm run services:status` - 查看状态
 
 查看服务运行状态。
 
 ```bash
-./status.sh
+npm run services:status
 ```
 
 **显示信息：**
@@ -138,25 +138,25 @@
 
 ---
 
-### 5. `logs.sh` - 查看日志
+### 5. `npm run services:logs` - 查看日志
 
 查看服务日志（可选参数）。
 
 ```bash
 # 查看后端日志（最后50行）
-./logs.sh backend
+npm run services:logs -- backend
 
 # 查看前端日志
-./logs.sh frontend
+npm run services:logs -- frontend
 
 # 查看所有日志
-./logs.sh all
+npm run services:logs -- all
 
 # 实时跟踪后端日志
-./logs.sh backend -f
+npm run services:logs -- backend -f
 
 # 查看后端最后100行
-./logs.sh backend -n 100
+npm run services:logs -- backend -n 100
 ```
 
 **选项：**
@@ -174,31 +174,31 @@
 
 ```bash
 # 首次启动或重启
-./start.sh
+npm run services:start
 ```
 
 ### 检查服务
 
 ```bash
 # 查看状态
-./status.sh
+npm run services:status
 
 # 查看日志
-./logs.sh backend -f
+npm run services:logs -- backend -f
 ```
 
 ### 停止服务
 
 ```bash
 # 停止所有服务
-./stop.sh
+npm run services:stop
 ```
 
 ### 重启服务
 
 ```bash
 # 修改配置后重启
-./restart.sh
+npm run services:restart
 ```
 
 ---
@@ -251,7 +251,7 @@ lsof -i :3000
 lsof -i :5173
 
 # 停止服务
-./stop.sh
+npm run services:stop
 ```
 
 ### 问题2：服务无法访问
@@ -259,10 +259,10 @@ lsof -i :5173
 **检查：**
 ```bash
 # 查看服务状态
-./status.sh
+npm run services:status
 
 # 查看日志
-./logs.sh backend
+npm run services:logs -- backend
 
 # 测试连接
 curl http://localhost:3000/health
@@ -289,10 +289,10 @@ curl http://localhost:3000/health
 **查看日志：**
 ```bash
 # 查看详细错误
-./logs.sh backend -n 200
+npm run services:logs -- backend -n 200
 
 # 实时监控
-./logs.sh backend -f
+npm run services:logs -- backend -f
 ```
 
 ---
@@ -301,7 +301,7 @@ curl http://localhost:3000/health
 
 ### 不需要sudo
 
-**这些脚本不需要sudo权限：**
+**这些命令不需要 sudo 权限：**
 - ✅ 所有端口都 > 1024
 - ✅ 所有文件都在用户目录
 - ✅ 使用普通用户即可
@@ -311,7 +311,7 @@ curl http://localhost:3000/health
 启动后的服务在后台运行：
 - ✅ 可以关闭终端
 - ✅ 日志输出到文件
-- ✅ 使用 `./stop.sh` 停止
+- ✅ 使用 `npm run services:stop` 停止
 
 ### 日志管理
 
@@ -320,7 +320,7 @@ curl http://localhost:3000/health
 rm logs/*.log
 
 # 日志会自动创建
-./restart.sh
+npm run services:restart
 ```
 
 ---
@@ -331,19 +331,19 @@ rm logs/*.log
 
 ```bash
 # 1. 启动服务
-./start.sh
+npm run services:start
 
 # 2. 开发代码
 # ... 修改代码 ...
 
 # 3. 如果修改了后端配置，重启
-./restart.sh
+npm run services:restart
 
 # 4. 查看状态
-./status.sh
+npm run services:status
 
 # 5. 查看日志（如果有问题）
-./logs.sh backend -f
+npm run services:logs -- backend -f
 ```
 
 ### 部署流程
@@ -358,10 +358,10 @@ cd ../frontend && bun install
 cd ..
 
 # 3. 重启服务
-./restart.sh
+npm run services:restart
 
 # 4. 验证状态
-./status.sh
+npm run services:status
 ```
 
 ---
@@ -372,11 +372,11 @@ cd ..
 
 ```bash
 # Novel Flow 快捷命令
-alias nf-start='cd /path/to/novel-flow && ./start.sh'
-alias nf-stop='cd /path/to/novel-flow && ./stop.sh'
-alias nf-restart='cd /path/to/novel-flow && ./restart.sh'
-alias nf-status='cd /path/to/novel-flow && ./status.sh'
-alias nf-logs='cd /path/to/novel-flow && ./logs.sh'
+alias nf-start='cd /path/to/novel-flow && npm run services:start'
+alias nf-stop='cd /path/to/novel-flow && npm run services:stop'
+alias nf-restart='cd /path/to/novel-flow && npm run services:restart'
+alias nf-status='cd /path/to/novel-flow && npm run services:status'
+alias nf-logs='cd /path/to/novel-flow && npm run services:logs --'
 ```
 
 然后可以直接使用：
@@ -389,4 +389,4 @@ nf-logs backend -f  # 查看日志
 
 ---
 
-**所有脚本都已创建完成！使用 `./start.sh` 启动服务吧！** 🚀
+**服务管理命令已准备完成！使用 `npm run services:start` 启动服务吧！** 🚀
