@@ -21,6 +21,84 @@ export type WorkflowStatus = {
   updatedAt?: number
 }
 
+function resolveAgentStatus(status: WorkflowStatus['status']): AgentStatus['status'] {
+  if (status === 'running') return 'running'
+  if (status === 'completed') return 'completed'
+  if (status === 'failed' || status === 'rollback') return 'failed'
+  return 'idle'
+}
+
+export function mergeAgentsFromWorkflow(existingAgents: AgentStatus[], data: WorkflowStatus): AgentStatus[] {
+  const agentName = getAgentNameForStep(data.currentStep)
+  const timestamp = data.updatedAt ?? Date.now()
+  const nextStatus = resolveAgentStatus(data.status)
+
+  const normalizedAgents = existingAgents
+    .filter((agent) => !(data.currentStep > 0 && agent.name === 'Workflow'))
+    .map((agent) => {
+      if (agent.name === agentName) {
+        return agent
+      }
+
+      if (agent.status !== 'running') {
+        return agent
+      }
+
+      return {
+        ...agent,
+        status: 'completed' as const,
+        progress: 100,
+        completedAt: timestamp,
+      }
+    })
+
+  const existingIndex = normalizedAgents.findIndex((agent) => agent.name === agentName)
+  const existingAgent = existingIndex >= 0 ? normalizedAgents[existingIndex] : null
+
+  const nextAgent: AgentStatus = {
+    name: agentName,
+    status: nextStatus,
+    progress: nextStatus === 'completed' ? 100 : data.progress || 0,
+    startedAt: existingAgent?.startedAt ?? timestamp,
+    completedAt: nextStatus === 'completed' || nextStatus === 'failed'
+      ? timestamp
+      : existingAgent?.completedAt,
+  }
+
+  if (existingIndex >= 0) {
+    normalizedAgents[existingIndex] = {
+      ...existingAgent,
+      ...nextAgent,
+    }
+    return normalizedAgents
+  }
+
+  return [...normalizedAgents, nextAgent]
+}
+
+function hasWorkflowStatusChanged(current: WorkflowStatus | null, next: WorkflowStatus): boolean {
+  if (!current) {
+    return true
+  }
+
+  const currentValidationIssues = current.validationIssues ?? []
+  const nextValidationIssues = next.validationIssues ?? []
+
+  const validationIssuesChanged = currentValidationIssues.length !== nextValidationIssues.length
+    || currentValidationIssues.some((issue, index) => issue !== nextValidationIssues[index])
+
+  return current.projectId !== next.projectId
+    || current.currentStep !== next.currentStep
+    || current.status !== next.status
+    || current.progress !== next.progress
+    || current.reason !== next.reason
+    || current.instanceId !== next.instanceId
+    || current.nodeId !== next.nodeId
+    || current.checkpointId !== next.checkpointId
+    || current.rollbackTarget !== next.rollbackTarget
+    || validationIssuesChanged
+}
+
 export const useAgentStore = defineStore('agent', () => {
   const agents = ref<AgentStatus[]>([])
   const socket = ref<Socket | null>(null)
@@ -31,29 +109,7 @@ export const useAgentStore = defineStore('agent', () => {
   const reconnectAttempts = ref(0)
 
   function upsertAgentFromWorkflow(data: WorkflowStatus) {
-    const agentName = getAgentNameForStep(data.currentStep)
-    const existingIndex = agents.value.findIndex(a => a.name === agentName)
-
-    if (data.currentStep > 0) {
-      agents.value = agents.value.filter(agent => agent.name !== 'Workflow')
-    }
-
-    const agentStatus: AgentStatus = {
-      name: agentName,
-      status: data.status === 'running' ? 'running' :
-              data.status === 'completed' ? 'completed' :
-              data.status === 'paused' ? 'idle' :
-              data.status === 'failed' ? 'failed' :
-              data.status === 'rollback' ? 'running' : 'idle',
-      progress: data.progress || 0,
-      startedAt: Date.now()
-    }
-
-    if (existingIndex >= 0) {
-      agents.value[existingIndex] = agentStatus
-    } else {
-      agents.value.push(agentStatus)
-    }
+    agents.value = mergeAgentsFromWorkflow(agents.value, data)
   }
 
   function syncAgentsFromWorkflow(data: WorkflowStatus | null) {
@@ -133,6 +189,11 @@ export const useAgentStore = defineStore('agent', () => {
     // Listen for workflow status updates
     socket.value.on('workflow:status', (data: WorkflowStatus) => {
       console.log('[WebSocket] Workflow status:', data)
+
+      if (!hasWorkflowStatusChanged(workflowStatus.value, data)) {
+        return
+      }
+
       workflowStatus.value = data
 
       if (isWorkflowStatusPayload(data)) {

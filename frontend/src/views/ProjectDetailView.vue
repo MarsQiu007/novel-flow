@@ -1,9 +1,9 @@
 <template>
-  <div class="project-detail">
+  <div class="project-detail page-shell">
     <!-- 标题栏 -->
-    <header class="project-header">
+    <header class="project-header editor-surface">
       <div class="header-left">
-        <button @click="goBack" class="btn-back">← 返回</button>
+          <button @click="goBack" class="btn btn-text btn-back">← 返回</button>
         <div class="project-info">
           <h1>{{ project?.name || '加载中...' }}</h1>
           <p class="project-meta">
@@ -38,249 +38,293 @@
       </div>
     </header>
 
-    <div v-if="workflowState" class="workflow-summary">
-      <div class="workflow-summary__grid">
-        <div class="workflow-summary__item">
-          <span class="workflow-summary__label">工作流状态</span>
-          <strong class="workflow-summary__value">{{ getWorkflowStatusLabel(workflowState.status) }}</strong>
-        </div>
-        <div class="workflow-summary__item">
-          <span class="workflow-summary__label">当前步骤</span>
-          <strong class="workflow-summary__value">{{ getWorkflowStepLabel(workflowState.currentStep) }}</strong>
-        </div>
-        <div class="workflow-summary__item">
-          <span class="workflow-summary__label">整体进度</span>
-          <strong class="workflow-summary__value">{{ workflowState.progress }}%</strong>
-        </div>
-      </div>
-      <div class="progress-bar workflow-summary__progress">
-        <div class="progress-fill" :style="{ width: `${workflowState.progress}%` }"></div>
-      </div>
-      <p v-if="workflowState.reason" class="workflow-summary__reason">
-        {{ workflowState.reason }}
-      </p>
-    </div>
-
-    <!-- Workflow failure/pause/rollback banner -->
-    <div
-      v-if="workflowState && ['failed', 'paused', 'rollback'].includes(workflowState.status)"
-      :class="['workflow-alert', `workflow-alert--${workflowState.status}`]"
-    >
-      <div class="workflow-alert__header">
-        <span class="workflow-alert__icon">
-          {{ workflowState.status === 'failed' ? '✗' : '!' }}
-        </span>
-        <span class="workflow-alert__title">
-          {{ workflowState.status === 'failed' ? '执行失败' :
-             workflowState.status === 'paused' ? '工作流已暂停' : '执行回滚' }}
-        </span>
-      </div>
-      <p class="workflow-alert__reason">
-        {{ workflowState.reason || '未知原因' }}
-      </p>
-      <ul
-        v-if="workflowState.validationIssues?.length"
-        class="workflow-alert__issues"
-      >
-        <li
-          v-for="(issue, idx) in workflowState.validationIssues"
-          :key="idx"
-        >{{ issue }}</li>
-      </ul>
-    </div>
-
-    <!-- 标签页导航 -->
-    <div class="tabs">
-      <button
-        v-for="tab in tabs"
-        :key="tab.id"
-        :class="['tab', { active: activeTab === tab.id }]"
-        @click="activeTab = tab.id"
-      >
-        {{ tab.label }}
-      </button>
-    </div>
-
-    <!-- Agent状态面板 -->
-    <div v-if="activeTab === 'agents'" class="tab-content">
-      <div class="agent-status">
-        <h2>🤖 Agent 执行状态</h2>
-        <div v-if="agents.length === 0" class="empty-state">
-          <p>等待 Agent 启动...</p>
-        </div>
-        <div v-else class="agent-list">
-          <div v-for="agent in agents" :key="agent.name" class="agent-card">
-            <div class="agent-header">
-              <h3>{{ getAgentLabel(agent.name) }}</h3>
-              <span :class="['status-badge', agent.status]">
-                {{ getStatusLabel(agent.status) }}
-              </span>
-            </div>
-            <div class="agent-progress">
-              <div class="progress-bar">
-                <div class="progress-fill" :style="{ width: `${agent.progress}%` }"></div>
-              </div>
-              <span class="progress-text">{{ agent.progress }}%</span>
-            </div>
-            <div v-if="agent.qualityScore" class="quality-score">
-              质量分数: <strong>{{ agent.qualityScore }}/100</strong>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <!-- 大纲面板 -->
-    <div v-if="activeTab === 'outline'" class="tab-content">
-      <div v-if="loadingOutline" class="loading">加载中...</div>
-      <div v-else-if="!outline" class="empty-state">
-        <p>{{ outlinePending ? '大纲生成中，正在自动刷新...' : '大纲尚未生成' }}</p>
-      </div>
-      <div v-else class="outline-content">
-        <h2>📖 故事大纲</h2>
-        <div class="outline-section">
-          <h3>主线剧情</h3>
-          <p class="outline-text">{{ outline.mainPlot }}</p>
-        </div>
-        <div class="outline-section">
-          <h3>世界观设定</h3>
-          <p class="outline-text">{{ outline.worldSetting }}</p>
-        </div>
-        <div class="outline-meta">
-          <span>卷数: {{ outline.volumeCount }}</span>
-          <span>章节: {{ outline.totalChapters }}</span>
-          <span>质量: {{ outline.qualityScore }}/100</span>
-        </div>
-      </div>
-    </div>
-
-    <!-- 人物面板 -->
-    <div v-if="activeTab === 'characters'" class="tab-content">
-      <div v-if="loadingCharacters" class="loading">加载中...</div>
-      <div v-else-if="characters.length === 0" class="empty-state">
-        <p>人物尚未生成</p>
-      </div>
-      <div v-else class="characters-grid">
-        <div v-for="char in characters" :key="char.id" class="character-card">
-          <div class="character-type">{{ char.characterType }}</div>
-          <h3>{{ char.name }}</h3>
-          <p class="character-profile">{{ char.profile?.slice(0, 200) }}...</p>
-          <div v-if="char.qualityScore" class="quality-score">
-            质量: {{ char.qualityScore }}/100
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <!-- 章节面板 -->
-    <div v-if="activeTab === 'chapters'" class="tab-content">
-      <div v-if="loadingChapters" class="loading">加载中...</div>
-      <div v-else-if="chapters.length === 0" class="empty-state">
-        <p>章节尚未生成</p>
-      </div>
-        <div v-else class="chapters-list">
-          <div
-            v-for="chapter in chapters"
-            :key="chapter.id"
-            class="chapter-item"
-            :class="{ 'chapter-item--locked': chapter.status !== 'completed' }"
-            role="button"
-            tabindex="0"
-            @click="openChapter(chapter)"
-            @keydown.enter.prevent="openChapter(chapter)"
-            @keydown.space.prevent="openChapter(chapter)"
-          >
-            <div class="chapter-info">
-              <span class="chapter-number">
-                卷{{ chapter.volumeNumber }}-第{{ chapter.chapterNumber }}章
-              </span>
-              <div class="chapter-copy">
-                <h4>{{ chapter.name }}</h4>
-                <p class="chapter-hint">
-                  {{ chapter.status === 'completed' ? '点击查看正文' : '正文生成后可查看' }}
-                </p>
-              </div>
-              <span class="chapter-status" :class="chapter.status">
-                {{ getChapterStatusLabel(chapter.status) }}
-              </span>
-            </div>
-            <div class="chapter-stats">
-              <span>{{ formatWordCount(chapter.actualWordCount || 0) }}</span>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div v-if="showChapterDialog" class="dialog-overlay" @click="closeChapterDialog">
-        <div class="chapter-dialog" @click.stop>
-          <div class="chapter-dialog__header">
+    <div class="project-workbench">
+      <main class="editor-main">
+        <section class="editor-main__surface editor-surface manuscript-stage">
+          <div class="manuscript-stage__header">
             <div>
-              <p v-if="selectedChapter" class="chapter-dialog__eyebrow">
-                卷{{ selectedChapter.volumeNumber }}-第{{ selectedChapter.chapterNumber }}章
-              </p>
-              <h2>{{ selectedChapter?.name || '章节正文' }}</h2>
+              <p class="manuscript-stage__eyebrow">{{ manuscriptEyebrow }}</p>
+              <h2>{{ manuscriptTitle }}</h2>
+              <p class="manuscript-stage__description">{{ manuscriptDescription }}</p>
             </div>
-            <button @click="closeChapterDialog" class="btn-close">×</button>
+            <button
+              v-if="showChapterDialog"
+              @click="closeChapterDialog"
+              class="btn-text manuscript-stage__close"
+            >
+              收起正文
+            </button>
           </div>
 
-          <div v-if="selectedChapter" class="chapter-dialog__meta">
-            <span :class="['chapter-status', selectedChapter.status]">
-              {{ getChapterStatusLabel(selectedChapter.status) }}
-            </span>
-            <span>{{ formatWordCount(selectedChapter.actualWordCount || 0) }}</span>
-            <span v-if="selectedChapterContent?.qualityScore">质量：{{ selectedChapterContent.qualityScore }}/100</span>
-          </div>
+          <div class="manuscript-stage__body">
+            <div v-if="showChapterDialog" class="chapter-dialog chapter-dialog--inline">
+              <div class="chapter-dialog__header">
+                <div>
+                  <p v-if="selectedChapter" class="chapter-dialog__eyebrow">
+                    卷{{ selectedChapter.volumeNumber }}-第{{ selectedChapter.chapterNumber }}章
+                  </p>
+                  <h2>{{ selectedChapter?.name || '章节正文' }}</h2>
+                </div>
+              </div>
 
-          <div class="chapter-dialog__body">
-            <div v-if="loadingChapterContent" class="loading">正文加载中...</div>
-            <div v-else-if="chapterContentError" class="empty-state">
-              <p>{{ chapterContentError }}</p>
-            </div>
-            <div v-else-if="selectedChapterContent" class="chapter-dialog__content">
-              <p class="chapter-dialog__summary">
-                生成字数：{{ formatWordCount(selectedChapterContent.wordCount) }}
-                <span v-if="selectedChapterContent.generationTimestamp">
-                  · 最近生成于 {{ formatDateTime(selectedChapterContent.generationTimestamp) }}
+              <div v-if="selectedChapter" class="chapter-dialog__meta">
+                <span :class="['chapter-status', selectedChapter.status]">
+                  {{ getChapterStatusLabel(selectedChapter.status) }}
                 </span>
-              </p>
-              <pre class="chapter-dialog__text">{{ selectedChapterContent.chapterText }}</pre>
-            </div>
-            <div v-else class="empty-state">
-              <p>该章节正文尚未生成，请稍后再来查看。</p>
-            </div>
-          </div>
-        </div>
-      </div>
+                <span>{{ formatWordCount(selectedChapter.actualWordCount || 0) }}</span>
+                <span v-if="selectedChapterContent?.qualityScore">质量：{{ selectedChapterContent.qualityScore }}/100</span>
+              </div>
 
-    <!-- 对话弹窗 -->
-    <div v-if="showChatDialog" class="dialog-overlay" @click="showChatDialog = false">
-      <div class="chat-dialog" @click.stop>
-        <div class="chat-header">
-          <h2>💬 与Agent对话</h2>
-          <button @click="showChatDialog = false" class="btn-close">×</button>
-        </div>
-        <div class="chat-messages">
-          <div v-for="msg in chatMessages" :key="msg.id" :class="['message', msg.role]">
-            <div class="message-content">{{ msg.content }}</div>
+              <div class="chapter-dialog__body">
+                <div v-if="loadingChapterContent" class="loading">正文加载中...</div>
+                <div v-else-if="chapterContentError" class="empty-state">
+                  <p>{{ chapterContentError }}</p>
+                </div>
+                <div v-else-if="selectedChapterContent" class="chapter-dialog__content">
+                  <p class="chapter-dialog__summary">
+                    生成字数：{{ formatWordCount(selectedChapterContent.wordCount) }}
+                    <span v-if="selectedChapterContent.generationTimestamp">
+                      · 最近生成于 {{ formatDateTime(selectedChapterContent.generationTimestamp) }}
+                    </span>
+                  </p>
+                  <pre class="chapter-dialog__text">{{ selectedChapterContent.chapterText }}</pre>
+                </div>
+                <div v-else class="empty-state">
+                  <p>该章节正文尚未生成，请稍后再来查看。</p>
+                </div>
+              </div>
+            </div>
+
+            <div v-else-if="showOutlineLoading" class="loading">大纲加载中...</div>
+            <div v-else-if="outline" class="outline-content outline-content--main manuscript-surface editor-copy">
+              <div class="outline-section">
+                <h3>主线剧情</h3>
+                <p class="outline-text">{{ outline.mainPlot }}</p>
+              </div>
+              <div class="outline-section">
+                <h3>世界观设定</h3>
+                <p class="outline-text">{{ outline.worldSetting }}</p>
+              </div>
+              <div class="outline-meta">
+                <span>卷数: {{ outline.volumeCount }}</span>
+                <span>章节: {{ outline.totalChapters }}</span>
+                <span>质量: {{ outline.qualityScore }}/100</span>
+              </div>
+            </div>
+
+            <div v-else class="manuscript-empty editor-copy">
+              <p class="manuscript-empty__lead">
+                {{ outlinePending ? '大纲仍在生成中，右侧工具栏会持续刷新状态。' : '当前还没有可展开的正文。' }}
+              </p>
+              <p>
+                你可以先在右侧查看 Agent 进度、章节计划与人物设定；章节生成完成后，点击章节即可在这里进入阅读视图。
+              </p>
+            </div>
+          </div>
+        </section>
+      </main>
+
+      <aside class="editor-sidebar">
+        <div class="editor-sidebar__stack">
+          <div v-if="workflowState" class="workflow-summary editor-surface workflow-summary--compact tool-surface editor-sidebar__panel">
+            <div class="workflow-summary__grid">
+              <div class="workflow-summary__item">
+                <span class="workflow-summary__label">工作流状态</span>
+                <strong class="workflow-summary__value">{{ getWorkflowStatusLabel(workflowState.status) }}</strong>
+              </div>
+              <div class="workflow-summary__item">
+                <span class="workflow-summary__label">当前步骤</span>
+                <strong class="workflow-summary__value">{{ getWorkflowStepLabel(workflowState.currentStep) }}</strong>
+              </div>
+              <div class="workflow-summary__item">
+                <span class="workflow-summary__label">整体进度</span>
+                <strong class="workflow-summary__value">{{ workflowState.progress }}%</strong>
+              </div>
+            </div>
+            <div class="progress-bar workflow-summary__progress">
+              <div class="progress-fill" :style="{ width: `${workflowState.progress}%` }"></div>
+            </div>
+            <p v-if="workflowState.reason" class="workflow-summary__reason">
+              {{ workflowState.reason }}
+            </p>
+          </div>
+
+          <div
+            v-if="workflowState && ['failed', 'paused', 'rollback'].includes(workflowState.status)"
+            :class="['workflow-alert', `workflow-alert--${workflowState.status}`, 'editor-sidebar__panel']"
+          >
+            <div class="workflow-alert__header">
+              <span class="workflow-alert__icon">
+                {{ workflowState.status === 'failed' ? '✗' : '!' }}
+              </span>
+              <span class="workflow-alert__title">
+                {{ workflowState.status === 'failed' ? '执行失败' :
+                   workflowState.status === 'paused' ? '工作流已暂停' : '执行回滚' }}
+              </span>
+            </div>
+            <p class="workflow-alert__reason">
+              {{ workflowState.reason || '未知原因' }}
+            </p>
+            <ul
+              v-if="workflowState.validationIssues?.length"
+              class="workflow-alert__issues"
+            >
+              <li
+                v-for="(issue, idx) in workflowState.validationIssues"
+                :key="idx"
+              >{{ issue }}</li>
+            </ul>
+          </div>
+
+          <div class="tabs editor-surface tool-surface editor-sidebar__panel">
+            <button
+              v-for="tab in tabs"
+              :key="tab.id"
+              :class="['tab', { active: activeTab === tab.id }]"
+              @click="activeTab = tab.id"
+            >
+              {{ tab.label }}
+            </button>
+          </div>
+
+          <div v-if="activeTab === 'agents'" class="tab-content panel-surface tool-panel tool-surface editor-sidebar__panel">
+            <div class="agent-status">
+              <h2>🤖 Agent 执行状态</h2>
+              <div v-if="agents.length === 0" class="empty-state">
+                <p>等待 Agent 启动...</p>
+              </div>
+              <div v-else class="agent-list">
+                <div v-for="agent in agents" :key="agent.name" class="agent-card">
+                  <div class="agent-header">
+                    <h3>{{ getAgentLabel(agent.name) }}</h3>
+                    <span :class="['status-badge', agent.status]">
+                      {{ getStatusLabel(agent.status) }}
+                    </span>
+                  </div>
+                  <div class="agent-progress">
+                    <div class="progress-bar">
+                      <div class="progress-fill" :style="{ width: `${agent.progress}%` }"></div>
+                    </div>
+                    <span class="progress-text">{{ agent.progress }}%</span>
+                  </div>
+                  <div v-if="agent.qualityScore" class="quality-score">
+                    质量分数: <strong>{{ agent.qualityScore }}/100</strong>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div v-if="activeTab === 'outline'" class="tab-content editor-sidebar__panel">
+            <div v-if="showOutlineLoading" class="loading">加载中...</div>
+            <div v-else-if="!outline" class="empty-state">
+              <p>{{ outlinePending ? '大纲生成中，正在自动刷新...' : '大纲尚未生成' }}</p>
+            </div>
+            <div v-else class="outline-content outline-content--sidebar panel-surface tool-panel tool-surface">
+              <h2>📖 故事大纲</h2>
+              <div class="outline-section">
+                <h3>主线剧情</h3>
+                <p class="outline-text">{{ outline.mainPlot }}</p>
+              </div>
+              <div class="outline-section">
+                <h3>世界观设定</h3>
+                <p class="outline-text">{{ outline.worldSetting }}</p>
+              </div>
+              <div class="outline-meta">
+                <span>卷数: {{ outline.volumeCount }}</span>
+                <span>章节: {{ outline.totalChapters }}</span>
+                <span>质量: {{ outline.qualityScore }}/100</span>
+              </div>
+            </div>
+          </div>
+
+          <div v-if="activeTab === 'characters'" class="tab-content editor-sidebar__panel">
+            <div v-if="showCharactersLoading" class="loading">加载中...</div>
+            <div v-else-if="characters.length === 0" class="empty-state">
+              <p>人物尚未生成</p>
+            </div>
+            <div v-else class="characters-grid panel-surface tool-panel tool-surface">
+              <div v-for="char in characters" :key="char.id" class="character-card">
+                <div class="character-type">{{ char.characterType }}</div>
+                <h3>{{ char.name }}</h3>
+                <p class="character-profile">{{ char.profile?.slice(0, 200) }}...</p>
+                <div v-if="char.qualityScore" class="quality-score">
+                  质量: {{ char.qualityScore }}/100
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div v-if="activeTab === 'chapters'" class="tab-content editor-sidebar__panel">
+            <div v-if="showChaptersLoading" class="loading">加载中...</div>
+            <div v-else-if="chapters.length === 0" class="empty-state">
+              <p>章节尚未生成</p>
+            </div>
+            <div v-else class="chapters-list panel-surface tool-panel tool-surface chapters-list--sidebar">
+              <div
+                v-for="chapter in chapters"
+                :key="chapter.id"
+                class="chapter-item"
+                :class="{
+                  'chapter-item--locked': chapter.status !== 'completed',
+                  'chapter-item--active': selectedChapter?.id === chapter.id && showChapterDialog,
+                }"
+                role="button"
+                tabindex="0"
+                @click="openChapter(chapter)"
+                @keydown.enter.prevent="openChapter(chapter)"
+                @keydown.space.prevent="openChapter(chapter)"
+              >
+                <div class="chapter-info">
+                  <span class="chapter-number">
+                    卷{{ chapter.volumeNumber }}-第{{ chapter.chapterNumber }}章
+                  </span>
+                  <div class="chapter-copy">
+                    <h4>{{ chapter.name }}</h4>
+                    <p class="chapter-hint">
+                      {{ chapter.status === 'completed' ? '点击在左侧打开正文' : '正文生成后可查看' }}
+                    </p>
+                  </div>
+                  <span class="chapter-status" :class="chapter.status">
+                    {{ getChapterStatusLabel(chapter.status) }}
+                  </span>
+                </div>
+                <div class="chapter-stats">
+                  <span>{{ formatWordCount(chapter.actualWordCount || 0) }}</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div v-if="showChatDialog" class="chat-panel chat-dialog editor-sidebar__panel" @click.stop>
+            <div class="chat-header">
+              <h2>💬 与Agent对话</h2>
+              <button @click="showChatDialog = false" class="btn-close">×</button>
+            </div>
+            <div class="chat-messages">
+              <div v-for="msg in chatMessages" :key="msg.id" :class="['message', msg.role]">
+                <div class="message-content">{{ msg.content }}</div>
+              </div>
+            </div>
+            <div class="chat-input">
+              <textarea
+                v-model="chatInput"
+                placeholder="输入您的要求，例如：修改主角性格、调整剧情走向..."
+                @keydown.enter.ctrl="sendChat"
+              ></textarea>
+              <button @click="sendChat" :disabled="!chatInput.trim()" class="btn-send">
+                发送
+              </button>
+            </div>
           </div>
         </div>
-        <div class="chat-input">
-          <textarea
-            v-model="chatInput"
-            placeholder="输入您的要求，例如：修改主角性格、调整剧情走向..."
-            @keydown.enter.ctrl="sendChat"
-          ></textarea>
-          <button @click="sendChat" :disabled="!chatInput.trim()" class="btn-send">
-            发送
-          </button>
-        </div>
-      </div>
+      </aside>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
+import { ref, computed, onMounted, onUnmounted, watch, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useProjectStore } from '@/stores/project'
 import { useAgentStore, type WorkflowStatus } from '@/stores/agent'
@@ -324,7 +368,7 @@ function fallbackWorkflowState(current: Project | null): WorkflowStatus | null {
 
 const workflowState = computed<WorkflowStatus | null>(() => {
   const liveState = agentStore.workflowStatus
-  if (liveState && liveState.status !== 'connected') {
+  if (liveState && liveState.projectId === projectId && liveState.status !== 'connected') {
     return liveState
   }
 
@@ -366,6 +410,14 @@ const outlineRetryTimer = ref<number | null>(null)
 
 const OUTLINE_RETRY_DELAY = 3000
 const MAX_OUTLINE_RETRIES = 20
+const OUTLINE_FETCH_DEBOUNCE_MS = 800
+
+let lastOutlineLoadAt = 0
+let pendingForcedOutlineReload = false
+
+const showOutlineLoading = computed(() => loadingOutline.value && !outline.value)
+const showCharactersLoading = computed(() => loadingCharacters.value && characters.value.length === 0)
+const showChaptersLoading = computed(() => loadingChapters.value && chapters.value.length === 0)
 
 function isWorkflowActive(status?: string): boolean {
   return status === 'running' || status === 'rollback'
@@ -377,6 +429,14 @@ function isOutlinePendingStatus(status?: string): boolean {
 
 function isOutlineExpectedToBeReady(status?: string): boolean {
   return isWorkflowActive(status) || status === 'completed'
+}
+
+function hasSameValidationIssues(current?: string[], next?: string[]): boolean {
+  const currentIssues = current ?? []
+  const nextIssues = next ?? []
+
+  return currentIssues.length === nextIssues.length
+    && currentIssues.every((issue, index) => issue === nextIssues[index])
 }
 
 function clearOutlineRetryTimer() {
@@ -423,14 +483,121 @@ function normalizeLegacyOutline(raw: any): Outline {
 const showChatDialog = ref(false)
 const chatInput = ref('')
 const chatMessages = ref<Array<{ id: number; role: string; content: string }>>([])
+const activeChatStreamId = ref<string | null>(null)
+const activeChatMessageId = ref<number | null>(null)
+const chapterStreamAnchor = ref<HTMLElement | null>(null)
+const chapterStreamingBuffer = ref('')
+const displayedChapterText = ref('')
+const isChapterStreaming = ref(false)
 
 const CHAPTER_REFRESH_DEBOUNCE_MS = 1200
 let chapterRefreshTimer: ReturnType<typeof setTimeout> | null = null
+let chapterStreamFlushTimer: ReturnType<typeof setTimeout> | null = null
+let registeredSocket: { on: Function; off: Function } | null = null
+
+type ChatChunkPayload = {
+  projectId: number
+  streamId: string
+  chunk: string
+  timestamp: number
+}
+
+type ChatCompletePayload = {
+  projectId: number
+  streamId: string
+  message: string
+  timestamp: number
+  error?: string
+}
+
+type ChapterChunkPayload = {
+  projectId: number
+  chapterId?: number | null
+  volumeNumber?: number
+  chapterNumber?: number
+  chunk: string
+  timestamp: number
+  agentType: string
+}
+
+type ChapterCompletePayload = {
+  projectId: number
+  chapterId?: number | null
+  volumeNumber?: number
+  chapterNumber?: number
+  timestamp: number
+  agentType: string
+}
+
+function cancelChapterStreamFlush() {
+  if (!chapterStreamFlushTimer) {
+    return
+  }
+
+  clearTimeout(chapterStreamFlushTimer)
+  chapterStreamFlushTimer = null
+}
+
+function syncDisplayedChapterText() {
+  const baseText = selectedChapterContent.value?.chapterText ?? ''
+  displayedChapterText.value = `${baseText}${chapterStreamingBuffer.value}`
+}
+
+function scheduleChapterStreamFlush() {
+  if (chapterStreamFlushTimer) {
+    return
+  }
+
+  chapterStreamFlushTimer = setTimeout(() => {
+    chapterStreamFlushTimer = null
+    syncDisplayedChapterText()
+    void nextTick(() => {
+      chapterStreamAnchor.value?.scrollIntoView({ block: 'end', behavior: 'smooth' })
+    })
+  }, 80)
+}
+
+const manuscriptEyebrow = computed(() => {
+  if (showChapterDialog.value && selectedChapter.value) {
+    return '当前章节正文'
+  }
+
+  if (outline.value) {
+    return '故事主稿视图'
+  }
+
+  return '写作工作台'
+})
+
+const manuscriptTitle = computed(() => {
+  if (showChapterDialog.value && selectedChapter.value) {
+    return selectedChapter.value.name
+  }
+
+  if (outline.value) {
+    return '故事大纲'
+  }
+
+  return '正文阅读区'
+})
+
+const manuscriptDescription = computed(() => {
+  if (showChapterDialog.value && selectedChapter.value) {
+    return '章节正文在左侧持续展开，阅读与切换章节不再被弹窗打断。'
+  }
+
+  if (outline.value) {
+    return '先用完整大纲稳定主视图，让章节、人物与 Agent 状态退到侧边工具栏。'
+  }
+
+  return '当章节生成完成后，从右侧章节面板点开，即可在这里进入连续阅读。'
+})
 
 onMounted(async () => {
   // 初始化WebSocket
   agentStore.initializeWebSocket()
   agentStore.joinProject(projectId)
+  registerStreamingListeners(agentStore.socket)
 
   // 加载项目详情
   try {
@@ -459,9 +626,15 @@ onUnmounted(() => {
     clearTimeout(chapterRefreshTimer)
     chapterRefreshTimer = null
   }
+  cancelChapterStreamFlush()
   clearOutlineRetryTimer()
+  unregisterStreamingListeners()
   agentStore.leaveProject()
   agentStore.resetAgents()
+})
+
+watch(() => agentStore.socket, (socket) => {
+  registerStreamingListeners(socket)
 })
 
 watch(isOutlineReady, (ready) => {
@@ -475,9 +648,22 @@ watch(workflowState, async (state, previous) => {
     return
   }
 
+  const sameWorkflowTick = !!previous
+    && state.projectId === previous.projectId
+    && state.currentStep === previous.currentStep
+    && state.status === previous.status
+    && state.progress === previous.progress
+    && state.reason === previous.reason
+    && state.nodeId === previous.nodeId
+    && hasSameValidationIssues(state.validationIssues, previous.validationIssues)
+
+  if (sameWorkflowTick) {
+    return
+  }
+
   agentStore.syncAgentsFromWorkflow(state)
 
-   outlinePending.value = !outline.value && isOutlinePendingStatus(state.status)
+  outlinePending.value = !outline.value && isOutlinePendingStatus(state.status)
 
   if (state.currentStep >= 2 && state.currentStep !== previous?.currentStep) {
     await loadOutline(projectId)
@@ -491,18 +677,30 @@ watch(workflowState, async (state, previous) => {
     scheduleChapterRefresh()
   }
 
-  if (state.status === 'completed') {
+  if (state.status === 'completed' && previous?.status !== 'completed') {
     cancelScheduledChapterRefresh()
     await Promise.all([
-      loadOutline(projectId),
+      loadOutline(projectId, { force: true }),
       loadCharacters(projectId),
       loadChapters(projectId),
       refreshProject(),
     ])
   }
-}, { deep: true })
-async function loadOutline(projectId: number) {
-  if (loadingOutline.value) return
+})
+async function loadOutline(projectId: number, options: { force?: boolean } = {}) {
+  const force = options.force ?? false
+
+  if (loadingOutline.value) {
+    pendingForcedOutlineReload = pendingForcedOutlineReload || force
+    return
+  }
+
+  const now = Date.now()
+  if (!force && now - lastOutlineLoadAt < OUTLINE_FETCH_DEBOUNCE_MS) {
+    return
+  }
+
+  lastOutlineLoadAt = now
 
   const workflowStatus = workflowState.value?.status ?? project.value?.workflowStatus
   const shouldSilentNotFound = !isOutlineExpectedToBeReady(workflowStatus)
@@ -527,7 +725,9 @@ async function loadOutline(projectId: number) {
         clearOutlineRetryTimer()
       } catch (legacyError: any) {
         if (legacyError instanceof ApiError && legacyError.status === 404) {
-          outline.value = null
+          if (!outline.value) {
+            outline.value = null
+          }
           outlinePending.value = isOutlinePendingStatus(workflowStatus) || isOutlineExpectedToBeReady(workflowStatus)
           outlineRetryCount.value += 1
           scheduleOutlineRetry(projectId)
@@ -544,6 +744,11 @@ async function loadOutline(projectId: number) {
     }
   } finally {
     loadingOutline.value = false
+
+    if (pendingForcedOutlineReload) {
+      pendingForcedOutlineReload = false
+      void loadOutline(projectId, { force: true })
+    }
   }
 }
 
@@ -553,7 +758,9 @@ async function loadCharacters(projectId: number) {
     characters.value = await api.get(`/api/projects/${projectId}/characters`)
   } catch (error: any) {
     if (error instanceof ApiError && error.status === 404) {
+      if (characters.value.length === 0) {
       characters.value = []
+      }
     } else {
       console.error('Failed to load characters:', error)
     }
@@ -588,7 +795,9 @@ async function loadChapters(projectId: number) {
     }
   } catch (error: any) {
     if (error instanceof ApiError && error.status === 404) {
-      chapters.value = []
+      if (chapters.value.length === 0) {
+        chapters.value = []
+      }
     } else {
       console.error('Failed to load chapters:', error)
     }
@@ -601,6 +810,9 @@ async function openChapter(chapter: Chapter) {
   selectedChapter.value = chapter
   showChapterDialog.value = true
   selectedChapterContent.value = null
+  chapterStreamingBuffer.value = ''
+  displayedChapterText.value = ''
+  isChapterStreaming.value = chapter.status !== 'completed'
 
   if (chapter.status !== 'completed') {
     chapterContentError.value = '该章节还在生成中，正文生成完成后可在此查看。'
@@ -614,6 +826,9 @@ function closeChapterDialog() {
   showChapterDialog.value = false
   selectedChapter.value = null
   selectedChapterContent.value = null
+  chapterStreamingBuffer.value = ''
+  displayedChapterText.value = ''
+  isChapterStreaming.value = false
   chapterContentError.value = ''
 }
 
@@ -624,8 +839,11 @@ async function loadChapterContent(chapterId: number) {
   try {
     const raw = await api.get(`/api/chapters/${chapterId}`)
     selectedChapterContent.value = normalizeChapterContent(raw)
+    chapterStreamingBuffer.value = ''
+    syncDisplayedChapterText()
   } catch (error: any) {
     selectedChapterContent.value = null
+    displayedChapterText.value = ''
     if (error instanceof ApiError && error.status === 404) {
       chapterContentError.value = '该章节正文暂未落库，请等待本轮生成完成。'
     } else {
@@ -742,7 +960,6 @@ function shouldRefreshChapters(state: WorkflowStatus, previous: WorkflowStatus |
   return state.currentStep !== previous.currentStep
     || state.nodeId !== previous.nodeId
     || state.status !== previous.status
-    || state.updatedAt !== previous.updatedAt
 }
 
 function scheduleChapterRefresh() {
@@ -781,6 +998,149 @@ function normalizeChapterContent(raw: any): ChapterContent {
 
 let messageId = 0
 
+function appendChatChunk(payload: ChatChunkPayload) {
+  if (payload.projectId !== projectId) {
+    return
+  }
+
+  if (activeChatStreamId.value && payload.streamId !== activeChatStreamId.value) {
+    return
+  }
+
+  if (!activeChatStreamId.value) {
+    activeChatStreamId.value = payload.streamId
+  }
+
+  if (!activeChatMessageId.value) {
+    activeChatMessageId.value = ++messageId
+    chatMessages.value.push({
+      id: activeChatMessageId.value,
+      role: 'agent',
+      content: payload.chunk,
+    })
+    return
+  }
+
+  const target = chatMessages.value.find((msg) => msg.id === activeChatMessageId.value)
+  if (target) {
+    target.content += payload.chunk
+  }
+}
+
+function finalizeChatStream(payload: ChatCompletePayload) {
+  if (payload.projectId !== projectId) {
+    return
+  }
+
+  if (activeChatStreamId.value && payload.streamId !== activeChatStreamId.value) {
+    return
+  }
+
+  const finalMessage = payload.error || payload.message
+
+  if (activeChatMessageId.value) {
+    const target = chatMessages.value.find((msg) => msg.id === activeChatMessageId.value)
+    if (target && finalMessage) {
+      target.content = finalMessage
+    }
+  } else if (finalMessage) {
+    chatMessages.value.push({
+      id: ++messageId,
+      role: 'agent',
+      content: finalMessage,
+    })
+  }
+
+  activeChatStreamId.value = null
+  activeChatMessageId.value = null
+}
+
+function appendChapterChunk(payload: ChapterChunkPayload) {
+  if (payload.projectId !== projectId || !selectedChapter.value || !showChapterDialog.value) {
+    return
+  }
+
+  const sameChapter = payload.chapterId
+    ? selectedChapter.value.id === payload.chapterId
+    : selectedChapter.value.volumeNumber === payload.volumeNumber && selectedChapter.value.chapterNumber === payload.chapterNumber
+
+  if (!sameChapter) {
+    return
+  }
+
+  loadingChapterContent.value = false
+  chapterContentError.value = ''
+  isChapterStreaming.value = true
+
+  if (!selectedChapterContent.value) {
+    selectedChapterContent.value = {
+      id: 0,
+      chapterId: selectedChapter.value.id,
+      chapterText: '',
+      wordCount: 0,
+      agentType: payload.agentType,
+      coreEvent: null,
+      hook: null,
+      hasDialogue: false,
+      iterationCount: 0,
+      rollbackCount: 0,
+      qualityScore: null,
+      generationTimestamp: payload.timestamp,
+    }
+  }
+
+  chapterStreamingBuffer.value += payload.chunk
+  selectedChapterContent.value.wordCount = (selectedChapterContent.value.chapterText + chapterStreamingBuffer.value).length
+  selectedChapterContent.value.generationTimestamp = payload.timestamp
+  scheduleChapterStreamFlush()
+}
+
+async function finalizeChapterStream(payload: ChapterCompletePayload) {
+  if (payload.projectId !== projectId || !selectedChapter.value) {
+    return
+  }
+
+  const sameChapter = payload.chapterId
+    ? selectedChapter.value.id === payload.chapterId
+    : selectedChapter.value.volumeNumber === payload.volumeNumber && selectedChapter.value.chapterNumber === payload.chapterNumber
+
+  if (!sameChapter) {
+    return
+  }
+
+  cancelChapterStreamFlush()
+  chapterStreamingBuffer.value = ''
+  isChapterStreaming.value = false
+  await loadChapterContent(selectedChapter.value.id)
+  await loadChapters(projectId)
+}
+
+function registerStreamingListeners(socket: { on: Function; off: Function } | null) {
+  if (!socket || socket === registeredSocket) {
+    return
+  }
+
+  unregisterStreamingListeners()
+  registeredSocket = socket
+
+  socket.on('chat:chunk', appendChatChunk)
+  socket.on('chat:complete', finalizeChatStream)
+  socket.on('chapter:chunk', appendChapterChunk)
+  socket.on('chapter:complete', finalizeChapterStream)
+}
+
+function unregisterStreamingListeners() {
+  if (!registeredSocket) {
+    return
+  }
+
+  registeredSocket.off('chat:chunk', appendChatChunk)
+  registeredSocket.off('chat:complete', finalizeChatStream)
+  registeredSocket.off('chapter:chunk', appendChapterChunk)
+  registeredSocket.off('chapter:complete', finalizeChapterStream)
+  registeredSocket = null
+}
+
 async function sendChat() {
   if (!chatInput.value.trim()) return
 
@@ -794,6 +1154,13 @@ async function sendChat() {
   chatMessages.value.push(message)
   const userMessage = chatInput.value.trim()
   chatInput.value = ''
+  activeChatStreamId.value = null
+  activeChatMessageId.value = ++messageId
+  chatMessages.value.push({
+    id: activeChatMessageId.value,
+    role: 'agent',
+    content: '',
+  })
 
   try {
     const data = await api.post(`/api/projects/${projectId}/chat`, {
@@ -804,58 +1171,152 @@ async function sendChat() {
       }))
     })
 
-    chatMessages.value.push({
-      id: ++messageId,
-      role: 'agent',
-      content: data.response
+    finalizeChatStream({
+      projectId,
+      streamId: data.streamId || activeChatStreamId.value || `chat-fallback-${Date.now()}`,
+      message: data.response,
+      timestamp: data.timestamp || Date.now(),
     })
   } catch (error) {
     console.error('Chat error:', error)
-    chatMessages.value.push({
-      id: ++messageId,
-      role: 'agent',
-      content: '抱歉，发生了错误。请稍后重试。'
+    finalizeChatStream({
+      projectId,
+      streamId: activeChatStreamId.value || `chat-error-${Date.now()}`,
+      message: '抱歉，发生了错误。请稍后重试。',
+      timestamp: Date.now(),
+      error: '抱歉，发生了错误。请稍后重试。',
     })
   }
 }
 </script>
 
 <style scoped>
+.page-shell {
+  display: grid;
+  gap: 1rem;
+}
+
 .project-detail {
-  max-width: 1200px;
+  max-width: 100%;
+}
+
+.project-workbench {
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(320px, 0.82fr);
+  gap: 1rem;
+  align-items: start;
+}
+
+.editor-main,
+.editor-sidebar {
+  min-width: 0;
+}
+
+.editor-sidebar {
+  position: sticky;
+  top: 1rem;
+}
+
+.editor-sidebar__stack {
+  display: grid;
+  gap: 0.9rem;
+}
+
+.editor-sidebar__panel {
+  width: 100%;
+}
+
+.editor-main__surface {
+  min-height: 720px;
+  padding: 1.25rem;
+}
+
+.manuscript-stage {
+  display: flex;
+  flex-direction: column;
+  gap: 1.2rem;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.015), rgba(255, 255, 255, 0.01));
+}
+
+.manuscript-stage__header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 1rem;
+  padding: 0.2rem 0.2rem 0.9rem;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.manuscript-stage__eyebrow {
+  margin: 0 0 0.45rem;
+  color: var(--text-tertiary);
+  font-size: 0.82rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.manuscript-stage__header h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(1.75rem, 2.8vw, 2.5rem);
+  line-height: 1.1;
+}
+
+.manuscript-stage__description {
+  margin: 0.75rem 0 0;
+  max-width: 62ch;
+  color: var(--text-secondary);
+  line-height: 1.7;
+}
+
+.manuscript-stage__close {
+  flex-shrink: 0;
+  padding-top: 0.2rem;
+}
+
+.manuscript-stage__body {
+  flex: 1;
+  min-height: 0;
+}
+
+.manuscript-empty {
+  max-width: 60ch;
   margin: 0 auto;
-  padding: 1.5rem;
+  padding: 5rem 0 3rem;
+  color: var(--text-secondary);
+}
+
+.manuscript-empty__lead {
+  margin-bottom: 0.8rem;
+  color: var(--text-primary);
+  font-family: var(--font-display);
+  font-size: 1.2rem;
 }
 
 .project-header {
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
-  margin-bottom: 1.5rem;
+  gap: 1rem;
+  padding: 1rem 1.1rem;
 }
 
 .header-left {
   display: flex;
   align-items: flex-start;
-  gap: 1rem;
+  gap: 0.85rem;
 }
 
 .btn-back {
-  background: transparent;
-  border: none;
-  color: var(--text-secondary);
-  cursor: pointer;
-  padding: 0.5rem;
-  font-size: 1rem;
-}
-
-.btn-back:hover {
-  color: var(--text-primary);
+  padding-inline: 0;
 }
 
 .project-info h1 {
-  margin: 0 0 0.5rem 0;
+  margin: 0 0 0.55rem 0;
   color: var(--text-primary);
+  font-family: var(--font-display);
+  font-size: clamp(1.95rem, 3.2vw, 2.85rem);
+  line-height: 1.08;
 }
 
 .project-meta {
@@ -867,9 +1328,10 @@ async function sendChat() {
 }
 
 .project-meta .status {
-  padding: 0.25rem 0.5rem;
-  border-radius: var(--radius-sm);
-  font-size: 0.875rem;
+  padding: 0.38rem 0.72rem;
+  border-radius: 999px;
+  font-size: 0.82rem;
+  font-weight: 700;
 }
 
 .project-meta .status.in_progress {
@@ -890,50 +1352,127 @@ async function sendChat() {
 /* Tabs */
 .tabs {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.5rem;
-  border-bottom: 1px solid var(--border-light);
-  margin-bottom: 1.5rem;
+  padding: 0.55rem;
+  align-items: center;
 }
 
 .tab {
-  padding: 0.75rem 1.5rem;
+  padding: 0.68rem 0.95rem;
+  border-radius: 999px;
   background: transparent;
-  border: none;
-  border-bottom: 2px solid transparent;
+  border: 1px solid transparent;
   color: var(--text-secondary);
   cursor: pointer;
-  transition: all 0.2s;
+  transition: all var(--transition-base);
 }
 
 .tab:hover {
   color: var(--text-primary);
+  background: rgba(255, 255, 255, 0.03);
 }
 
 .tab.active {
   color: var(--color-primary);
-  border-bottom-color: var(--color-primary);
+  border-color: rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.04);
 }
 
 .tab-content {
-  min-height: 400px;
+  min-height: 280px;
+}
+
+.panel-surface {
+  padding: 1rem;
+  border-radius: var(--radius-xl);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.manuscript-surface {
+  max-width: 74ch;
+  margin: 0 auto;
+  padding: 1.6rem 1.8rem;
+}
+
+.tool-panel {
+  max-width: 100%;
+}
+
+.workflow-summary--compact {
+  padding: 0.9rem 1rem;
 }
 
 /* Agent Status */
+.agent-status {
+  display: grid;
+  gap: 0.9rem;
+}
+
+.agent-status__header {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.8rem;
+  align-items: flex-start;
+}
+
 .agent-status h2 {
-  margin-bottom: 1rem;
+  margin: 0;
   color: var(--text-primary);
+}
+
+.agent-status__header p {
+  margin: 0.3rem 0 0;
+  color: var(--text-secondary);
+  font-size: 0.92rem;
+}
+
+.agent-status__step {
+  flex-shrink: 0;
+  color: var(--text-muted);
+  font-size: 0.78rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
 }
 
 .agent-list {
   display: grid;
+  gap: 0.8rem;
+}
+
+.agent-list--stacked {
   gap: 1rem;
 }
 
+.agent-section-label {
+  margin: 0 0 0.55rem;
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
 .agent-card {
-  background: var(--bg-secondary);
+  background: rgba(255, 255, 255, 0.02);
+  padding: 0.9rem;
+  border-radius: 1.05rem;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.agent-card--current {
   padding: 1rem;
-  border-radius: var(--radius-md);
-  border: 1px solid var(--border-light);
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.agent-current__hint {
+  margin: 0 0 0.85rem;
+  color: var(--text-secondary);
+  line-height: 1.6;
+}
+
+.agent-progress--current {
+  margin-bottom: 0.35rem;
 }
 
 .agent-header {
@@ -945,14 +1484,14 @@ async function sendChat() {
 
 .agent-header h3 {
   margin: 0;
-  font-size: 1rem;
+  font-size: 0.94rem;
 }
 
 .status-badge {
-  padding: 0.25rem 0.5rem;
-  border-radius: var(--radius-sm);
-  font-size: 0.75rem;
-  font-weight: 500;
+  padding: 0.32rem 0.64rem;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 700;
 }
 
 .status-badge.running {
@@ -970,6 +1509,67 @@ async function sendChat() {
   color: var(--color-neutral);
 }
 
+.agent-history,
+.agent-queue {
+  display: grid;
+  gap: 0.65rem;
+}
+
+.agent-history__header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.agent-history__header span {
+  color: var(--text-secondary);
+  font-size: 0.86rem;
+}
+
+.agent-history__list {
+  display: grid;
+  gap: 0.45rem;
+}
+
+.agent-history__item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.72rem 0.8rem;
+  border-radius: 0.9rem;
+  background: rgba(255, 255, 255, 0.015);
+  border: 1px solid rgba(255, 255, 255, 0.04);
+}
+
+.agent-history__item strong {
+  display: block;
+  color: var(--text-primary);
+}
+
+.agent-history__item p {
+  margin: 0.18rem 0 0;
+  color: var(--text-secondary);
+  font-size: 0.88rem;
+}
+
+.agent-queue__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.agent-queue__chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.35rem 0.65rem;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  color: var(--text-secondary);
+  font-size: 0.84rem;
+}
+
 .progress-bar {
   height: 6px;
   background: var(--bg-tertiary);
@@ -985,17 +1585,29 @@ async function sendChat() {
 
 /* Outline */
 .outline-content {
-  background: var(--bg-secondary);
-  padding: 1.5rem;
-  border-radius: var(--radius-lg);
+  gap: 1rem;
+}
+
+.outline-content--main {
+  padding-top: 0.5rem;
+}
+
+.outline-content--sidebar {
+  max-width: 100%;
+  padding: 1rem;
+}
+
+.outline-content--sidebar .outline-text {
+  font-size: 0.95rem;
+  line-height: 1.75;
 }
 
 .outline-content h2 {
-  margin: 0 0 1rem 0;
+  margin: 0 0 0.75rem 0;
 }
 
 .outline-section {
-  margin-bottom: 1.5rem;
+  margin-bottom: 1.15rem;
 }
 
 .outline-section h3 {
@@ -1005,13 +1617,16 @@ async function sendChat() {
 
 .outline-text {
   color: var(--text-secondary);
-  line-height: 1.6;
+  line-height: 1.8;
   white-space: pre-wrap;
+  font-family: var(--font-display);
+  font-size: 1.06rem;
 }
 
 .outline-meta {
   display: flex;
-  gap: 1.5rem;
+  flex-wrap: wrap;
+  gap: 1rem;
   color: var(--text-tertiary);
   font-size: 0.875rem;
 }
@@ -1020,14 +1635,18 @@ async function sendChat() {
 .characters-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-  gap: 1rem;
+  gap: 0.85rem;
+}
+
+.editor-sidebar .characters-grid {
+  grid-template-columns: 1fr;
 }
 
 .character-card {
-  background: var(--bg-secondary);
-  padding: 1rem;
-  border-radius: var(--radius-md);
-  border: 1px solid var(--border-light);
+  background: rgba(255, 255, 255, 0.02);
+  padding: 0.9rem;
+  border-radius: 1rem;
+  border: 1px solid rgba(255, 255, 255, 0.08);
 }
 
 .character-type {
@@ -1050,17 +1669,23 @@ async function sendChat() {
 .chapters-list {
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
+  gap: 0.45rem;
+}
+
+.chapters-list--sidebar {
+  max-width: 100%;
+  margin: 0;
+  padding: 0.9rem;
 }
 
 .chapter-item {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  background: var(--bg-secondary);
-  padding: 1rem;
-  border-radius: var(--radius-md);
-  border: 1px solid var(--border-light);
+  background: rgba(255, 255, 255, 0.02);
+  padding: 0.88rem;
+  border-radius: 1rem;
+  border: 1px solid rgba(255, 255, 255, 0.08);
   cursor: pointer;
   transition: all 0.2s;
 }
@@ -1069,10 +1694,15 @@ async function sendChat() {
   border-color: var(--color-primary);
 }
 
+.chapter-item--active {
+  border-color: rgba(221, 210, 194, 0.42);
+  background: rgba(255, 255, 255, 0.05);
+}
+
 .chapter-info {
   display: flex;
   align-items: center;
-  gap: 1rem;
+  gap: 0.8rem;
 }
 
 .chapter-copy {
@@ -1089,6 +1719,8 @@ async function sendChat() {
 
 .chapter-info h4 {
   margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.04rem;
 }
 
 .chapter-hint {
@@ -1123,20 +1755,27 @@ async function sendChat() {
 }
 
 .chapter-dialog {
-  background: var(--bg-primary);
-  border-radius: var(--radius-lg);
   width: min(900px, 92vw);
   max-height: 85vh;
   display: flex;
   flex-direction: column;
 }
 
+.chapter-dialog--inline {
+  width: 100%;
+  max-height: none;
+  min-height: 100%;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+}
+
 .chapter-dialog__header {
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
-  gap: 1rem;
-  padding: 1.25rem 1.5rem 1rem;
+  gap: 0.85rem;
+  padding: 1rem 1.2rem 0.85rem;
   border-bottom: 1px solid var(--border-light);
 }
 
@@ -1154,8 +1793,8 @@ async function sendChat() {
 .chapter-dialog__meta {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.75rem;
-  padding: 0.875rem 1.5rem;
+  gap: 0.65rem;
+  padding: 0.8rem 1.2rem;
   border-bottom: 1px solid var(--border-light);
   color: var(--text-secondary);
   font-size: 0.875rem;
@@ -1163,7 +1802,7 @@ async function sendChat() {
 
 .chapter-dialog__body {
   overflow-y: auto;
-  padding: 1.5rem;
+  padding: 1.35rem 1.2rem 0;
 }
 
 .chapter-dialog__content {
@@ -1183,45 +1822,60 @@ async function sendChat() {
   white-space: pre-wrap;
   word-break: break-word;
   color: var(--text-primary);
-  font-family: inherit;
-  line-height: 1.8;
+  font-family: var(--font-display);
+  font-size: 1.08rem;
+  line-height: 1.95;
+}
+
+.chapter-dialog__caret {
+  display: inline-block;
+  width: 0.6ch;
+  margin-left: 0.08rem;
+  border-right: 2px solid rgba(221, 210, 194, 0.9);
+  animation: chapter-caret-blink 1s steps(1) infinite;
+  vertical-align: text-bottom;
+}
+
+.chapter-dialog__stream-anchor {
+  width: 100%;
+  height: 1px;
+}
+
+@keyframes chapter-caret-blink {
+  0%, 50% {
+    opacity: 1;
+  }
+
+  50.01%, 100% {
+    opacity: 0;
+  }
 }
 
 /* Chat Dialog */
-.dialog-overlay {
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  background: rgba(0, 0, 0, 0.5);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 1000;
-}
-
 .chat-dialog {
-  background: var(--bg-primary);
-  border-radius: var(--radius-lg);
-  width: 90%;
-  max-width: 600px;
+  width: min(680px, 92vw);
   height: 80vh;
   display: flex;
   flex-direction: column;
+}
+
+.chat-panel {
+  width: 100%;
+  min-height: 420px;
+  height: 520px;
 }
 
 .chat-header {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 1rem 1.5rem;
+  padding: 0.9rem 1.2rem;
   border-bottom: 1px solid var(--border-light);
 }
 
 .chat-header h2 {
   margin: 0;
-  font-size: 1.25rem;
+  font-size: 1.08rem;
 }
 
 .btn-close {
@@ -1235,55 +1889,52 @@ async function sendChat() {
 .chat-messages {
   flex: 1;
   overflow-y: auto;
-  padding: 1rem;
+  padding: 0.9rem;
   display: flex;
   flex-direction: column;
-  gap: 1rem;
+  gap: 0.8rem;
 }
 
 .message {
-  max-width: 80%;
-  padding: 0.75rem 1rem;
-  border-radius: var(--radius-md);
+  max-width: 72%;
+  padding: 0.65rem 0.9rem;
+  border-radius: 0.95rem;
+  line-height: 1.7;
 }
 
 .message.user {
   align-self: flex-end;
-  background: var(--color-primary);
-  color: white;
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text-primary);
+  border: 1px solid rgba(255, 255, 255, 0.08);
 }
 
 .message.agent {
   align-self: flex-start;
-  background: var(--bg-tertiary);
+  background: rgba(255, 255, 255, 0.03);
   color: var(--text-primary);
 }
 
 .chat-input {
-  padding: 1rem;
+  padding: 0.85rem;
   border-top: 1px solid var(--border-light);
   display: flex;
-  gap: 0.5rem;
+  gap: 0.45rem;
 }
 
 .chat-input textarea {
   flex: 1;
-  padding: 0.75rem;
-  border: 1px solid var(--border-light);
-  border-radius: var(--radius-md);
   resize: none;
   font-family: inherit;
-  background: var(--bg-primary);
-  color: var(--text-primary);
 }
 
 .btn-send {
-  padding: 0.75rem 1.5rem;
-  background: var(--color-primary);
-  color: white;
-  border: none;
-  border-radius: var(--radius-md);
+  padding: 0.78rem 1.1rem;
+  background: var(--accent-gold);
+  color: #111418;
+  border-radius: 999px;
   cursor: pointer;
+  font-weight: 700;
 }
 
 .btn-send:disabled {
@@ -1293,7 +1944,7 @@ async function sendChat() {
 
 .loading, .empty-state {
   text-align: center;
-  padding: 3rem;
+  padding: 2.2rem 1rem;
   color: var(--text-secondary);
 }
 
@@ -1304,22 +1955,55 @@ async function sendChat() {
 }
 
 .workflow-alert {
-  margin: var(--spacing-md) 0;
   padding: var(--spacing-md);
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-xl);
   border: 1px solid var(--border-light);
+  border-left-width: 3px;
+  max-width: 100%;
 }
 .workflow-alert--failed {
-  background: #fef2f2;
-  border-color: var(--color-error);
+  background: rgba(255, 255, 255, 0.02);
+  border-color: rgba(201, 149, 153, 0.24);
 }
 .workflow-alert--paused {
-  background: #fffbeb;
-  border-color: var(--color-warning);
+  background: rgba(255, 255, 255, 0.02);
+  border-color: rgba(208, 192, 161, 0.24);
 }
 .workflow-alert--rollback {
-  background: #fffbeb;
-  border-color: var(--color-warning);
+  background: rgba(255, 255, 255, 0.02);
+  border-color: rgba(158, 178, 200, 0.22);
+}
+
+@media (max-width: 980px) {
+  .project-workbench {
+    grid-template-columns: 1fr;
+  }
+
+  .editor-sidebar {
+    position: static;
+  }
+
+  .editor-main__surface {
+    min-height: 0;
+  }
+
+  .project-header {
+    flex-direction: column;
+  }
+
+  .agent-status__header,
+  .agent-history__header,
+  .agent-history__item {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .header-actions,
+  .project-meta,
+  .outline-meta,
+  .chapter-info {
+    flex-wrap: wrap;
+  }
 }
 .workflow-alert__header {
   display: flex;
