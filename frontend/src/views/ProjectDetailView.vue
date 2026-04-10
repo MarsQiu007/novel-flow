@@ -444,24 +444,24 @@ const showChapterDialog = ref(false)
 
 const CHARACTER_TYPE_ORDER = [
   { key: 'protagonist', label: '🎭 主角', icon: '⭐' },
-  { key: 'main', label: '🌟 核心角色', icon: '💫' },
-  { key: 'supporting', label: '👥 重要配角', icon: '👤' },
-  { key: 'minor', label: '📜 次要角色', icon: '📖' },
-  { key: 'antagonist', label: '👿 反派角色', icon: '⚡' },
-  { key: 'mentor', label: '🎓 导师角色', icon: '📚' },
+  { key: 'mentor', label: '🎓 导师', icon: '📚' },
   { key: 'love_interest', label: '💕 感情线', icon: '❤️' },
   { key: 'rival', label: '⚔️ 对手', icon: '🗡️' },
+  { key: 'friend', label: '🤝 好友', icon: '👥' },
+  { key: 'main', label: '🌟 核心角色', icon: '💫' },
+  { key: 'supporting', label: '📜 配角', icon: '👤' },
+  { key: 'antagonist', label: '👿 反派', icon: '⚡' },
 ]
 
 const characterTypeLabels: Record<string, string> = {
   protagonist: '主角',
-  main: '核心角色',
-  supporting: '重要配角',
-  minor: '次要角色',
-  antagonist: '反派角色',
   mentor: '导师角色',
   love_interest: '感情线角色',
   rival: '对手角色',
+  friend: '好友角色',
+  main: '核心角色',
+  supporting: '配角',
+  antagonist: '反派角色',
 }
 
 const groupedCharacters = computed(() => {
