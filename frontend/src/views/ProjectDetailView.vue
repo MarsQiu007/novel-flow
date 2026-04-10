@@ -57,7 +57,247 @@
           </div>
 
           <div class="manuscript-stage__body">
-            <div v-if="showChapterDialog" class="chapter-dialog chapter-dialog--inline">
+            <div v-if="activeTab === 'agents'" class="agent-main-panel">
+              <div class="agent-status agent-status--main">
+                <div class="agent-status__header">
+                  <div>
+                    <h2>🤖 Agent 执行总览</h2>
+                    <p>左侧主面板承载完整流程图，右侧只保留辅助状态，阅读路径更稳定。</p>
+                  </div>
+                  <span v-if="workflowState" class="agent-status__step">步骤 {{ workflowState.currentStep }}/8</span>
+                </div>
+
+                <div v-if="!workflowState && agents.length === 0 && !workflowOverview" class="empty-state">
+                  <p>等待 Agent 启动...</p>
+                </div>
+
+                <div v-else class="agent-dashboard agent-dashboard--main">
+                  <div class="agent-dashboard__rail">
+                    <section class="agent-card agent-card--section">
+                      <div class="agent-history__header">
+                        <strong>运行中节点</strong>
+                        <span>{{ runningWorkflowNodes.length }} 个节点</span>
+                      </div>
+
+                      <div v-if="runningWorkflowNodes.length" class="agent-running-list">
+                        <article v-for="node in runningWorkflowNodes" :key="`main-running-${node.nodeId}`" class="agent-running-item">
+                          <div class="agent-running-item__top">
+                            <div>
+                              <strong>{{ node.label }}</strong>
+                              <p>{{ node.hint }}</p>
+                            </div>
+                            <span :class="['status-badge', node.status]">{{ getNodeStatusLabel(node.status) }}</span>
+                          </div>
+
+                          <div class="agent-progress agent-progress--compact">
+                            <div class="progress-bar">
+                              <div class="progress-fill" :style="{ width: `${node.progress}%` }"></div>
+                            </div>
+                            <span class="progress-text">{{ node.progress }}%</span>
+                          </div>
+
+                          <div class="agent-running-item__meta">
+                            <span>节点 {{ node.nodeId }}</span>
+                            <span>步骤 {{ node.step }}</span>
+                            <span>已调用 {{ node.callCount }} 次</span>
+                          </div>
+                        </article>
+                      </div>
+
+                      <p v-else class="agent-empty-hint">当前没有运行中的节点，下一次状态推送到达后会自动更新。</p>
+                    </section>
+
+                    <section class="agent-card agent-card--section workflow-rail-card">
+                      <div class="agent-history__header">
+                        <strong>流程图</strong>
+                        <span>{{ completedNodeCount }}/{{ workflowNodes.length }} 节点完成</span>
+                      </div>
+
+                      <div class="workflow-overview__stats">
+                        <div class="workflow-overview__stat">
+                          <span class="workflow-overview__label">总调用次数</span>
+                          <strong class="workflow-overview__value">{{ workflowOverview?.totalIterations ?? totalNodeCalls }}</strong>
+                        </div>
+                        <div class="workflow-overview__stat">
+                          <span class="workflow-overview__label">回滚次数</span>
+                          <strong class="workflow-overview__value">{{ workflowOverview?.rollbackCount ?? 0 }}</strong>
+                        </div>
+                        <div class="workflow-overview__stat">
+                          <span class="workflow-overview__label">整体进度</span>
+                          <strong class="workflow-overview__value">{{ workflowState?.progress ?? workflowOverview?.progress ?? 0 }}%</strong>
+                        </div>
+                      </div>
+
+                      <div class="workflow-stage-legend">
+                        <span v-for="group in workflowNodeGroups" :key="`legend-${group.key}`" class="workflow-stage-chip">
+                          <strong>{{ group.label }}</strong>
+                          <span>{{ group.description }}</span>
+                        </span>
+                      </div>
+
+                      <div class="workflow-graph workflow-graph--grid">
+                        <article
+                          v-for="(node, index) in workflowNodes"
+                          :key="`main-${node.nodeId}`"
+                          :class="['workflow-node', 'workflow-node--grid', `workflow-node--${node.status}`, { 'workflow-node--current': node.isCurrent }]"
+                        >
+                          <div class="workflow-node__anchor"></div>
+
+                          <div class="workflow-node__top">
+                            <div class="workflow-node__title">
+                              <span class="workflow-node__index">{{ node.nodeId }}</span>
+                              <div>
+                                <span class="workflow-node__stage">{{ workflowStageMeta[node.stage].label }}</span>
+                                <strong>{{ node.label }}</strong>
+                                <p>{{ node.hint }}</p>
+                              </div>
+                            </div>
+                            <span :class="['status-badge', node.status]">{{ getNodeStatusLabel(node.status) }}</span>
+                          </div>
+
+                          <div class="agent-progress agent-progress--compact">
+                            <div class="progress-bar">
+                              <div class="progress-fill" :style="{ width: `${node.progress}%` }"></div>
+                            </div>
+                            <span class="progress-text">{{ node.progress }}%</span>
+                          </div>
+
+                          <div class="workflow-node__meta">
+                            <span>步骤 {{ node.step }}</span>
+                            <span>已调用 {{ node.callCount }} 次</span>
+                          </div>
+
+                          <div v-if="index < workflowNodes.length - 1" class="workflow-node__flow workflow-node__flow--grid">
+                            <span
+                              :class="[
+                                'workflow-node__connector',
+                                'workflow-node__connector--grid',
+                                { 'workflow-node__connector--active': node.callCount > 0 || node.isCurrent },
+                              ]"
+                            >
+                              {{ index % 2 === 0 ? '→' : '↙' }}
+                            </span>
+                          </div>
+                        </article>
+                      </div>
+                    </section>
+                  </div>
+
+                  <section class="agent-card agent-card--current">
+                    <template v-if="currentAgentNode">
+                      <div class="agent-header">
+                        <div>
+                          <h3>{{ currentAgentPanelTitle }}</h3>
+                          <p class="agent-current__hint">{{ currentAgentNode.hint }}</p>
+                        </div>
+                        <span :class="['status-badge', currentAgentNode.status]">{{ getNodeStatusLabel(currentAgentNode.status) }}</span>
+                      </div>
+
+                      <div class="agent-focus__hero">
+                        <strong>{{ currentAgentNode.label }}</strong>
+                        <span>节点 {{ currentAgentNode.nodeId }} · 步骤 {{ currentAgentNode.step }}</span>
+                      </div>
+
+                      <div class="agent-progress agent-progress--current">
+                        <div class="progress-bar">
+                          <div class="progress-fill" :style="{ width: `${currentAgentNode.progress}%` }"></div>
+                        </div>
+                        <span class="progress-text">{{ currentAgentNode.progress }}%</span>
+                      </div>
+
+                      <div class="agent-focus__metrics">
+                        <div class="agent-focus__metric">
+                          <span>调用次数</span>
+                          <strong>{{ currentAgentNode.callCount }}</strong>
+                        </div>
+                        <div class="agent-focus__metric">
+                          <span>整体进度</span>
+                          <strong>{{ workflowState?.progress ?? workflowOverview?.progress ?? currentAgentNode.progress }}%</strong>
+                        </div>
+                        <div class="agent-focus__metric">
+                          <span>最近更新</span>
+                          <strong>{{ currentWorkflowUpdatedLabel }}</strong>
+                        </div>
+                        <div class="agent-focus__metric">
+                          <span>质量分</span>
+                          <strong>{{ currentAgent?.qualityScore ?? workflowOverview?.lastQualityScore ?? '—' }}</strong>
+                        </div>
+                      </div>
+
+                      <p v-if="workflowState?.reason" class="agent-focus__reason">{{ workflowState.reason }}</p>
+
+                      <div v-if="workflowState?.validationIssues?.length" class="agent-history">
+                        <div class="agent-history__header">
+                          <strong>校验反馈</strong>
+                          <span>{{ workflowState.validationIssues.length }} 条</span>
+                        </div>
+                        <ul class="workflow-alert__issues">
+                          <li v-for="(issue, idx) in workflowState.validationIssues" :key="`main-validation-${idx}`">{{ issue }}</li>
+                        </ul>
+                      </div>
+
+                      <div v-if="recentWorkflowNodes.length" class="agent-history">
+                        <div class="agent-history__header">
+                          <strong>最近经过的节点</strong>
+                          <span>帮助判断上下游关系</span>
+                        </div>
+                        <div class="agent-history__list">
+                          <div v-for="node in recentWorkflowNodes" :key="`main-recent-${node.nodeId}`" class="agent-history__item">
+                            <div>
+                              <strong>{{ node.label }}</strong>
+                              <p>节点 {{ node.nodeId }} · 已调用 {{ node.callCount }} 次</p>
+                            </div>
+                            <span :class="['status-badge', node.status]">{{ getNodeStatusLabel(node.status) }}</span>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div v-if="upcomingWorkflowNodes.length" class="agent-queue">
+                        <div class="agent-history__header">
+                          <strong>后续节点</strong>
+                          <span>当前 Agent 完成后继续推进</span>
+                        </div>
+                        <div class="agent-queue__chips">
+                          <span v-for="node in upcomingWorkflowNodes" :key="`main-next-${node.nodeId}`" class="agent-queue__chip">
+                            {{ node.nodeId }} · {{ node.label }}
+                          </span>
+                        </div>
+                      </div>
+                    </template>
+
+                    <div v-else class="empty-state">
+                      <p>当前还没有可以聚焦的 Agent。</p>
+                    </div>
+                  </section>
+                </div>
+              </div>
+            </div>
+
+            <div v-else-if="activeTab === 'characters'" class="character-main-panel">
+              <div v-if="showCharactersLoading" class="loading">人物加载中...</div>
+              <div v-else-if="selectedCharacter" class="character-detail panel-surface">
+                <div class="character-detail__header">
+                  <div>
+                    <p class="character-detail__eyebrow">人物卡片</p>
+                    <h2>{{ selectedCharacter.name }}</h2>
+                    <p class="character-detail__type">{{ getCharacterTypeLabel(selectedCharacter.characterType) }}</p>
+                  </div>
+                  <span v-if="selectedCharacter.qualityScore" class="character-detail__quality">
+                    质量 {{ selectedCharacter.qualityScore }}/100
+                  </span>
+                </div>
+
+                <div class="character-detail__body editor-copy">
+                  <p>{{ selectedCharacter.profile }}</p>
+                </div>
+              </div>
+              <div v-else class="manuscript-empty editor-copy">
+                <p class="manuscript-empty__lead">当前还没有可展示的人物卡片。</p>
+                <p>右侧人物列表加载完成后，点击任意角色即可在这里查看完整信息。</p>
+              </div>
+            </div>
+
+            <div v-else-if="showChapterDialog" class="chapter-dialog chapter-dialog--inline">
               <div class="chapter-dialog__header">
                 <div>
                   <p v-if="selectedChapter" class="chapter-dialog__eyebrow">
@@ -187,30 +427,55 @@
             </button>
           </div>
 
-          <div v-if="activeTab === 'agents'" class="tab-content panel-surface tool-panel tool-surface editor-sidebar__panel">
-            <div class="agent-status">
-              <h2>🤖 Agent 执行状态</h2>
-              <div v-if="agents.length === 0" class="empty-state">
-                <p>等待 Agent 启动...</p>
+          <div v-if="activeTab === 'agents'" class="tab-content panel-surface tool-panel tool-surface editor-sidebar__panel agent-sidebar-panel">
+            <div class="agent-status agent-status--sidebar">
+              <div class="agent-history__header">
+                <strong>当前 Agent</strong>
+                <span>{{ currentAgentNode ? '聚焦执行体' : '等待启动' }}</span>
               </div>
-              <div v-else class="agent-list">
-                <div v-for="agent in agents" :key="agent.name" class="agent-card">
+
+              <template v-if="currentAgentNode">
+                <div class="agent-card agent-card--current agent-card--sidebar-focus">
                   <div class="agent-header">
-                    <h3>{{ getAgentLabel(agent.name) }}</h3>
-                    <span :class="['status-badge', agent.status]">
-                      {{ getStatusLabel(agent.status) }}
-                    </span>
-                  </div>
-                  <div class="agent-progress">
-                    <div class="progress-bar">
-                      <div class="progress-fill" :style="{ width: `${agent.progress}%` }"></div>
+                    <div>
+                      <h3>{{ currentAgentNode.label }}</h3>
+                      <p class="agent-current__hint">{{ currentAgentNode.hint }}</p>
                     </div>
-                    <span class="progress-text">{{ agent.progress }}%</span>
+                    <span :class="['status-badge', currentAgentNode.status]">{{ getNodeStatusLabel(currentAgentNode.status) }}</span>
                   </div>
-                  <div v-if="agent.qualityScore" class="quality-score">
-                    质量分数: <strong>{{ agent.qualityScore }}/100</strong>
+
+                  <div class="agent-progress agent-progress--current">
+                    <div class="progress-bar">
+                      <div class="progress-fill" :style="{ width: `${currentAgentNode.progress}%` }"></div>
+                    </div>
+                    <span class="progress-text">{{ currentAgentNode.progress }}%</span>
+                  </div>
+
+                  <div class="agent-focus__metrics agent-focus__metrics--sidebar">
+                    <div class="agent-focus__metric">
+                      <span>调用次数</span>
+                      <strong>{{ currentAgentNode.callCount }}</strong>
+                    </div>
+                    <div class="agent-focus__metric">
+                      <span>最近更新</span>
+                      <strong>{{ currentWorkflowUpdatedLabel }}</strong>
+                    </div>
                   </div>
                 </div>
+
+                <div v-if="workflowState?.validationIssues?.length" class="agent-history">
+                  <div class="agent-history__header">
+                    <strong>校验反馈</strong>
+                    <span>{{ workflowState.validationIssues.length }} 条</span>
+                  </div>
+                  <ul class="workflow-alert__issues">
+                    <li v-for="(issue, idx) in workflowState.validationIssues" :key="`sidebar-validation-${idx}`">{{ issue }}</li>
+                  </ul>
+                </div>
+              </template>
+
+              <div v-else class="empty-state">
+                <p>当前没有可展示的 Agent，左侧主面板会在流程启动后展示完整流程图。</p>
               </div>
             </div>
           </div>
@@ -282,7 +547,12 @@
                   <div 
                     v-for="char in group.characters" 
                     :key="char.id" 
-                    class="character-card character-card--compact"
+                    :class="['character-card', 'character-card--compact', { 'character-card--active': selectedCharacter?.id === char.id }]"
+                    role="button"
+                    tabindex="0"
+                    @click="selectCharacter(char)"
+                    @keydown.enter.prevent="selectCharacter(char)"
+                    @keydown.space.prevent="selectCharacter(char)"
                   >
                     <h4 class="character-card__name">{{ char.name }}</h4>
                     <p class="character-card__profile">{{ truncateText(char.profile, 120) }}</p>
@@ -369,9 +639,9 @@ import { useRoute, useRouter } from 'vue-router'
 import { useProjectStore } from '@/stores/project'
 import { useAgentStore, type WorkflowStatus } from '@/stores/agent'
 import { api, ApiError } from '@/utils/api'
-import { getAgentLabel, getWorkflowStepLabel } from '@/utils/workflow'
+import { getAgentLabel, getAgentNameForStep, getWorkflowStepLabel } from '@/utils/workflow'
 import { renderMarkdown, truncateMarkdown } from '@/utils/markdown'
-import type { Project, Outline, Character, Chapter, ChapterContent } from '@/types'
+import type { Project, Outline, Character, Chapter, ChapterContent, WorkflowNodeId } from '@/types'
 
 const route = useRoute()
 const router = useRouter()
@@ -433,6 +703,142 @@ const tabs = [
   { id: 'characters', label: '👥 人物' },
   { id: 'chapters', label: '📚 章节' }
 ]
+
+type WorkflowOverview = {
+  projectId: number
+  currentStep: string
+  currentStepNumber: number
+  status: string
+  completedSteps: string[]
+  progress: number
+  totalIterations: number
+  rollbackCount: number
+  lastQualityScore: number | null
+  lastUpdated: number | null
+}
+
+type WorkflowStageKey = 'book' | 'volume' | 'chapter'
+
+type WorkflowPanelNodeStatus = 'pending' | 'running' | 'completed' | 'failed' | 'paused' | 'rollback'
+
+type WorkflowPanelNode = {
+  nodeId: WorkflowNodeId
+  step: number
+  stage: WorkflowStageKey
+  agentName: string
+  label: string
+  hint: string
+  progress: number
+  callCount: number
+  status: WorkflowPanelNodeStatus
+  isCurrent: boolean
+  isRunning: boolean
+}
+
+const workflowOverview = ref<WorkflowOverview | null>(null)
+
+const workflowNodeBlueprints: Array<Omit<WorkflowPanelNode, 'progress' | 'callCount' | 'status' | 'isCurrent' | 'isRunning'>> = [
+  { nodeId: 'A', step: 1, stage: 'book', agentName: getAgentNameForStep(1), label: getAgentLabel(getAgentNameForStep(1)), hint: '生成主线与最初的大纲骨架。' },
+  { nodeId: 'B', step: 2, stage: 'book', agentName: getAgentNameForStep(2), label: getAgentLabel(getAgentNameForStep(2)), hint: '建立阵营关系和核心冲突。' },
+  { nodeId: 'C', step: 3, stage: 'book', agentName: getAgentNameForStep(3), label: getAgentLabel(getAgentNameForStep(3)), hint: '补齐主要角色与人物弧线。' },
+  { nodeId: 'D', step: 4, stage: 'volume', agentName: getAgentNameForStep(4), label: getAgentLabel(getAgentNameForStep(4)), hint: '规划卷级结构和阶段节奏。' },
+  { nodeId: 'E', step: 5, stage: 'chapter', agentName: getAgentNameForStep(5), label: getAgentLabel(getAgentNameForStep(5)), hint: '拆出章节目标与情节节点。' },
+  { nodeId: 'F', step: 6, stage: 'chapter', agentName: getAgentNameForStep(6), label: getAgentLabel(getAgentNameForStep(6)), hint: '刷新世界设定，避免上下文漂移。' },
+  { nodeId: 'G', step: 7, stage: 'chapter', agentName: getAgentNameForStep(7), label: getAgentLabel(getAgentNameForStep(7)), hint: '校准人物状态和行为一致性。' },
+  { nodeId: 'H', step: 8, stage: 'chapter', agentName: getAgentNameForStep(8), label: getAgentLabel(getAgentNameForStep(8)), hint: '输出正文并完成当前章节创作。' },
+]
+
+const workflowStageMeta: Record<WorkflowStageKey, { label: string; description: string }> = {
+  book: { label: '全书搭建', description: '先把故事骨架、世界与角色立住。' },
+  volume: { label: '卷级编排', description: '把宏观结构拆成卷级推进。' },
+  chapter: { label: '章节落地', description: '在章节循环里持续生成并修正正文。' },
+}
+
+const completedStepCounts = computed<Record<string, number>>(() => {
+  return (workflowOverview.value?.completedSteps ?? []).reduce<Record<string, number>>((counts, nodeId) => {
+    counts[nodeId] = (counts[nodeId] ?? 0) + 1
+    return counts
+  }, {})
+})
+
+const workflowNodes = computed<WorkflowPanelNode[]>(() => {
+  const currentStep = workflowState.value?.currentStep ?? workflowOverview.value?.currentStepNumber ?? 0
+
+  return workflowNodeBlueprints.map((node) => {
+    const agent = agents.value.find((item) => item.name === node.agentName)
+    const isCurrent = currentStep === node.step
+    const status = resolveWorkflowNodeStatus(node, isCurrent, agent?.status)
+    const progress = resolveWorkflowNodeProgress(node, status, agent?.progress)
+    const callCount = resolveWorkflowNodeCallCount(node, isCurrent, !!agent)
+
+    return {
+      ...node,
+      progress,
+      callCount,
+      status,
+      isCurrent,
+      isRunning: status === 'running',
+    }
+  })
+})
+
+const workflowNodeGroups = computed(() => {
+  const order: WorkflowStageKey[] = ['book', 'volume', 'chapter']
+
+  return order.map((key) => ({
+    key,
+    ...workflowStageMeta[key],
+    nodes: workflowNodes.value.filter((node) => node.stage === key),
+  }))
+})
+
+const runningWorkflowNodes = computed(() => workflowNodes.value.filter((node) => node.isRunning))
+const completedNodeCount = computed(() => workflowNodes.value.filter((node) => node.status === 'completed').length)
+const totalNodeCalls = computed(() => workflowNodes.value.reduce((sum, node) => sum + node.callCount, 0))
+
+const currentAgentNode = computed(() => {
+  return runningWorkflowNodes.value[0]
+    ?? workflowNodes.value.find((node) => node.isCurrent)
+    ?? workflowNodes.value.filter((node) => node.callCount > 0).slice(-1)[0]
+    ?? null
+})
+
+const currentAgent = computed(() => {
+  if (!currentAgentNode.value) {
+    return null
+  }
+
+  return agents.value.find((agent) => agent.name === currentAgentNode.value?.agentName) ?? null
+})
+
+const currentAgentPanelTitle = computed(() => {
+  const status = currentAgentNode.value?.status
+
+  if (status === 'running') return '当前运行 Agent'
+  if (status === 'paused') return '当前暂停 Agent'
+  if (status === 'rollback') return '当前回滚节点'
+  if (status === 'failed') return '当前异常节点'
+  if (status === 'completed') return '最近完成节点'
+
+  return '当前焦点 Agent'
+})
+
+const recentWorkflowNodes = computed(() => {
+  return workflowNodes.value
+    .filter((node) => node.callCount > 0 && !node.isCurrent)
+    .slice(-3)
+    .reverse()
+})
+
+const upcomingWorkflowNodes = computed(() => {
+  const currentStep = currentAgentNode.value?.step ?? workflowState.value?.currentStep ?? 0
+  return workflowNodes.value.filter((node) => node.step > currentStep).slice(0, 3)
+})
+
+const currentWorkflowUpdatedLabel = computed(() => {
+  const updatedAt = workflowState.value?.updatedAt ?? workflowOverview.value?.lastUpdated
+  return updatedAt ? formatDateTime(updatedAt) : '等待更新'
+})
 
 const outline = ref<Outline | null>(null)
 const characters = ref<Character[]>([])
@@ -498,6 +904,7 @@ const groupedCharacters = computed(() => {
 })
 const selectedChapter = ref<Chapter | null>(null)
 const selectedChapterContent = ref<ChapterContent | null>(null)
+const selectedCharacter = ref<Character | null>(null)
 const loadingChapterContent = ref(false)
 const chapterContentError = ref('')
 const outlinePending = ref(false)
@@ -591,6 +998,79 @@ let chapterRefreshTimer: ReturnType<typeof setTimeout> | null = null
 let chapterStreamFlushTimer: ReturnType<typeof setTimeout> | null = null
 let registeredSocket: { on: Function; off: Function } | null = null
 
+function resolveWorkflowNodeStatus(
+  node: Pick<WorkflowPanelNode, 'nodeId'>,
+  isCurrent: boolean,
+  agentStatus?: 'idle' | 'running' | 'completed' | 'failed',
+): WorkflowPanelNodeStatus {
+  const currentStatus = workflowState.value?.status
+  const completedCount = completedStepCounts.value[node.nodeId] ?? 0
+
+  if (isCurrent && currentStatus && currentStatus !== 'connected' && currentStatus !== 'pending') {
+    return currentStatus
+  }
+
+  if (agentStatus === 'running') return 'running'
+  if (agentStatus === 'failed') return 'failed'
+  if (completedCount > 0 || agentStatus === 'completed') return 'completed'
+  return 'pending'
+}
+
+function resolveWorkflowNodeProgress(
+  node: Pick<WorkflowPanelNode, 'step'>,
+  status: WorkflowPanelNodeStatus,
+  agentProgress?: number,
+): number {
+  if (typeof agentProgress === 'number') {
+    return Math.max(0, Math.min(100, Math.round(agentProgress)))
+  }
+
+  if (status === 'completed') {
+    return 100
+  }
+
+  if (workflowState.value?.currentStep === node.step) {
+    return Math.max(0, Math.min(100, Math.round(workflowState.value.progress ?? 0)))
+  }
+
+  return 0
+}
+
+function resolveWorkflowNodeCallCount(
+  node: Pick<WorkflowPanelNode, 'nodeId'>,
+  isCurrent: boolean,
+  hasAgentState: boolean,
+): number {
+  const completedCount = completedStepCounts.value[node.nodeId] ?? 0
+  const currentStatus = workflowState.value?.status
+  const isActiveCurrent = isCurrent && !!currentStatus && currentStatus !== 'connected' && currentStatus !== 'pending' && currentStatus !== 'completed'
+
+  if (isActiveCurrent) {
+    return Math.max(1, completedCount + 1)
+  }
+
+  if (completedCount > 0) {
+    return completedCount
+  }
+
+  return hasAgentState ? 1 : 0
+}
+
+async function loadWorkflowOverview(projectId: number) {
+  try {
+    workflowOverview.value = await api.get(`/api/novels/${projectId}/status`, {
+      silentErrorStatuses: [404],
+    }) as WorkflowOverview
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) {
+      workflowOverview.value = null
+      return
+    }
+
+    console.error('Failed to load workflow overview:', error)
+  }
+}
+
 type ChatChunkPayload = {
   projectId: number
   streamId: string
@@ -654,11 +1134,19 @@ function scheduleChapterStreamFlush() {
 }
 
 const manuscriptEyebrow = computed(() => {
-  if (showChapterDialog.value && selectedChapter.value) {
+  if (activeTab.value === 'agents') {
+    return '流程驾驶舱'
+  }
+
+  if (activeTab.value === 'characters' && selectedCharacter.value) {
+    return '人物卡片'
+  }
+
+  if (activeTab.value === 'chapters' && selectedChapter.value) {
     return '当前章节正文'
   }
 
-  if (outline.value) {
+  if (activeTab.value === 'outline' && outline.value) {
     return '故事主稿视图'
   }
 
@@ -666,11 +1154,19 @@ const manuscriptEyebrow = computed(() => {
 })
 
 const manuscriptTitle = computed(() => {
-  if (showChapterDialog.value && selectedChapter.value) {
+  if (activeTab.value === 'agents') {
+    return 'Agent 状态面板'
+  }
+
+  if (activeTab.value === 'characters' && selectedCharacter.value) {
+    return selectedCharacter.value.name
+  }
+
+  if (activeTab.value === 'chapters' && selectedChapter.value) {
     return selectedChapter.value.name
   }
 
-  if (outline.value) {
+  if (activeTab.value === 'outline' && outline.value) {
     return '故事大纲'
   }
 
@@ -678,15 +1174,35 @@ const manuscriptTitle = computed(() => {
 })
 
 const manuscriptDescription = computed(() => {
-  if (showChapterDialog.value && selectedChapter.value) {
+  if (activeTab.value === 'agents') {
+    return '完整流程图放在左侧主面板，右侧只保留辅助状态与操作入口。'
+  }
+
+  if (activeTab.value === 'characters' && selectedCharacter.value) {
+    return '人物详情稳定停留在左侧，右侧列表只负责切换和快速浏览。'
+  }
+
+  if (activeTab.value === 'chapters' && selectedChapter.value) {
     return '章节正文在左侧持续展开，阅读与切换章节不再被弹窗打断。'
   }
 
-  if (outline.value) {
+  if (activeTab.value === 'outline' && outline.value) {
     return '先用完整大纲稳定主视图，让章节、人物与 Agent 状态退到侧边工具栏。'
   }
 
-  return '当章节生成完成后，从右侧章节面板点开，即可在这里进入连续阅读。'
+  if (activeTab.value === 'chapters') {
+    return '在右侧选择章节后，左侧会展示正文或当前生成状态。'
+  }
+
+  if (activeTab.value === 'characters') {
+    return '在右侧选择人物后，左侧会展示完整人物卡片。'
+  }
+
+  if (activeTab.value === 'outline') {
+    return '右侧显示导航摘要，左侧保留完整大纲正文。'
+  }
+
+  return '右侧区域负责导航和切换，左侧主面板始终承载当前标签页的核心内容。'
 })
 
 onMounted(async () => {
@@ -701,6 +1217,8 @@ onMounted(async () => {
   } catch (error) {
     console.error('Failed to fetch project:', error)
   }
+
+  void loadWorkflowOverview(projectId)
 
   const initialWorkflow = workflowState.value
   agentStore.syncAgentsFromWorkflow(initialWorkflow)
@@ -727,6 +1245,7 @@ onUnmounted(() => {
   unregisterStreamingListeners()
   agentStore.leaveProject()
   agentStore.resetAgents()
+  workflowOverview.value = null
 })
 
 watch(() => agentStore.socket, (socket) => {
@@ -738,6 +1257,14 @@ watch(isOutlineReady, (ready) => {
     void loadOutline(projectId)
   }
 })
+
+watch(
+  () => [workflowState.value?.currentStep, workflowState.value?.status, workflowState.value?.nodeId] as const,
+  () => {
+    void loadWorkflowOverview(projectId)
+  },
+  { immediate: true },
+)
 
 watch(workflowState, async (state, previous) => {
   if (!state || state.projectId !== projectId) {
@@ -758,6 +1285,7 @@ watch(workflowState, async (state, previous) => {
   }
 
   agentStore.syncAgentsFromWorkflow(state)
+  void loadWorkflowOverview(projectId)
 
   outlinePending.value = !outline.value && isOutlinePendingStatus(state.status)
 
@@ -852,11 +1380,23 @@ async function loadCharacters(projectId: number) {
   loadingCharacters.value = true
   try {
     characters.value = await api.get(`/api/projects/${projectId}/characters`)
+
+    if (!characters.value.length) {
+      selectedCharacter.value = null
+      return
+    }
+
+    const preserved = selectedCharacter.value
+      ? characters.value.find((character) => character.id === selectedCharacter.value?.id) || null
+      : null
+
+    selectedCharacter.value = preserved || characters.value[0]
   } catch (error: any) {
     if (error instanceof ApiError && error.status === 404) {
       if (characters.value.length === 0) {
-      characters.value = []
+        characters.value = []
       }
+      selectedCharacter.value = null
     } else {
       console.error('Failed to load characters:', error)
     }
@@ -865,12 +1405,31 @@ async function loadCharacters(projectId: number) {
   }
 }
 
+function selectCharacter(character: Character) {
+  selectedCharacter.value = character
+}
+
 async function loadChapters(projectId: number) {
   loadingChapters.value = true
   try {
     const nextChapters = await api.get(`/api/projects/${projectId}/chapters`) as Chapter[]
     const previousSelected = selectedChapter.value
     chapters.value = nextChapters
+
+    if (!nextChapters.length) {
+      selectedChapter.value = null
+      selectedChapterContent.value = null
+      chapterContentError.value = ''
+      showChapterDialog.value = false
+      return
+    }
+
+    const defaultChapter = previousSelected
+      ? nextChapters.find((chapter) => chapter.id === previousSelected.id) || null
+      : nextChapters[0] || null
+
+    selectedChapter.value = defaultChapter
+    showChapterDialog.value = !!defaultChapter
 
     if (previousSelected) {
       const refreshedChapter = nextChapters.find((chapter) => chapter.id === previousSelected.id) || null
@@ -887,7 +1446,15 @@ async function loadChapters(projectId: number) {
 
       if (showChapterDialog.value && refreshedChapter.status === 'completed' && (chapterBecameCompleted || wordCountChanged)) {
         void loadChapterContent(refreshedChapter.id)
+      } else if (activeTab.value === 'chapters' && refreshedChapter.status !== 'completed') {
+        selectedChapterContent.value = null
+        chapterContentError.value = '该章节还在生成中，正文生成完成后可在此查看。'
       }
+    } else if (activeTab.value === 'chapters' && defaultChapter?.status === 'completed') {
+      void loadChapterContent(defaultChapter.id)
+    } else if (activeTab.value === 'chapters' && defaultChapter) {
+      selectedChapterContent.value = null
+      chapterContentError.value = '该章节还在生成中，正文生成完成后可在此查看。'
     }
   } catch (error: any) {
     if (error instanceof ApiError && error.status === 404) {
@@ -960,19 +1527,11 @@ function goBack() {
 function scrollToOutlineSection(section: 'mainPlot' | 'worldSetting') {
   const mainContent = document.querySelector('.editor-main')
   if (!mainContent) return
-  
-  const headings = mainContent.querySelectorAll('h3')
-  let targetHeading: Element | null = null
-  
-  headings.forEach((h) => {
-    const text = h.textContent || ''
-    if (section === 'mainPlot' && text.includes('主线剧情')) {
-      targetHeading = h
-    } else if (section === 'worldSetting' && text.includes('世界观设定')) {
-      targetHeading = h
-    }
-  })
-  
+
+  const headings = Array.from(mainContent.querySelectorAll<HTMLElement>('h3'))
+  const keyword = section === 'mainPlot' ? '主线剧情' : '世界观设定'
+  const targetHeading = headings.find((heading) => (heading.textContent || '').includes(keyword))
+
   if (targetHeading) {
     targetHeading.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }
@@ -1025,6 +1584,24 @@ function getWorkflowStatusLabel(status?: string): string {
     connected: '已连接',
   }
   return labels[status || ''] || status || '未知'
+}
+
+function getCharacterTypeLabel(type?: string): string {
+  if (!type) return '未分类角色'
+  return characterTypeLabels[type] || type
+}
+
+function getNodeStatusLabel(status?: WorkflowPanelNodeStatus): string {
+  const labels: Record<WorkflowPanelNodeStatus, string> = {
+    pending: '未开始',
+    running: '执行中',
+    completed: '已完成',
+    failed: '失败',
+    paused: '已暂停',
+    rollback: '回滚中',
+  }
+
+  return status ? labels[status] : '未知'
 }
 
 async function refreshProject() {
@@ -1402,6 +1979,10 @@ async function sendChat() {
   min-height: 0;
 }
 
+.agent-main-panel {
+  height: 100%;
+}
+
 .manuscript-empty {
   max-width: 60ch;
   margin: 0 auto;
@@ -1564,8 +2145,41 @@ async function sendChat() {
   gap: 0.8rem;
 }
 
+.agent-dashboard {
+  display: grid;
+  grid-template-columns: minmax(0, 1.18fr) minmax(280px, 0.92fr);
+  gap: 1rem;
+  align-items: start;
+}
+
+.agent-dashboard--main {
+  grid-template-columns: minmax(0, 1.32fr) minmax(300px, 0.78fr);
+}
+
+.agent-status--main {
+  height: 100%;
+}
+
+.agent-status--sidebar {
+  gap: 0.8rem;
+}
+
+.agent-sidebar-panel {
+  min-height: 0;
+}
+
+.agent-dashboard__rail {
+  display: grid;
+  gap: 1rem;
+}
+
 .agent-list--stacked {
   gap: 1rem;
+}
+
+.agent-card--section {
+  display: grid;
+  gap: 0.85rem;
 }
 
 .agent-section-label {
@@ -1588,14 +2202,85 @@ async function sendChat() {
   background: rgba(255, 255, 255, 0.03);
 }
 
+.agent-card--sidebar-focus {
+  padding: 0.9rem;
+}
+
+.agent-focus__hero {
+  display: grid;
+  gap: 0.2rem;
+  margin-bottom: 0.9rem;
+}
+
+.agent-focus__hero strong {
+  color: var(--text-primary);
+  font-size: 1.05rem;
+}
+
+.agent-focus__hero span {
+  color: var(--text-secondary);
+  font-size: 0.86rem;
+}
+
+.agent-focus__metrics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.7rem;
+  margin-bottom: 0.95rem;
+}
+
+.agent-focus__metrics--sidebar {
+  grid-template-columns: 1fr;
+  margin-bottom: 0;
+}
+
+.agent-focus__metric {
+  display: grid;
+  gap: 0.22rem;
+  padding: 0.8rem 0.85rem;
+  border-radius: 0.9rem;
+  background: rgba(255, 255, 255, 0.02);
+  border: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+.agent-focus__metric span {
+  color: var(--text-secondary);
+  font-size: 0.8rem;
+}
+
+.agent-focus__metric strong {
+  color: var(--text-primary);
+  font-size: 0.98rem;
+}
+
+.agent-focus__reason {
+  margin: 0 0 0.95rem;
+  color: var(--text-secondary);
+  line-height: 1.7;
+}
+
 .agent-current__hint {
   margin: 0 0 0.85rem;
   color: var(--text-secondary);
   line-height: 1.6;
 }
 
+.agent-empty-hint {
+  margin: 0;
+  padding: 0.85rem 0.95rem;
+  color: var(--text-secondary);
+  line-height: 1.7;
+  border-radius: 0.9rem;
+  background: rgba(255, 255, 255, 0.02);
+  border: 1px dashed rgba(255, 255, 255, 0.08);
+}
+
 .agent-progress--current {
   margin-bottom: 0.35rem;
+}
+
+.agent-progress--compact {
+  margin-bottom: 0.2rem;
 }
 
 .agent-header {
@@ -1630,6 +2315,293 @@ async function sendChat() {
 .status-badge.idle {
   background: var(--color-neutral-light);
   color: var(--color-neutral);
+}
+
+.status-badge.failed {
+  background: rgba(201, 149, 153, 0.18);
+  color: #f3b6bb;
+}
+
+.status-badge.paused {
+  background: rgba(208, 192, 161, 0.18);
+  color: #e7d3a6;
+}
+
+.status-badge.rollback {
+  background: rgba(158, 178, 200, 0.18);
+  color: #c4d7eb;
+}
+
+.agent-running-list {
+  display: grid;
+  gap: 0.7rem;
+}
+
+.agent-running-item {
+  display: grid;
+  gap: 0.55rem;
+  padding: 0.85rem 0.9rem;
+  border-radius: 0.95rem;
+  background: rgba(255, 255, 255, 0.02);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.agent-running-item__top {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  align-items: flex-start;
+}
+
+.agent-running-item__top strong {
+  color: var(--text-primary);
+}
+
+.agent-running-item__top p {
+  margin: 0.2rem 0 0;
+  color: var(--text-secondary);
+  font-size: 0.88rem;
+}
+
+.agent-running-item__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+  color: var(--text-secondary);
+  font-size: 0.82rem;
+}
+
+.workflow-overview__stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.7rem;
+}
+
+.workflow-overview__stat {
+  display: grid;
+  gap: 0.25rem;
+  padding: 0.85rem 0.9rem;
+  border-radius: 0.95rem;
+  background: rgba(255, 255, 255, 0.02);
+  border: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+.workflow-overview__label {
+  color: var(--text-secondary);
+  font-size: 0.8rem;
+}
+
+.workflow-overview__value {
+  color: var(--text-primary);
+  font-size: 1rem;
+}
+
+.workflow-graph {
+  display: grid;
+  gap: 0.95rem;
+}
+
+.workflow-graph--grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.9rem 1.25rem;
+}
+
+.workflow-stage-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.7rem;
+}
+
+.workflow-stage-chip {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  padding: 0.7rem 0.85rem;
+  border-radius: 0.95rem;
+  background: rgba(255, 255, 255, 0.02);
+  border: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+.workflow-stage-chip strong {
+  color: var(--text-primary);
+  font-size: 0.85rem;
+}
+
+.workflow-stage-chip span {
+  color: var(--text-secondary);
+  font-size: 0.78rem;
+}
+
+.workflow-stage {
+  position: relative;
+  display: grid;
+  gap: 0.8rem;
+  padding: 0.95rem 0.95rem 0.95rem 1.15rem;
+  border-radius: 1rem;
+  background: rgba(255, 255, 255, 0.015);
+  border: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+.workflow-stage::before {
+  content: '';
+  position: absolute;
+  left: 1rem;
+  top: 3.35rem;
+  bottom: 1rem;
+  width: 1px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0.02));
+}
+
+.workflow-stage__header {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.8rem;
+  align-items: flex-start;
+}
+
+.workflow-stage__header strong {
+  display: block;
+  color: var(--text-primary);
+}
+
+.workflow-stage__header p {
+  margin: 0.18rem 0 0;
+  color: var(--text-secondary);
+  font-size: 0.86rem;
+}
+
+.workflow-stage__header span {
+  color: var(--text-secondary);
+  font-size: 0.8rem;
+}
+
+.workflow-stage__nodes {
+  display: grid;
+  gap: 0.7rem;
+}
+
+.workflow-node {
+  position: relative;
+  display: grid;
+  gap: 0.6rem;
+  padding: 0.95rem 0.95rem 0.85rem 1rem;
+  margin-left: 1rem;
+  border-radius: 1rem;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  background: rgba(255, 255, 255, 0.015);
+}
+
+.workflow-node--grid {
+  margin-left: 0;
+  min-height: 210px;
+}
+
+.workflow-node--current {
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08) inset;
+}
+
+.workflow-node--running {
+  border-color: rgba(221, 185, 124, 0.28);
+  background: rgba(221, 185, 124, 0.08);
+}
+
+.workflow-node--completed {
+  border-color: rgba(125, 193, 156, 0.2);
+}
+
+.workflow-node--failed,
+.workflow-node--rollback {
+  border-color: rgba(201, 149, 153, 0.2);
+}
+
+.workflow-node--paused {
+  border-color: rgba(208, 192, 161, 0.2);
+}
+
+.workflow-node__top {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  align-items: flex-start;
+}
+
+.workflow-node__title {
+  display: flex;
+  gap: 0.75rem;
+  align-items: flex-start;
+}
+
+.workflow-node__title strong {
+  display: block;
+  color: var(--text-primary);
+}
+
+.workflow-node__stage {
+  display: inline-block;
+  margin-bottom: 0.22rem;
+  color: var(--text-tertiary);
+  font-size: 0.74rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.workflow-node__title p {
+  margin: 0.2rem 0 0;
+  color: var(--text-secondary);
+  font-size: 0.87rem;
+}
+
+.workflow-node__index {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text-primary);
+  font-size: 0.84rem;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.workflow-node__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+  color: var(--text-secondary);
+  font-size: 0.82rem;
+}
+
+.workflow-node__connector {
+  position: absolute;
+  left: -1.18rem;
+  bottom: -1.08rem;
+  width: 1.5rem;
+  height: 1.5rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: rgba(255, 255, 255, 0.28);
+  font-size: 0.95rem;
+}
+
+.workflow-node__flow--grid {
+  position: absolute;
+  right: -1rem;
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+.workflow-node__connector--grid {
+  position: static;
+  width: auto;
+  height: auto;
+  font-size: 1.05rem;
+}
+
+.workflow-node__connector--active {
+  color: var(--color-primary);
 }
 
 .agent-history,
@@ -1957,6 +2929,73 @@ async function sendChat() {
   padding-left: 0.5rem;
 }
 
+.character-main-panel {
+  height: 100%;
+}
+
+.chapter-main-panel {
+  height: 100%;
+}
+
+.chapter-dialog--panel {
+  height: 100%;
+}
+
+.character-detail {
+  display: grid;
+  gap: 1.1rem;
+  height: 100%;
+  padding: 1.2rem;
+}
+
+.character-detail__header {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  align-items: flex-start;
+  padding-bottom: 0.9rem;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.character-detail__eyebrow {
+  margin: 0 0 0.35rem;
+  color: var(--text-tertiary);
+  font-size: 0.8rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.character-detail__header h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  color: var(--text-primary);
+}
+
+.character-detail__type {
+  margin: 0.45rem 0 0;
+  color: var(--text-secondary);
+}
+
+.character-detail__quality {
+  flex-shrink: 0;
+  padding: 0.4rem 0.7rem;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text-primary);
+  font-size: 0.82rem;
+}
+
+.character-detail__body {
+  max-width: 70ch;
+  line-height: 1.9;
+  color: var(--text-secondary);
+}
+
+.character-detail__body p {
+  margin: 0;
+  white-space: pre-wrap;
+}
+
 .character-card {
   background: rgba(255, 255, 255, 0.02);
   padding: 0.9rem;
@@ -1966,6 +3005,17 @@ async function sendChat() {
 
 .character-card--compact {
   padding: 0.75rem;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.character-card--compact:hover {
+  border-color: var(--color-primary);
+}
+
+.character-card--active {
+  border-color: rgba(221, 210, 194, 0.42);
+  background: rgba(255, 255, 255, 0.05);
 }
 
 .character-card__name {
@@ -2315,10 +3365,35 @@ async function sendChat() {
   }
 
   .agent-status__header,
+  .workflow-stage__header,
+  .agent-running-item__top,
   .agent-history__header,
   .agent-history__item {
     flex-direction: column;
     align-items: flex-start;
+  }
+
+  .agent-dashboard {
+    grid-template-columns: 1fr;
+  }
+
+  .agent-dashboard--main {
+    grid-template-columns: 1fr;
+  }
+
+  .workflow-overview__stats,
+  .agent-focus__metrics {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .workflow-graph--grid {
+    grid-template-columns: 1fr;
+  }
+
+  .workflow-node__flow--grid {
+    position: static;
+    transform: none;
+    justify-self: center;
   }
 
   .header-actions,

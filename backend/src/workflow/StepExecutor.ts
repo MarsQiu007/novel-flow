@@ -345,6 +345,8 @@ export class StepExecutor {
       const env = {
         ...process.env,
         PYTHONPATH: `${runtime.projectRoot}/agents/src`,
+        OPENAI_PROXY: '',
+        openai_proxy: '',
         HTTP_PROXY: '',
         HTTPS_PROXY: '',
         ALL_PROXY: '',

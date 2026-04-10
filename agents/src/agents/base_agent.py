@@ -7,6 +7,28 @@ from langchain_openai import ChatOpenAI
 import os
 
 
+def sanitize_proxy_environment() -> None:
+    """清理会导致 httpx / ChatOpenAI 校验失败的代理变量。"""
+    proxy_keys = (
+        "OPENAI_PROXY",
+        "openai_proxy",
+        "HTTP_PROXY",
+        "http_proxy",
+        "HTTPS_PROXY",
+        "https_proxy",
+        "ALL_PROXY",
+        "all_proxy",
+    )
+
+    for key in proxy_keys:
+        value = os.environ.get(key)
+        if not value:
+            continue
+
+        if value.strip().startswith("socks://"):
+            os.environ.pop(key, None)
+
+
 class AgentOutput(BaseModel):
     """Standard output format for all agents"""
 
@@ -153,6 +175,7 @@ class BaseAgent(ABC):
         request_timeout: Optional[int] = None,
     ) -> ChatOpenAI:
         """Create a unified ChatOpenAI client with safer defaults"""
+        sanitize_proxy_environment()
         config = self.require_model_config()
         model_max_tokens = config.get("max_tokens") or 32000
         default_output_tokens = int(os.getenv("AGENT_MAX_OUTPUT_TOKENS", "8192"))

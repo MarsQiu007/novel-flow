@@ -10,10 +10,37 @@ Usage:
     (JSON input is passed via stdin)
 """
 
+import os
 import sys
 import json
 import asyncio
 from typing import Dict, Any
+
+
+def sanitize_proxy_environment() -> None:
+    """清理会导致 httpx / ChatOpenAI 校验失败的代理变量。"""
+    proxy_keys = (
+        "OPENAI_PROXY",
+        "openai_proxy",
+        "HTTP_PROXY",
+        "http_proxy",
+        "HTTPS_PROXY",
+        "https_proxy",
+        "ALL_PROXY",
+        "all_proxy",
+    )
+
+    for key in proxy_keys:
+        value = os.environ.get(key)
+        if not value:
+            continue
+
+        normalized = value.strip()
+        if normalized.startswith("socks://"):
+            os.environ.pop(key, None)
+
+
+sanitize_proxy_environment()
 
 # Import all agents - PYTHONPATH is set to include agents/src
 from agents.outline_agent import OutlineAgent
