@@ -267,13 +267,29 @@
             <div v-else-if="characters.length === 0" class="empty-state">
               <p>人物尚未生成</p>
             </div>
-            <div v-else class="characters-grid panel-surface tool-panel tool-surface">
-              <div v-for="char in characters" :key="char.id" class="character-card">
-                <div class="character-type">{{ char.characterType }}</div>
-                <h3>{{ char.name }}</h3>
-                <p class="character-profile">{{ char.profile?.slice(0, 200) }}...</p>
-                <div v-if="char.qualityScore" class="quality-score">
-                  质量: {{ char.qualityScore }}/100
+            <div v-else class="characters-list panel-surface tool-panel tool-surface">
+              <div 
+                v-for="group in groupedCharacters" 
+                :key="group.type" 
+                class="character-group"
+              >
+                <div class="character-group__header">
+                  <span class="character-group__icon">{{ group.icon }}</span>
+                  <h3 class="character-group__title">{{ group.label }}</h3>
+                  <span class="character-group__count">{{ group.characters.length }}</span>
+                </div>
+                <div class="character-group__list">
+                  <div 
+                    v-for="char in group.characters" 
+                    :key="char.id" 
+                    class="character-card character-card--compact"
+                  >
+                    <h4 class="character-card__name">{{ char.name }}</h4>
+                    <p class="character-card__profile">{{ truncateText(char.profile, 120) }}</p>
+                    <div v-if="char.qualityScore" class="character-card__quality">
+                      质量: {{ char.qualityScore }}/100
+                    </div>
+                  </div>
                 </div>
               </div>
             </div>
@@ -425,6 +441,61 @@ const loadingOutline = ref(false)
 const loadingCharacters = ref(false)
 const loadingChapters = ref(false)
 const showChapterDialog = ref(false)
+
+const CHARACTER_TYPE_ORDER = [
+  { key: 'protagonist', label: '🎭 主角', icon: '⭐' },
+  { key: 'main', label: '🌟 核心角色', icon: '💫' },
+  { key: 'supporting', label: '👥 重要配角', icon: '👤' },
+  { key: 'minor', label: '📜 次要角色', icon: '📖' },
+  { key: 'antagonist', label: '👿 反派角色', icon: '⚡' },
+  { key: 'mentor', label: '🎓 导师角色', icon: '📚' },
+  { key: 'love_interest', label: '💕 感情线', icon: '❤️' },
+  { key: 'rival', label: '⚔️ 对手', icon: '🗡️' },
+]
+
+const characterTypeLabels: Record<string, string> = {
+  protagonist: '主角',
+  main: '核心角色',
+  supporting: '重要配角',
+  minor: '次要角色',
+  antagonist: '反派角色',
+  mentor: '导师角色',
+  love_interest: '感情线角色',
+  rival: '对手角色',
+}
+
+const groupedCharacters = computed(() => {
+  const groups: Record<string, Character[]> = {}
+  
+  characters.value.forEach(char => {
+    const type = char.characterType || 'supporting'
+    if (!groups[type]) {
+      groups[type] = []
+    }
+    groups[type].push(char)
+  })
+  
+  const ordered: { type: string; label: string; icon: string; characters: Character[] }[] = []
+  
+  CHARACTER_TYPE_ORDER.forEach(({ key, label, icon }) => {
+    if (groups[key] && groups[key].length > 0) {
+      ordered.push({ type: key, label, icon, characters: groups[key] })
+    }
+  })
+  
+  Object.keys(groups).forEach(type => {
+    if (!ordered.find(g => g.type === type)) {
+      ordered.push({
+        type,
+        label: characterTypeLabels[type] || type,
+        icon: '👤',
+        characters: groups[type]
+      })
+    }
+  })
+  
+  return ordered
+})
 const selectedChapter = ref<Chapter | null>(null)
 const selectedChapterContent = ref<ChapterContent | null>(null)
 const loadingChapterContent = ref(false)
@@ -905,6 +976,12 @@ function scrollToOutlineSection(section: 'mainPlot' | 'worldSetting') {
   if (targetHeading) {
     targetHeading.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }
+}
+
+function truncateText(text: string, maxLength: number): string {
+  if (!text) return ''
+  if (text.length <= maxLength) return text
+  return text.slice(0, maxLength) + '...'
 }
 
 function formatWordCount(count: number): string {
@@ -1831,14 +1908,53 @@ async function sendChat() {
 }
 
 /* Characters */
-.characters-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-  gap: 0.85rem;
+.characters-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  max-height: 600px;
+  overflow-y: auto;
 }
 
-.editor-sidebar .characters-grid {
-  grid-template-columns: 1fr;
+.character-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.character-group__header {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.character-group__icon {
+  font-size: 1rem;
+}
+
+.character-group__title {
+  margin: 0;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.character-group__count {
+  margin-left: auto;
+  padding: 0.15rem 0.5rem;
+  background: rgba(255, 255, 255, 0.05);
+  border-radius: 999px;
+  font-size: 0.75rem;
+  color: var(--text-tertiary);
+}
+
+.character-group__list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding-left: 0.5rem;
 }
 
 .character-card {
@@ -1848,20 +1964,28 @@ async function sendChat() {
   border: 1px solid rgba(255, 255, 255, 0.08);
 }
 
-.character-type {
+.character-card--compact {
+  padding: 0.75rem;
+}
+
+.character-card__name {
+  margin: 0 0 0.35rem;
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.character-card__profile {
+  color: var(--text-secondary);
+  font-size: 0.85rem;
+  margin: 0;
+  line-height: 1.6;
+}
+
+.character-card__quality {
+  margin-top: 0.5rem;
   font-size: 0.75rem;
   color: var(--text-tertiary);
-  margin-bottom: 0.5rem;
-}
-
-.character-card h3 {
-  margin: 0 0 0.5rem 0;
-}
-
-.character-profile {
-  color: var(--text-secondary);
-  font-size: 0.875rem;
-  margin: 0;
 }
 
 /* Chapters */
