@@ -55,7 +55,6 @@ class OutlineAgent(BaseAgent):
             genre = input_data.get("genre", "玄幻")
             target_word_count = input_data.get("target_word_count", 1200000)
 
-            # Set dynamic model config from backend
             model_config = input_data.get("modelConfig")
             if model_config:
                 self.set_model_config(model_config)
@@ -65,10 +64,8 @@ class OutlineAgent(BaseAgent):
                     success=False, error="Missing required field: user_input"
                 )
 
-            # Initialize LLM with dynamic config
             llm = self._create_llm()
 
-            # Generate outline
             outline = await self._generate_outline(
                 llm, user_input, genre, target_word_count
             )
@@ -95,14 +92,7 @@ class OutlineAgent(BaseAgent):
             )
 
     def validate(self, output: AgentOutput) -> bool:
-        """
-        Validate the outline output.
-
-        Checks:
-        - Success status
-        - All required fields present
-        - Quality score meets threshold
-        """
+        """Validate the outline output."""
         if not output.success:
             return False
 
@@ -114,11 +104,9 @@ class OutlineAgent(BaseAgent):
         if not all(field in data for field in required_fields):
             return False
 
-        # Check minimum quality
         if output.quality_score and output.quality_score < 70:
             return False
 
-        # Check content length
         if len(data["outline"]) < 100:
             return False
 
@@ -126,7 +114,7 @@ class OutlineAgent(BaseAgent):
 
     def get_fallback_strategy(self) -> str:
         """Return fallback strategy for outline generation"""
-        return "simplify"  # Simplify the outline requirements
+        return "simplify"
 
     def _create_llm(self) -> ChatOpenAI:
         """Create LangChain LLM instance with safer defaults"""
@@ -147,27 +135,30 @@ class OutlineAgent(BaseAgent):
             }
         """
         system_prompt = f"""你是一位专业的{genre}小说大纲设计师。
-请基于用户创意输出“高层创作蓝图”，不要写正文，不要展开成长篇设定。
+请基于用户创意输出"高层创作蓝图"，不要写正文，不要展开成长篇设定。
 
 目标总字数：{target_word_count}字（约{target_word_count // 10000}万字）。
 
-请严格按以下结构输出，并保持简洁、可执行：
+请严格按以下 Markdown 格式输出，并保持简洁、可执行：
 
-【主线框架】
-1. 核心冲突（3-5条）
-2. 主角成长线（3阶段）
-3. 故事推进（开端/发展/高潮/结局，各2-3句）
+## 主线框架
 
-【世界观设定】
-1. 力量体系
-2. 地理格局
-3. 势力关系
+1. **核心冲突**（3-5条）
+2. **主角成长线**（3阶段）
+3. **故事推进**（开端/发展/高潮/结局，各2-3句）
 
-【时间轴】
-1. 开篇阶段
-2. 中段升级
-3. 高潮决战
-4. 结局落点
+## 世界观设定
+
+1. **力量体系**
+2. **地理格局**
+3. **势力关系**
+
+## 时间轴
+
+1. **开篇阶段**
+2. **中段升级**
+3. **高潮决战**
+4. **结局落点**
 
 硬性要求：
 1. 总输出尽量控制在1200-1800字中文以内。
@@ -186,13 +177,81 @@ class OutlineAgent(BaseAgent):
         content = self.extract_text_content(response)
         token_usage = self.extract_token_usage(response)
 
-        # Parse the outline
-        # For now, return as structured format
-        # In production, would use better parsing
+        parsed = self._parse_outline_content(content)
+
         return {
-            "main_plot": content,
-            "world_setting": "详细世界观设定见大纲",
-            "timeline": "完整时间轴见大纲",
+            "main_plot": parsed["main_plot"],
+            "world_setting": parsed["world_setting"],
+            "timeline": parsed["timeline"],
             "quality_score": 85,
             "token_usage": token_usage,
         }
+
+    def _parse_outline_content(self, content: str) -> Dict[str, str]:
+        """
+        Parse LLM-generated outline content into structured sections.
+
+        Expected format in content:
+        【主线框架】...【世界观设定】...【时间轴】...
+
+        Returns:
+            {
+                "main_plot": str,
+                "world_setting": str,
+                "timeline": str,
+            }
+        """
+        result = {
+            "main_plot": "",
+            "world_setting": "",
+            "timeline": "",
+        }
+
+        if not content:
+            return result
+
+        section_markers = {
+            "main_plot": ["## 主线框架", "## 主线", "【主线框架】", "【主线】"],
+            "world_setting": [
+                "## 世界观设定",
+                "## 世界观",
+                "【世界观设定】",
+                "【世界观】",
+            ],
+            "timeline": ["## 时间轴", "【时间轴】"],
+        }
+
+        positions = []
+        for section_key, markers in section_markers.items():
+            for marker in markers:
+                pos = content.find(marker)
+                if pos != -1:
+                    positions.append((pos, section_key, marker))
+                    break
+
+        positions.sort(key=lambda x: x[0])
+
+        for i, (pos, key, marker) in enumerate(positions):
+            end_pos = positions[i + 1][0] if i + 1 < len(positions) else len(content)
+
+            section_content = content[pos:end_pos].strip()
+            for m in section_markers[key]:
+                if section_content.startswith(m):
+                    section_content = section_content[len(m) :].strip()
+                    break
+
+            result[key] = section_content
+
+        if (
+            not result["main_plot"]
+            and not result["world_setting"]
+            and not result["timeline"]
+        ):
+            result["main_plot"] = content.strip()
+
+        if result["main_plot"] and not result["world_setting"]:
+            result["world_setting"] = "详见主线框架中的世界观设定部分"
+        if result["main_plot"] and not result["timeline"]:
+            result["timeline"] = "详见主线框架中的时间轴部分"
+
+        return result
