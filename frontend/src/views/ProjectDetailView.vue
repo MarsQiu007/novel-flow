@@ -99,11 +99,11 @@
             <div v-else-if="outline" class="outline-content outline-content--main manuscript-surface editor-copy">
               <div class="outline-section">
                 <h3>主线剧情</h3>
-                <p class="outline-text">{{ outline.mainPlot }}</p>
+                <div class="outline-text outline-text--markdown" v-html="renderMarkdown(outline.mainPlot)"></div>
               </div>
               <div class="outline-section">
                 <h3>世界观设定</h3>
-                <p class="outline-text">{{ outline.worldSetting }}</p>
+                <div class="outline-text outline-text--markdown" v-html="renderMarkdown(outline.worldSetting)"></div>
               </div>
               <div class="outline-meta">
                 <span>卷数: {{ outline.volumeCount }}</span>
@@ -244,7 +244,7 @@
                   <span class="outline-toc__icon">📝</span>
                   <div class="outline-toc__preview">
                     <strong>主线剧情</strong>
-                    <p>{{ truncateText(outline.mainPlot, 80) }}</p>
+                    <p>{{ truncateMarkdown(outline.mainPlot, 80) }}</p>
                   </div>
                   <span class="outline-toc__arrow">→</span>
                 </div>
@@ -252,7 +252,7 @@
                   <span class="outline-toc__icon">🌍</span>
                   <div class="outline-toc__preview">
                     <strong>世界观设定</strong>
-                    <p>{{ truncateText(outline.worldSetting, 80) }}</p>
+                    <p>{{ truncateMarkdown(outline.worldSetting, 80) }}</p>
                   </div>
                   <span class="outline-toc__arrow">→</span>
                 </div>
@@ -354,6 +354,7 @@ import { useProjectStore } from '@/stores/project'
 import { useAgentStore, type WorkflowStatus } from '@/stores/agent'
 import { api, ApiError } from '@/utils/api'
 import { getAgentLabel, getWorkflowStepLabel } from '@/utils/workflow'
+import { renderMarkdown, truncateMarkdown } from '@/utils/markdown'
 import type { Project, Outline, Character, Chapter, ChapterContent } from '@/types'
 
 const route = useRoute()
@@ -883,12 +884,6 @@ function goBack() {
   agentStore.disconnectWebSocket()
   projectStore.clearCurrentProject()
   router.push('/bookshelf')
-}
-
-function truncateText(text: string, maxLength: number): string {
-  if (!text) return ''
-  if (text.length <= maxLength) return text
-  return text.slice(0, maxLength) + '...'
 }
 
 function scrollToOutlineSection(section: 'mainPlot' | 'worldSetting') {
@@ -1669,9 +1664,50 @@ async function sendChat() {
 .outline-text {
   color: var(--text-secondary);
   line-height: 1.8;
-  white-space: pre-wrap;
   font-family: var(--font-display);
   font-size: 1.06rem;
+}
+
+.outline-text--markdown {
+  white-space: normal;
+}
+
+.outline-text--markdown :deep(h1),
+.outline-text--markdown :deep(h2),
+.outline-text--markdown :deep(h3) {
+  color: var(--text-primary);
+  margin: 1em 0 0.5em;
+  font-weight: 600;
+}
+
+.outline-text--markdown :deep(h2) {
+  font-size: 1.1em;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  padding-bottom: 0.3em;
+}
+
+.outline-text--markdown :deep(h3) {
+  font-size: 1em;
+}
+
+.outline-text--markdown :deep(ul),
+.outline-text--markdown :deep(ol) {
+  margin: 0.5em 0;
+  padding-left: 1.5em;
+}
+
+.outline-text--markdown :deep(li) {
+  margin: 0.3em 0;
+  line-height: 1.7;
+}
+
+.outline-text--markdown :deep(strong) {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.outline-text--markdown :deep(p) {
+  margin: 0.5em 0;
 }
 
 .outline-meta {
