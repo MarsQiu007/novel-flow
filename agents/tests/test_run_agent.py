@@ -14,6 +14,9 @@ async def test_execute_agent_outputs_token_usage_from_agent_result(monkeypatch):
         def set_model_config(self, config):
             self.model_config = config
 
+        def set_stream_callback(self, callback):
+            self.stream_callback = callback
+
         async def execute(self, input_data):
             return AgentOutput(
                 success=True,

@@ -130,6 +130,20 @@ async def test_generate_content_extracts_token_usage_from_response_metadata():
                 },
             )
 
+        async def astream(self, messages):
+            from langchain_core.messages import AIMessageChunk
+
+            yield AIMessageChunk(
+                content="生成内容",
+                response_metadata={
+                    "token_usage": {
+                        "total_tokens": 321,
+                        "prompt_tokens": 123,
+                        "completion_tokens": 198,
+                    }
+                },
+            )
+
     result = await agent._generate_content(
         FakeLLM(),
         chapter_outline="测试章纲",
