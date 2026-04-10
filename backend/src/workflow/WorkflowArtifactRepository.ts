@@ -38,14 +38,32 @@ export class WorkflowArtifactRepository {
     const relationships = typeof payload.relationships === 'string'
       ? payload.relationships
       : JSON.stringify(payload.relationships ?? [])
+
+    const protagonists = Array.isArray(payload.protagonists) ? payload.protagonists : []
     const mainCharacters = Array.isArray(payload.main_characters) ? payload.main_characters : []
     const supportingCharacters = Array.isArray(payload.supporting_characters) ? payload.supporting_characters : []
+    const antagonists = Array.isArray(payload.antagonists) ? payload.antagonists : []
 
-    for (const character of mainCharacters) {
+    for (const character of protagonists) {
       const record = this.asRecord(character)
       insert.run(
         projectId,
-        'main',
+        'protagonist',
+        String(record?.name || '未命名主角'),
+        String(record?.profile || JSON.stringify(record || {}, null, 2)),
+        relationships,
+        this.toNullableText(record?.growth_trajectory || record?.growthTrajectory),
+        this.toNullableNumber(payload.quality_score ?? payload.qualityScore),
+        now,
+      )
+    }
+
+    for (const character of mainCharacters) {
+      const record = this.asRecord(character)
+      const charType = String(record?.character_type || 'main')
+      insert.run(
+        projectId,
+        charType,
         String(record?.name || '未命名角色'),
         String(record?.profile || JSON.stringify(record || {}, null, 2)),
         relationships,
@@ -61,6 +79,20 @@ export class WorkflowArtifactRepository {
         projectId,
         'supporting',
         String(record?.name || '未命名配角'),
+        String(record?.profile || JSON.stringify(record || {}, null, 2)),
+        relationships,
+        this.toNullableText(record?.growth_trajectory || record?.growthTrajectory),
+        this.toNullableNumber(payload.quality_score ?? payload.qualityScore),
+        now,
+      )
+    }
+
+    for (const character of antagonists) {
+      const record = this.asRecord(character)
+      insert.run(
+        projectId,
+        'antagonist',
+        String(record?.name || '未命名反派'),
         String(record?.profile || JSON.stringify(record || {}, null, 2)),
         relationships,
         this.toNullableText(record?.growth_trajectory || record?.growthTrajectory),
