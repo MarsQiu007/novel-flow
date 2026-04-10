@@ -67,7 +67,15 @@ export function createNovelsRouter(db: Database, io: Server): Router {
         })
       }
 
-      orchestrator.start(input)
+      try {
+        orchestrator.start(input)
+      } catch (error) {
+        if (error instanceof Error && error.message.includes('当前项目已有工作流正在执行')) {
+          return res.status(409).json({ error: error.message })
+        }
+
+        throw error
+      }
 
       res.status(202).json({
         projectId: input.projectId,

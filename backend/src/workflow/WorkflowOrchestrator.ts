@@ -25,6 +25,7 @@ type WorkflowRunResult = {
 }
 
 export class WorkflowOrchestrator {
+  private static readonly runningProjectIds = new Set<number>()
   private readonly broadcaster: WorkflowBroadcaster
   private readonly agentGateway: AgentGateway
   private readonly judgeGateway: JudgeGateway
@@ -42,6 +43,15 @@ export class WorkflowOrchestrator {
   }
 
   start(input: CreateNovelInput): WorkflowRunResult {
+    const existingInstance = this.instanceRepository.getInstanceByProjectId(input.projectId)
+    if (existingInstance) {
+      if (existingInstance.status === 'running' || WorkflowOrchestrator.runningProjectIds.has(input.projectId)) {
+        throw new Error('当前项目已有工作流正在执行，请等待当前步骤完成后再继续')
+      }
+
+      throw new Error('当前项目已存在工作流实例，请使用恢复或修补接口继续')
+    }
+
     const definition = this.definitionRepository.getActiveDefinition()
     this.instanceRepository.ensureTables()
     const workflowContext: WorkflowRuntimeContext = {
@@ -64,12 +74,25 @@ export class WorkflowOrchestrator {
     const instance = this.instanceRepository.createInstance(input.projectId, definition.id, definition.version, definition.entryNodeId, workflowContext)
     this.instanceRepository.updateProjectStatus(input.projectId, 'in_progress')
 
-    void this.runInstance(instance.id, input, definition)
+    this.launchInstance(instance.id, input, definition)
 
     return {
       success: true,
       instance
     }
+  }
+
+  private launchInstance(instanceId: number, input: CreateNovelInput, definition: WorkflowDefinition): void {
+    if (WorkflowOrchestrator.runningProjectIds.has(input.projectId)) {
+      return
+    }
+
+    WorkflowOrchestrator.runningProjectIds.add(input.projectId)
+
+    void this.runInstance(instanceId, input, definition)
+      .finally(() => {
+        WorkflowOrchestrator.runningProjectIds.delete(input.projectId)
+      })
   }
 
   async pause(projectId: number, reason = '用户请求暂停'): Promise<WorkflowInstance> {
@@ -350,12 +373,21 @@ export class WorkflowOrchestrator {
     if (nodeId === 'H') {
       const volumeNumber = Math.max(1, instance.workflowContext.currentVolumeNumber - 1)
       const chapterNumber = Math.max(1, instance.workflowContext.currentChapterNumber)
+      const chapterId = this.getChapterId(input.projectId, volumeNumber, chapterNumber)
       this.artifactRepository.saveChapterContent(
         input.projectId,
         volumeNumber,
         chapterNumber,
         payload,
       )
+      this.broadcaster.broadcastChapterComplete(input.projectId, {
+        projectId: input.projectId,
+        chapterId,
+        volumeNumber,
+        chapterNumber,
+        agentType: 'ContentGenerationAgent',
+        timestamp: Date.now(),
+      })
     }
   }
 
@@ -517,6 +549,18 @@ export class WorkflowOrchestrator {
     const mainCharacters = Array.isArray(characterArtifact.main_characters) ? characterArtifact.main_characters : []
     const supportingCharacters = Array.isArray(characterArtifact.supporting_characters) ? characterArtifact.supporting_characters : []
     return [...mainCharacters, ...supportingCharacters].filter((item) => item && typeof item === 'object') as Array<Record<string, any>>
+  }
+
+  private getChapterId(projectId: number, volumeNumber: number, chapterNumber: number): number | null {
+    const row = this.instanceRepository.db.prepare(`
+      SELECT c.id
+      FROM chapters c
+      JOIN volumes v ON v.id = c.volume_id
+      WHERE v.project_id = ? AND v.volume_number = ? AND c.chapter_number = ?
+      LIMIT 1
+    `).get(projectId, volumeNumber, chapterNumber) as { id: number } | undefined
+
+    return row?.id ?? null
   }
 
   private buildContextSnapshot(nodeId: WorkflowNodeId, _input: CreateNovelInput, instance: WorkflowInstance) {

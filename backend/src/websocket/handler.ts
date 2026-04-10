@@ -298,3 +298,39 @@ export function broadcastHumanIntervention(
   const roomName = RoomNames.projectRoom(projectId);
   io.to(roomName).emit(WebSocketEvent.HUMAN_INTERVENTION, data as any);
 }
+
+export function broadcastChatChunk(
+  io: TypedSocketServer,
+  projectId: number,
+  data: Record<string, unknown>
+): void {
+  const roomName = RoomNames.projectRoom(projectId);
+  io.to(roomName).emit(WebSocketEvent.CHAT_CHUNK, data as any);
+}
+
+export function broadcastChatComplete(
+  io: TypedSocketServer,
+  projectId: number,
+  data: Record<string, unknown>
+): void {
+  const roomName = RoomNames.projectRoom(projectId);
+  io.to(roomName).emit(WebSocketEvent.CHAT_COMPLETE, data as any);
+}
+
+export function broadcastChapterChunk(
+  io: TypedSocketServer,
+  projectId: number,
+  data: Record<string, unknown>
+): void {
+  const roomName = RoomNames.projectRoom(projectId);
+  io.to(roomName).emit(WebSocketEvent.CHAPTER_CHUNK, data as any);
+}
+
+export function broadcastChapterComplete(
+  io: TypedSocketServer,
+  projectId: number,
+  data: Record<string, unknown>
+): void {
+  const roomName = RoomNames.projectRoom(projectId);
+  io.to(roomName).emit(WebSocketEvent.CHAPTER_COMPLETE, data as any);
+}

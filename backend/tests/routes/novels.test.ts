@@ -33,10 +33,20 @@ describe('Novels API', () => {
 
   function seedEnabledModelConfig(modelName: string = 'test-model') {
     const modelConfig = JSON.stringify({
-      outlineModel: modelName,
-      characterModel: modelName,
-      contentModel: modelName,
-      qualityModel: modelName,
+      OutlineAgent: modelName,
+      FactionDesignAgent: modelName,
+      CharacterAgent: modelName,
+      VolumeOutlineAgent: modelName,
+      ChapterOutlineAgent: modelName,
+      WorldRefreshAgent: modelName,
+      CharacterRefreshAgent: modelName,
+      ContentGenerationAgent: modelName,
+      PlotOptimizationAgent: modelName,
+      StyleConsistencyAgent: modelName,
+      CharacterConsistencyAgent: modelName,
+      PolishAgent: modelName,
+      ReaderAgent: modelName,
+      FinalApprovalAgent: modelName,
     });
 
     db.prepare('INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)')
@@ -94,10 +104,20 @@ describe('Novels API', () => {
 
   test('模型映射存在但模型未启用时返回 400', async () => {
     const modelConfig = JSON.stringify({
-      outlineModel: 'test-model',
-      characterModel: 'test-model',
-      contentModel: 'test-model',
-      qualityModel: 'test-model',
+      OutlineAgent: 'test-model',
+      FactionDesignAgent: 'test-model',
+      CharacterAgent: 'test-model',
+      VolumeOutlineAgent: 'test-model',
+      ChapterOutlineAgent: 'test-model',
+      WorldRefreshAgent: 'test-model',
+      CharacterRefreshAgent: 'test-model',
+      ContentGenerationAgent: 'test-model',
+      PlotOptimizationAgent: 'test-model',
+      StyleConsistencyAgent: 'test-model',
+      CharacterConsistencyAgent: 'test-model',
+      PolishAgent: 'test-model',
+      ReaderAgent: 'test-model',
+      FinalApprovalAgent: 'test-model',
     });
 
     db.prepare('INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)')
@@ -136,7 +156,7 @@ describe('Novels API', () => {
       });
 
     expect(response.status).toBe(400);
-    expect(response.body.error).toBe('以下模型未在可用模型中启用：test-model、test-model、test-model、test-model');
+    expect(response.body.error).toBe('以下模型未在可用模型中启用：test-model、test-model、test-model、test-model、test-model、test-model、test-model、test-model、test-model、test-model、test-model、test-model、test-model、test-model');
   });
 
   test('模型配置有效时返回 202 并启动工作流', async () => {
@@ -204,6 +224,45 @@ describe('Novels API', () => {
     } finally {
       WorkflowOrchestrator.prototype.start = originalStart;
     }
+  });
+
+  test('同一项目已有运行中的工作流时返回 409', async () => {
+    seedEnabledModelConfig();
+    new WorkflowInstanceRepository(db).ensureTables();
+
+    db.prepare(`
+      INSERT INTO workflow_instances (
+        project_id, definition_id, version, status, current_node_id,
+        current_loop_stack_json, workflow_context_json, current_checkpoint_id,
+        last_judge_decision_json, last_reason, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(
+      100,
+      'standard',
+      1,
+      'running',
+      'A',
+      JSON.stringify([]),
+      JSON.stringify({}),
+      null,
+      null,
+      null,
+      Date.now(),
+      Date.now(),
+    );
+
+    const response = await request(app)
+      .post('/api/novels/create')
+      .send({
+        projectId: 100,
+        userInput: '一个已经在运行中的故事',
+        genre: 'fantasy',
+        targetWordCount: 120000,
+        chapterCount: 30,
+      });
+
+    expect(response.status).toBe(409);
+    expect(response.body.error).toBe('当前项目已有工作流正在执行，请等待当前步骤完成后再继续');
   });
 
   test('Agent Python 运行时缺失时返回 500 和明确原因', async () => {

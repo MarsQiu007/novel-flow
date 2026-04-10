@@ -1,16 +1,12 @@
 import { Database } from 'bun:sqlite';
+import { createEmptyAgentModelConfig, normalizeAgentModelConfig } from '../workflow/agentModelConfig.js';
 
 /**
  * Default settings configuration
  * Note: Model names must be configured in available_models table via Settings UI
  */
 export const DEFAULT_SETTINGS = {
-  models: {
-    outlineModel: '',  // Must be configured by user
-    characterModel: '',  // Must be configured by user
-    contentModel: '',  // Must be configured by user
-    qualityModel: ''  // Must be configured by user
-  },
+  models: createEmptyAgentModelConfig(''),
   output: {
     defaultDirectory: './novels',
     defaultFormat: 'markdown'
@@ -132,7 +128,7 @@ export class SettingsManager {
    * @returns Model configuration object
    */
   getModelConfig(): any {
-    return this.get('models') || DEFAULT_SETTINGS.models;
+    return normalizeAgentModelConfig(this.get('models'));
   }
 
   /**
@@ -140,6 +136,6 @@ export class SettingsManager {
    * @param models - Model configuration object
    */
   setModelConfig(models: any): void {
-    this.set('models', models);
+    this.set('models', normalizeAgentModelConfig(models));
   }
 }

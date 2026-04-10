@@ -1,6 +1,7 @@
 import { Database } from 'bun:sqlite';
 import type { Project } from '../models/Project.js';
 import { RollbackRecord, StepRecord, ValidationResult, WorkflowStep } from './types.js';
+import { CONFIGURABLE_AGENT_TYPES, normalizeAgentModelConfig } from './agentModelConfig.js';
 
 type StepRecordWithIteration = StepRecord & { iterationCount?: number };
 
@@ -107,12 +108,12 @@ export class WorkflowRepository {
 
     let modelsConfig: any;
     try {
-      modelsConfig = JSON.parse(modelsRow.value);
+      modelsConfig = normalizeAgentModelConfig(JSON.parse(modelsRow.value));
     } catch {
       return { valid: false, reason: '模型配置格式错误，请重新保存模型设置' };
     }
 
-    const requiredFields = ['outlineModel', 'characterModel', 'contentModel', 'qualityModel'];
+    const requiredFields = CONFIGURABLE_AGENT_TYPES;
     const missingFields = requiredFields.filter((field) => !modelsConfig[field]);
     if (missingFields.length > 0) {
       return {

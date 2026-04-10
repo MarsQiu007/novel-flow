@@ -14,6 +14,10 @@ export enum WebSocketEvent {
   STEP_COMPLETED = 'step:completed',
   ROLLBACK_TRIGGERED = 'rollback:triggered',
   HUMAN_INTERVENTION = 'human:intervention',
+  CHAT_CHUNK = 'chat:chunk',
+  CHAT_COMPLETE = 'chat:complete',
+  CHAPTER_CHUNK = 'chapter:chunk',
+  CHAPTER_COMPLETE = 'chapter:complete',
 
   // Connection events
   CONNECTION = 'connection',
@@ -96,6 +100,38 @@ export interface HumanInterventionPayload {
   suggestedActions?: string[];
 }
 
+export interface ChatChunkPayload {
+  projectId: number;
+  streamId: string;
+  chunk: string;
+  timestamp: number;
+}
+
+export interface ChatCompletePayload {
+  projectId: number;
+  streamId: string;
+  message: string;
+  timestamp: number;
+  error?: string;
+}
+
+export interface ChapterChunkPayload {
+  projectId: number;
+  chapterId: number;
+  chunk: string;
+  timestamp: number;
+  agentType: string;
+  volumeNumber?: number;
+  chapterNumber?: number;
+}
+
+export interface ChapterCompletePayload {
+  projectId: number;
+  chapterId: number;
+  timestamp: number;
+  agentType: string;
+}
+
 /**
  * Client-to-server event payloads
  */
@@ -116,6 +152,10 @@ export interface ServerToClientEvents {
   [WebSocketEvent.STEP_COMPLETED]: (payload: StepCompletedPayload) => void;
   [WebSocketEvent.ROLLBACK_TRIGGERED]: (payload: RollbackTriggeredPayload) => void;
   [WebSocketEvent.HUMAN_INTERVENTION]: (payload: HumanInterventionPayload) => void;
+  [WebSocketEvent.CHAT_CHUNK]: (payload: ChatChunkPayload) => void;
+  [WebSocketEvent.CHAT_COMPLETE]: (payload: ChatCompletePayload) => void;
+  [WebSocketEvent.CHAPTER_CHUNK]: (payload: ChapterChunkPayload) => void;
+  [WebSocketEvent.CHAPTER_COMPLETE]: (payload: ChapterCompletePayload) => void;
 }
 
 export interface ClientToServerEvents {

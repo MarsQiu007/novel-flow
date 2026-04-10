@@ -15,10 +15,20 @@ describe('Projects API', () => {
     db = initializeDatabase(':memory:');
 
     const modelConfig = JSON.stringify({
-      outlineModel: 'test-model',
-      characterModel: 'test-model',
-      contentModel: 'test-model',
-      qualityModel: 'test-model'
+      OutlineAgent: 'test-model',
+      FactionDesignAgent: 'test-model',
+      CharacterAgent: 'test-model',
+      VolumeOutlineAgent: 'test-model',
+      ChapterOutlineAgent: 'test-model',
+      WorldRefreshAgent: 'test-model',
+      CharacterRefreshAgent: 'test-model',
+      ContentGenerationAgent: 'test-model',
+      PlotOptimizationAgent: 'test-model',
+      StyleConsistencyAgent: 'test-model',
+      CharacterConsistencyAgent: 'test-model',
+      PolishAgent: 'test-model',
+      ReaderAgent: 'test-model',
+      FinalApprovalAgent: 'test-model'
     });
 
     db.prepare('INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)')

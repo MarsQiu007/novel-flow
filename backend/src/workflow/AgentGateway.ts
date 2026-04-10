@@ -3,6 +3,8 @@ import { existsSync } from 'fs'
 import { Database } from 'bun:sqlite'
 import type { WorkflowNodeId, WorkflowNodeDefinition } from './runtime.js'
 import type { AgentCallResult } from '../models/Workflow.js'
+import { normalizeAgentModelConfig } from './agentModelConfig.js'
+import { createPythonStreamParser, type PythonStreamChunkEvent } from './pythonStreamProtocol.js'
 
 type PythonAgentResponse = {
   success: boolean
@@ -57,7 +59,10 @@ function resolvePythonCommand(projectRoot: string): string {
 }
 
 export class AgentGateway {
-  constructor(private readonly db: Database) {}
+  constructor(
+    private readonly db: Database,
+    private readonly onChunk?: (event: PythonStreamChunkEvent) => void,
+  ) {}
 
   getAgentName(nodeId: WorkflowNodeId): string {
     return NODE_TO_AGENT[nodeId]
@@ -85,6 +90,13 @@ export class AgentGateway {
       agentType,
       nodeId,
       modelConfig,
+      streamMeta: {
+        streamType: nodeId === 'H' ? 'chapter_content' : 'agent_output',
+        projectId: input.projectId,
+        chapterId: input.chapterId,
+        volumeNumber: input.volumeNumber,
+        chapterNumber: input.chapterNumber,
+      },
     })
 
     return {
@@ -108,32 +120,20 @@ export class AgentGateway {
     apiKey: string;
     maxTokens: number;
   } {
-    const agentModelMapping: Record<string, string> = {
-      OutlineAgent: 'outlineModel',
-      FactionDesignAgent: 'contentModel',
-      CharacterAgent: 'characterModel',
-      VolumeOutlineAgent: 'contentModel',
-      ChapterOutlineAgent: 'contentModel',
-      WorldRefreshAgent: 'contentModel',
-      CharacterRefreshAgent: 'characterModel',
-      ContentGenerationAgent: 'contentModel',
-    }
-
-    const settingsField = agentModelMapping[agentType] || 'contentModel'
     const settingsRow = this.db.prepare('SELECT value FROM settings WHERE key = ?').get('models') as any
 
     let modelName = ''
     if (settingsRow) {
       try {
-        const modelsConfig = JSON.parse(settingsRow.value)
-        modelName = modelsConfig[settingsField] || ''
+        const modelsConfig = normalizeAgentModelConfig(JSON.parse(settingsRow.value))
+        modelName = modelsConfig[agentType as keyof typeof modelsConfig] || ''
       } catch {
         modelName = ''
       }
     }
 
     if (!modelName) {
-      throw new Error(`Model not configured for ${agentType}. Missing field: ${settingsField}`)
+      throw new Error(`Model not configured for ${agentType}. Missing field: ${agentType}`)
     }
 
     const modelRow = this.db.prepare(`
@@ -166,9 +166,18 @@ export class AgentGateway {
 
       const pythonProcess = spawn(pythonCmd, [scriptPath], { cwd: process.cwd(), env })
 
-      let stdout = ''
       let stderr = ''
       let timedOut = false
+      let resultPayload: PythonAgentResponse | null = null
+
+      const parser = createPythonStreamParser((event) => {
+        if (event.type === 'chunk') {
+          this.onChunk?.(event)
+          return
+        }
+
+        resultPayload = event.payload
+      })
 
       const timeout = setTimeout(() => {
         timedOut = true
@@ -176,7 +185,7 @@ export class AgentGateway {
       }, timeoutMs)
 
       pythonProcess.stdout.on('data', (data) => {
-        stdout += data.toString()
+        parser.push(data.toString())
       })
 
       pythonProcess.stderr.on('data', (data) => {
@@ -190,12 +199,15 @@ export class AgentGateway {
           return
         }
 
+        parser.finish()
+
         if (code === 0) {
-          try {
-            resolve(JSON.parse(stdout))
-          } catch {
-            reject(new Error(`Failed to parse agent output: ${stdout}`))
+          if (resultPayload) {
+            resolve(resultPayload)
+            return
           }
+
+          reject(new Error('Failed to parse streamed agent output: missing result payload'))
         } else {
           reject(new Error(`Agent execution failed: ${stderr}`))
         }

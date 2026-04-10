@@ -1,6 +1,7 @@
 import { Router, Request, Response } from 'express';
 import { Database } from 'bun:sqlite';
 import { SettingsManager } from '../services/SettingsManager.js';
+import { normalizeAgentModelConfig } from '../workflow/agentModelConfig.js';
 
 export function createSettingsRouter(db: Database): Router {
   const router = Router();
@@ -12,7 +13,7 @@ export function createSettingsRouter(db: Database): Router {
    * Returns all global settings.
    *
    * Response:
-   * - models: object (outlineModel, characterModel, contentModel, qualityModel)
+     * - models: object (keyed by agent type, e.g. OutlineAgent, CharacterAgent, ...)
    * - output: object (defaultDirectory, defaultFormat)
    */
   router.get('/', (req: Request, res: Response) => {
@@ -58,8 +59,12 @@ export function createSettingsRouter(db: Database): Router {
         });
       }
 
-      // Update settings
-      settingsManager.updateMany(updates);
+       if (updates.models) {
+         updates.models = normalizeAgentModelConfig(updates.models);
+       }
+
+       // Update settings
+       settingsManager.updateMany(updates);
 
       // Return updated settings
       const updatedSettings = settingsManager.getAll();
@@ -79,10 +84,7 @@ export function createSettingsRouter(db: Database): Router {
    * Returns the model configuration specifically.
    *
    * Response:
-   * - outlineModel: string
-   * - characterModel: string
-   * - contentModel: string
-   * - qualityModel: string
+     * - one string field per configurable agent type
    */
   router.get('/models', (req: Request, res: Response) => {
     try {
@@ -100,10 +102,7 @@ export function createSettingsRouter(db: Database): Router {
    * Updates the model configuration.
    *
    * Request body:
-   * - outlineModel: (optional) string
-   * - characterModel: (optional) string
-   * - contentModel: (optional) string
-   * - qualityModel: (optional) string
+     * - each configurable agent type can be provided as an optional string
    *
    * Response:
    * - success: boolean
@@ -121,7 +120,7 @@ export function createSettingsRouter(db: Database): Router {
       const currentConfig = settingsManager.getModelConfig();
 
       // Merge updates with current config
-      const newConfig = { ...currentConfig, ...updates };
+       const newConfig = normalizeAgentModelConfig({ ...currentConfig, ...updates });
 
       // Update settings
       settingsManager.setModelConfig(newConfig);

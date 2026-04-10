@@ -42,10 +42,20 @@ function createTestDatabase(): Database {
   `);
 
   const modelsConfig = JSON.stringify({
-    outlineModel: 'test-model',
-    contentModel: 'test-model',
-    characterModel: 'test-model',
-    qualityModel: 'test-model'
+    OutlineAgent: 'test-model',
+    FactionDesignAgent: 'test-model',
+    CharacterAgent: 'test-model',
+    VolumeOutlineAgent: 'test-model',
+    ChapterOutlineAgent: 'test-model',
+    WorldRefreshAgent: 'test-model',
+    CharacterRefreshAgent: 'test-model',
+    ContentGenerationAgent: 'test-model',
+    PlotOptimizationAgent: 'test-model',
+    StyleConsistencyAgent: 'test-model',
+    CharacterConsistencyAgent: 'test-model',
+    PolishAgent: 'test-model',
+    ReaderAgent: 'test-model',
+    FinalApprovalAgent: 'test-model'
   });
   db.prepare('INSERT INTO settings (key, value) VALUES (?, ?)').run('models', modelsConfig);
 
@@ -226,7 +236,7 @@ describe('StepExecutor', () => {
       );
 
       expect(result.success).toBe(false);
-      expect(result.error).toContain('Failed to parse agent output');
+      expect(result.error).toContain('Failed to parse streamed agent output');
     });
 
     it('should handle subprocess failure', async () => {

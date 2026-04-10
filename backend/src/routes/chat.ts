@@ -1,5 +1,7 @@
 import { Router, Request, Response } from 'express';
 import { Database } from 'bun:sqlite';
+import { normalizeAgentModelConfig } from '../workflow/agentModelConfig.js';
+import { WebSocketEvent } from '../websocket/events.js';
 
 const OBFUSCATION_PREFIX = 'obf:';
 
@@ -17,6 +19,8 @@ interface ChatMessage {
   role: 'user' | 'assistant' | 'system';
   content: string;
 }
+
+type StreamChunkHandler = (chunk: string) => void;
 
 export function createChatRouter(db: Database, io?: Server): Router {
   const router = Router();
@@ -43,8 +47,8 @@ export function createChatRouter(db: Database, io?: Server): Router {
         return res.status(500).json({ error: 'Model settings not configured' });
       }
 
-      const modelsConfig = JSON.parse(settingsRow.value);
-      const modelName = modelsConfig.contentModel || modelsConfig.outlineModel;
+      const modelsConfig = normalizeAgentModelConfig(JSON.parse(settingsRow.value));
+      const modelName = modelsConfig.ContentGenerationAgent || modelsConfig.OutlineAgent;
 
       // 获取模型详细信息
       const modelRow = db.prepare(`
@@ -85,12 +89,25 @@ export function createChatRouter(db: Database, io?: Server): Router {
       ];
 
       // 调用LLM
-      const response = await callLLM(modelRow, messages);
+      const streamId = `chat-${projectId}-${Date.now()}`;
+      const response = await callLLM(modelRow, messages, (chunk) => {
+        if (!io) {
+          return;
+        }
+
+        io.to(`project:${projectId}`).emit(WebSocketEvent.CHAT_CHUNK, {
+          projectId,
+          streamId,
+          chunk,
+          timestamp: Date.now(),
+        });
+      });
 
       // 广播聊天消息到项目房间
       if (io) {
-        io.to(`project:${projectId}`).emit('chat:message', {
+        io.to(`project:${projectId}`).emit(WebSocketEvent.CHAT_COMPLETE, {
           projectId,
+          streamId,
           message: response,
           timestamp: Date.now()
         });
@@ -98,6 +115,7 @@ export function createChatRouter(db: Database, io?: Server): Router {
 
       res.json({
         success: true,
+        streamId,
         response,
         timestamp: Date.now()
       });
@@ -160,7 +178,11 @@ ${characters.map(c => `- ${c.name}（${c.character_type}）：${c.profile?.subst
 /**
  * 调用LLM API
  */
-async function callLLM(modelConfig: any, messages: ChatMessage[]): Promise<string> {
+async function callLLM(
+  modelConfig: any,
+  messages: ChatMessage[],
+  onChunk?: StreamChunkHandler,
+): Promise<string> {
   const response = await fetch(`${modelConfig.api_endpoint}/chat/completions`, {
     method: 'POST',
     headers: {
@@ -173,6 +195,7 @@ async function callLLM(modelConfig: any, messages: ChatMessage[]): Promise<strin
         role: m.role,
         content: m.content
       })),
+      stream: true,
       temperature: 0.7,
       max_tokens: 2000
     })
@@ -183,6 +206,67 @@ async function callLLM(modelConfig: any, messages: ChatMessage[]): Promise<strin
     throw new Error(`LLM API error: ${response.status} - ${error}`);
   }
 
-  const data = await response.json() as any;
-  return data.choices[0].message.content;
+  if (!response.body) {
+    const data = await response.json() as any;
+    return data.choices[0].message.content;
+  }
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  let content = '';
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) {
+      break;
+    }
+
+    buffer += decoder.decode(value, { stream: true });
+    const lines = buffer.split('\n');
+    buffer = lines.pop() || '';
+
+    for (const rawLine of lines) {
+      const line = rawLine.trim();
+      if (!line.startsWith('data:')) {
+        continue;
+      }
+
+      const payload = line.slice(5).trim();
+      if (!payload || payload === '[DONE]') {
+        continue;
+      }
+
+      try {
+        const data = JSON.parse(payload) as any;
+        const delta = data.choices?.[0]?.delta?.content ?? data.choices?.[0]?.message?.content ?? '';
+        if (!delta) {
+          continue;
+        }
+
+        content += delta;
+        onChunk?.(delta);
+      } catch {
+        // 忽略无法解析的心跳或非 data 行
+      }
+    }
+  }
+
+  if (buffer.trim().startsWith('data:')) {
+    const payload = buffer.trim().slice(5).trim();
+    if (payload && payload !== '[DONE]') {
+      try {
+        const data = JSON.parse(payload) as any;
+        const delta = data.choices?.[0]?.delta?.content ?? data.choices?.[0]?.message?.content ?? '';
+        if (delta) {
+          content += delta;
+          onChunk?.(delta);
+        }
+      } catch {
+        // ignore trailing chunk parse error
+      }
+    }
+  }
+
+  return content;
 }
