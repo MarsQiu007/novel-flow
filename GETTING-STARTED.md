@@ -68,17 +68,14 @@ ALIBABA_BAILIAN_API_KEY=your-actual-api-key-here
 ### 4. 启动服务
 
 ```bash
-# 使用快捷脚本启动（推荐）
-./start.sh
+# 安装根依赖
+npm install
 
-# 或手动启动
-# 后端
-cd backend
-bun run src/index.ts &
+# 使用统一开发命令启动（推荐）
+npm run dev
 
-# 前端
-cd ../frontend
-bun run dev &
+# 或使用后台服务管理命令
+npm run services:start
 ```
 
 ### 5. 访问应用
@@ -141,26 +138,32 @@ VITE_API_URL=http://localhost:3000
 
 ## 启动服务
 
-### 使用管理脚本（推荐）
+### 使用服务管理命令
 
-项目提供了完整的服务管理脚本：
+项目提供了完整的命令行服务管理入口：
 
 ```bash
 # 启动服务
-./start.sh
+npm run services:start
 
 # 停止服务
-./stop.sh
+npm run services:stop
 
 # 重启服务
-./restart.sh
+npm run services:restart
 
 # 查看状态
-./status.sh
+npm run services:status
 
 # 查看日志
-./logs.sh backend -f    # 实时查看后端日志
-./logs.sh frontend      # 查看前端日志
+npm run services:logs -- backend -f    # 实时查看后端日志
+npm run services:logs -- frontend      # 查看前端日志
+
+# 网络诊断
+npm run network:check
+
+# 本地接口与代理校验
+npm run verify:local
 ```
 
 ### 手动启动
@@ -191,7 +194,7 @@ bun run dev
 ### 查看访问地址
 
 ```bash
-./status.sh
+npm run services:status
 ```
 
 输出示例：
@@ -245,7 +248,7 @@ lsof -i :3000
 lsof -i :5173
 
 # 停止服务
-./stop.sh
+npm run services:stop
 ```
 
 ### 3. 局域网无法访问
@@ -256,7 +259,7 @@ lsof -i :5173
 1. 检查防火墙是否开放端口
 2. 确认 `backend/.env` 中 `HOST=0.0.0.0`
 3. 确认 `CORS_ORIGIN=*` (开发环境)
-4. 运行 `./status.sh` 检查服务状态
+4. 运行 `npm run services:status` 检查服务状态
 
 ### 4. 数据库初始化失败
 
@@ -268,7 +271,7 @@ lsof -i :5173
 mkdir -p data
 
 # 重启服务
-./restart.sh
+npm run services:restart
 ```
 
 ### 5. API请求超时
@@ -276,9 +279,9 @@ mkdir -p data
 **问题**: 前端提示网络错误或超时
 
 **解决**:
-1. 检查后端是否运行: `./status.sh`
+1. 检查后端是否运行: `npm run services:status`
 2. 检查CORS配置: `backend/.env` 中 `CORS_ORIGIN=*`
-3. 查看后端日志: `./logs.sh backend -f`
+3. 查看后端日志: `npm run services:logs -- backend -f`
 
 ---
 
@@ -345,7 +348,7 @@ novel-flow/
 ├── data/              # 数据库文件 (不提交)
 ├── logs/              # 日志文件 (不提交)
 ├── .pids/             # 进程ID文件 (不提交)
-└── *.sh               # 服务管理脚本
+└── scripts/           # Node 命令行工具
 ```
 
 ### 开发命令
@@ -372,7 +375,7 @@ bun test             # 运行测试
 
 - **文档**: 查看 `docs/` 目录下的详细文档
 - **问题反馈**: 提交 Issue 到项目仓库
-- **服务状态**: 运行 `./status.sh` 检查服务状态
+- **服务状态**: 运行 `npm run services:status` 检查服务状态
 
 ---
 

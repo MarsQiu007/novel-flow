@@ -56,17 +56,40 @@ ALIBABA_BAILIAN_OPENAI_ENDPOINT=https://coding.dashscope.aliyuncs.com/v1
 
 ### 启动服务
 
-#### 方式一：使用启动脚本（推荐）
+#### 方式一：跨平台开发启动（推荐）
 
 ```bash
-./start.sh
+npm install
+npm run dev
 ```
 
 访问地址：
 - **前端**: http://localhost:5173 或 http://你的IP:5173
 - **后端**: http://localhost:3000 或 http://你的IP:3000
 
-#### 方式二：手动启动
+#### 方式二：命令行后台管理
+
+```bash
+# 后台启动前后端
+npm run services:start
+
+# 查看状态
+npm run services:status
+
+# 查看日志
+npm run services:logs -- all
+
+# 网络诊断
+npm run network:check
+
+# 本地接口与代理校验
+npm run verify:local
+
+# 停止服务
+npm run services:stop
+```
+
+#### 方式三：手动启动
 
 ```bash
 # 启动后端
@@ -177,17 +200,17 @@ novel-flow/
 
 ```bash
 # 安装开发依赖
-bun install
+npm install
 
 # 启动开发服务器
-bun run dev
+npm run dev
 ```
 
 ### 运行测试
 
 ```bash
 # E2E测试
-bun run test:e2e
+npm run test:e2e
 ```
 
 ### 构建生产版本

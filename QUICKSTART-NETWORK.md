@@ -23,9 +23,11 @@
 - ✅ 添加HOST、PORT、CORS_ORIGIN配置说明
 - ✅ 添加前端配置选项
 
-### 5. 辅助脚本
-- ✅ `start.sh` - 一键启动前后端服务
-- ✅ `check-network.sh` - 网络诊断工具
+### 5. 辅助命令
+- ✅ `npm run dev` - 一键启动前后端开发服务
+- ✅ `npm run services:start` - 后台启动前后端服务
+- ✅ `npm run network:check` - 网络诊断工具
+- ✅ `npm run verify:local` - 本地接口与代理校验
 
 ### 6. 文档
 - ✅ `docs/network-configuration.md` - 详细网络配置指南
@@ -34,10 +36,11 @@
 
 ## 快速开始
 
-### 方式一：自动启动（推荐）
+### 方式一：跨平台开发启动（推荐）
 
 ```bash
-./start.sh
+npm install
+npm run dev
 ```
 
 ### 方式二：手动启动
@@ -54,11 +57,14 @@ cd frontend
 bun run dev
 ```
 
-### 方式三：使用包管理器
+### 方式三：后台服务管理
 
 ```bash
-# 从项目根目录
-bun run dev
+# 从项目根目录后台启动
+npm run services:start
+
+# 查看状态
+npm run services:status
 ```
 
 ## 访问地址
@@ -76,8 +82,8 @@ bun run dev
    # Linux/macOS
    hostname -I
 
-   # 或运行诊断脚本
-   ./check-network.sh
+   # 或运行诊断命令
+   npm run network:check
    ```
 
 2. **从其他设备访问：**
@@ -91,15 +97,26 @@ bun run dev
 运行诊断工具检查配置：
 
 ```bash
-./check-network.sh
+npm run network:check
 ```
 
 诊断工具会检查：
 - ✅ 服务运行状态
-- ✅ 监听地址（0.0.0.0 或 localhost）
 - ✅ 本机IP地址
-- ✅ 防火墙状态
+- ✅ 本机端口连通性
 - ✅ 访问URL
+
+补充校验：
+
+```bash
+npm run verify:local
+```
+
+会额外检查：
+- ✅ 文件系统 API 路由
+- ✅ Vite 代理转发
+- ✅ WebSocket URL 构造逻辑
+- ✅ 后端日志中的 WebSocket 初始化信息
 
 ## 防火墙配置
 
@@ -191,7 +208,7 @@ curl http://<你的IP>:3000/health
 **检查清单：**
 1. ✅ 服务是否启动？
    ```bash
-   ./check-network.sh
+   npm run network:check
    ```
 
 2. ✅ 是否监听在 0.0.0.0？
