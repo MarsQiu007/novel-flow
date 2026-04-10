@@ -62,6 +62,11 @@ build/
 test-results/
 playwright-report/
 playwright/.cache/
+.playwright-mcp/
+
+# Debug files
+project-*.md
+project-*.txt
 
 # Test scripts (generated during debugging)
 test-*.sh

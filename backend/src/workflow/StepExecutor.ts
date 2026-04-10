@@ -5,6 +5,8 @@ import { accessSync, constants } from 'fs';
 import { WorkflowStep } from './types.js';
 import { AgentCallResult } from '../models/Workflow.js';
 import { Database } from 'bun:sqlite';
+import { normalizeAgentModelConfig } from './agentModelConfig.js';
+import { createPythonStreamParser } from './pythonStreamProtocol.js';
 
 const OBFUSCATION_PREFIX = 'obf:';
 
@@ -279,30 +281,14 @@ export class StepExecutor {
     apiKey: string;
     maxTokens: number;
   } {
-    // Map agent type to settings field
-    const agentModelMapping: Record<string, string> = {
-      'OutlineAgent': 'outlineModel',
-      'CharacterAgent': 'characterModel',
-      'ContentGenerationAgent': 'contentModel',
-      'VolumeOutlineAgent': 'contentModel',
-      'ChapterOutlineAgent': 'contentModel',
-      'PlotOptimizationAgent': 'contentModel',
-      'StyleConsistencyAgent': 'qualityModel',
-      'CharacterConsistencyAgent': 'qualityModel',
-      'PolishAgent': 'qualityModel',
-      'ReaderAgent': 'qualityModel'
-    };
-
-    const settingsField = agentModelMapping[agentType] || 'contentModel';
-
     // Get model name from global settings
     const settingsRow = this.db.prepare('SELECT value FROM settings WHERE key = ?').get('models') as any;
 
     let modelName = '';
     if (settingsRow) {
       try {
-        const modelsConfig = JSON.parse(settingsRow.value);
-        modelName = modelsConfig[settingsField] || '';
+        const modelsConfig = normalizeAgentModelConfig(JSON.parse(settingsRow.value));
+        modelName = modelsConfig[agentType as keyof typeof modelsConfig] || '';
       } catch (error) {
         console.error('[StepExecutor] Error parsing models config:', error);
       }
@@ -313,7 +299,7 @@ export class StepExecutor {
       throw new Error(
         `[StepExecutor] Model not configured for ${agentType}. ` +
         `Please configure the model in Settings UI before starting workflow. ` +
-        `Missing field: ${settingsField}`
+        `Missing field: ${agentType}`
       );
     }
 
@@ -354,9 +340,19 @@ export class StepExecutor {
       const runtime = resolveAgentRuntime();
 
       // Set PYTHONPATH so Python can find agents module
+      // Clear proxy environment variables to avoid OpenAI SDK validation errors
+      // OpenAI SDK doesn't support socks:// proxy protocol
       const env = {
         ...process.env,
-        PYTHONPATH: `${runtime.projectRoot}/agents/src`
+        PYTHONPATH: `${runtime.projectRoot}/agents/src`,
+        HTTP_PROXY: '',
+        HTTPS_PROXY: '',
+        ALL_PROXY: '',
+        http_proxy: '',
+        https_proxy: '',
+        all_proxy: '',
+        NO_PROXY: '',
+        no_proxy: ''
       };
 
       console.log(`[StepExecutor] Using Python: ${runtime.pythonCmd}`);
@@ -367,9 +363,15 @@ export class StepExecutor {
         env
       });
 
-      let stdout = '';
       let stderr = '';
       let timedOut = false;
+      let resultPayload: any = null;
+
+      const parser = createPythonStreamParser((event) => {
+        if (event.type === 'result') {
+          resultPayload = event.payload;
+        }
+      });
 
       const timeout = setTimeout(() => {
         timedOut = true;
@@ -377,7 +379,7 @@ export class StepExecutor {
       }, timeoutMs);
 
       pythonProcess.stdout.on('data', (data) => {
-        stdout += data.toString();
+        parser.push(data.toString());
       });
 
       pythonProcess.stderr.on('data', (data) => {
@@ -392,13 +394,15 @@ export class StepExecutor {
           return;
         }
 
+        parser.finish();
+
         if (code === 0) {
-          try {
-            const result = JSON.parse(stdout);
-            resolve(result);
-          } catch {
-            reject(new Error(`Failed to parse agent output: ${stdout}`));
+          if (resultPayload) {
+            resolve(resultPayload);
+            return;
           }
+
+          reject(new Error('Failed to parse streamed agent output: missing result payload'));
         } else {
           reject(new Error(`Agent execution failed: ${stderr}`));
         }
