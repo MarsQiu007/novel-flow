@@ -220,21 +220,45 @@
             <div v-else-if="!outline" class="empty-state">
               <p>{{ outlinePending ? '大纲生成中，正在自动刷新...' : '大纲尚未生成' }}</p>
             </div>
-            <div v-else class="outline-content outline-content--sidebar panel-surface tool-panel tool-surface">
-              <h2>📖 故事大纲</h2>
-              <div class="outline-section">
-                <h3>主线剧情</h3>
-                <p class="outline-text">{{ outline.mainPlot }}</p>
+            <div v-else class="outline-toc panel-surface tool-panel tool-surface">
+              <h2>📖 大纲概览</h2>
+              
+              <div class="outline-toc__stats">
+                <div class="outline-stat">
+                  <span class="outline-stat__value">{{ outline.volumeCount }}</span>
+                  <span class="outline-stat__label">卷</span>
+                </div>
+                <div class="outline-stat">
+                  <span class="outline-stat__value">{{ outline.totalChapters }}</span>
+                  <span class="outline-stat__label">章节</span>
+                </div>
+                <div class="outline-stat">
+                  <span class="outline-stat__value">{{ outline.qualityScore }}</span>
+                  <span class="outline-stat__label">质量分</span>
+                </div>
               </div>
-              <div class="outline-section">
-                <h3>世界观设定</h3>
-                <p class="outline-text">{{ outline.worldSetting }}</p>
+
+              <div class="outline-toc__nav">
+                <h3>📑 内容导航</h3>
+                <div class="outline-toc__item" @click="scrollToOutlineSection('mainPlot')">
+                  <span class="outline-toc__icon">📝</span>
+                  <div class="outline-toc__preview">
+                    <strong>主线剧情</strong>
+                    <p>{{ truncateText(outline.mainPlot, 80) }}</p>
+                  </div>
+                  <span class="outline-toc__arrow">→</span>
+                </div>
+                <div class="outline-toc__item" @click="scrollToOutlineSection('worldSetting')">
+                  <span class="outline-toc__icon">🌍</span>
+                  <div class="outline-toc__preview">
+                    <strong>世界观设定</strong>
+                    <p>{{ truncateText(outline.worldSetting, 80) }}</p>
+                  </div>
+                  <span class="outline-toc__arrow">→</span>
+                </div>
               </div>
-              <div class="outline-meta">
-                <span>卷数: {{ outline.volumeCount }}</span>
-                <span>章节: {{ outline.totalChapters }}</span>
-                <span>质量: {{ outline.qualityScore }}/100</span>
-              </div>
+
+              <p class="outline-toc__hint">点击导航项跳转至左侧详细内容</p>
             </div>
           </div>
 
@@ -859,6 +883,33 @@ function goBack() {
   agentStore.disconnectWebSocket()
   projectStore.clearCurrentProject()
   router.push('/bookshelf')
+}
+
+function truncateText(text: string, maxLength: number): string {
+  if (!text) return ''
+  if (text.length <= maxLength) return text
+  return text.slice(0, maxLength) + '...'
+}
+
+function scrollToOutlineSection(section: 'mainPlot' | 'worldSetting') {
+  const mainContent = document.querySelector('.editor-main')
+  if (!mainContent) return
+  
+  const headings = mainContent.querySelectorAll('h3')
+  let targetHeading: Element | null = null
+  
+  headings.forEach((h) => {
+    const text = h.textContent || ''
+    if (section === 'mainPlot' && text.includes('主线剧情')) {
+      targetHeading = h
+    } else if (section === 'worldSetting' && text.includes('世界观设定')) {
+      targetHeading = h
+    }
+  })
+  
+  if (targetHeading) {
+    targetHeading.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }
 }
 
 function formatWordCount(count: number): string {
@@ -1629,6 +1680,118 @@ async function sendChat() {
   gap: 1rem;
   color: var(--text-tertiary);
   font-size: 0.875rem;
+}
+
+/* Outline TOC (sidebar) */
+.outline-toc {
+  display: grid;
+  gap: 1rem;
+}
+
+.outline-toc h2 {
+  margin: 0 0 0.5rem;
+}
+
+.outline-toc__stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.75rem;
+  margin-bottom: 0.5rem;
+}
+
+.outline-stat {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 0.85rem 0.5rem;
+  background: rgba(255, 255, 255, 0.03);
+  border-radius: 0.85rem;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.outline-stat__value {
+  font-size: 1.4rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  line-height: 1.2;
+}
+
+.outline-stat__label {
+  font-size: 0.75rem;
+  color: var(--text-tertiary);
+  margin-top: 0.25rem;
+}
+
+.outline-toc__nav {
+  display: grid;
+  gap: 0.65rem;
+}
+
+.outline-toc__nav h3 {
+  margin: 0 0 0.5rem;
+  font-size: 0.85rem;
+  color: var(--text-secondary);
+}
+
+.outline-toc__item {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.75rem 0.85rem;
+  background: rgba(255, 255, 255, 0.02);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 0.9rem;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.outline-toc__item:hover {
+  background: rgba(255, 255, 255, 0.05);
+  border-color: var(--color-primary);
+}
+
+.outline-toc__icon {
+  font-size: 1.1rem;
+  flex-shrink: 0;
+}
+
+.outline-toc__preview {
+  flex: 1;
+  min-width: 0;
+}
+
+.outline-toc__preview strong {
+  display: block;
+  font-size: 0.92rem;
+  margin-bottom: 0.25rem;
+}
+
+.outline-toc__preview p {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--text-tertiary);
+  line-height: 1.5;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.outline-toc__arrow {
+  color: var(--text-muted);
+  font-size: 0.85rem;
+  transition: transform 0.2s;
+}
+
+.outline-toc__item:hover .outline-toc__arrow {
+  transform: translateX(3px);
+  color: var(--color-primary);
+}
+
+.outline-toc__hint {
+  margin: 0;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  text-align: center;
 }
 
 /* Characters */
