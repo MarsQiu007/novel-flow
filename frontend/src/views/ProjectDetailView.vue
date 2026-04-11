@@ -57,7 +57,7 @@
           </div>
 
           <div class="manuscript-stage__body">
-            <div v-if="activeTab === 'agents'" class="agent-main-panel">
+            <div v-if="activeTab === 'agents'" class="agent-main-panel manuscript-surface">
               <div class="agent-status agent-status--main">
                 <div class="agent-status__header">
                   <div>
