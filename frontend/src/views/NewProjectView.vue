@@ -1,12 +1,10 @@
 <template>
   <div class="new-project page-shell">
-    <section class="kickoff card">
+    <section class="kickoff card editor-surface">
       <div class="kickoff__intro">
-        <p class="kickoff__eyebrow">Draft setup</p>
-        <h2>像建立一份文稿那样，先把项目背景整理清楚。</h2>
-        <p>
-          这里决定故事的起点、规模和导出策略。把创意前提写清楚，后续的大纲与正文会更稳定，也更容易回看。
-        </p>
+        <p class="kickoff__eyebrow">新建项目</p>
+        <h2>先把创作前提写清楚。</h2>
+        <p>名称、题材、字数和创意设定会成为后续大纲与正文的起点。</p>
       </div>
 
       <form @submit.prevent="handleSubmit" class="project-form kickoff__form">
@@ -41,7 +39,7 @@
                 id="targetWordCount"
                 v-model.number="form.targetWordCount"
                 type="number"
-                placeholder="例如：1200000（120万字）"
+                placeholder="例如：1200000"
                 required
                 min="10000"
                 step="10000"
@@ -56,7 +54,7 @@
           <textarea
             id="userInput"
             v-model="form.userInput"
-            placeholder="描述故事基调、主线冲突、角色关系和想要保留的名场面……"
+            placeholder="描述故事背景、主角目标、核心冲突和希望保留的名场面。"
             rows="8"
             required
           ></textarea>
@@ -86,9 +84,7 @@
         </div>
 
         <div class="form-actions">
-          <button type="button" @click="cancel" class="btn btn-secondary">
-            取消
-          </button>
+          <button type="button" @click="cancel" class="btn btn-secondary">取消</button>
           <button type="submit" :disabled="isSubmitting" class="btn btn-primary">
             {{ isSubmitting ? '创建中...' : '开始创作' }}
           </button>
@@ -117,7 +113,7 @@ const form = reactive({
   targetWordCount: 1200000,
   userInput: '',
   outputDirectory: '',
-  exportFormat: 'markdown'
+  exportFormat: 'markdown',
 })
 
 const isSubmitting = ref(false)
@@ -169,72 +165,65 @@ function cancel() {
 }
 
 .kickoff {
+  width: min(760px, 100%);
+  margin: 0 auto;
   display: grid;
-  grid-template-columns: minmax(260px, 0.72fr) minmax(0, 1.18fr);
-  gap: 1.5rem;
-  padding: 1.55rem;
+  gap: 1.15rem;
+  padding: 1.2rem;
 }
 
 .kickoff__intro {
   display: grid;
-  align-content: start;
-  gap: 1rem;
+  gap: 0.5rem;
 }
 
 .kickoff__eyebrow {
   color: var(--text-muted);
-  font-size: 0.75rem;
-  letter-spacing: 0.1em;
+  font-size: 0.74rem;
+  letter-spacing: 0.12em;
   text-transform: uppercase;
 }
 
 .kickoff__intro h2 {
   margin: 0;
-  font-family: var(--font-display);
-  font-size: clamp(1.95rem, 3.4vw, 2.95rem);
-  line-height: 1.08;
+  font-size: var(--heading-page);
+  font-weight: var(--font-weight-semibold);
 }
 
 .kickoff__intro p {
   color: var(--text-secondary);
-  line-height: 1.72;
+  font-size: var(--text-ui);
+  line-height: 1.7;
 }
 
 .kickoff__form {
   display: grid;
-  gap: 1.1rem;
-  padding: 1.3rem 1.35rem;
-  border-radius: 1rem;
-  background: var(--bg-paper);
-  border: 1px solid rgba(255, 255, 255, 0.06);
+  gap: 1rem;
+  padding-top: 1rem;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
 }
 
 .form-cluster {
   display: grid;
-  gap: 1rem;
+  gap: 0.95rem;
 }
 
 .form-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.95rem;
-}
-
-.form-grid--compact {
-  align-items: start;
+  gap: 0.85rem;
 }
 
 .form-actions {
   display: flex;
   justify-content: flex-end;
-  gap: 0.7rem;
-  margin-top: 0.4rem;
+  gap: 0.65rem;
+  margin-top: 0.2rem;
   padding-top: 0.9rem;
   border-top: 1px solid rgba(255, 255, 255, 0.06);
 }
 
-@media (max-width: 980px) {
-  .kickoff,
+@media (max-width: 860px) {
   .form-grid {
     grid-template-columns: 1fr;
   }

@@ -1,29 +1,25 @@
 <template>
   <div class="bookshelf page-shell">
-    <section class="bookshelf-header card">
+    <section class="bookshelf-header card editor-surface">
       <div>
-        <p class="bookshelf-header__eyebrow">Project archive</p>
-        <h2>把所有小说项目放进同一张可检索的创作地图。</h2>
-        <p>
-          搜索、筛选、查看工作流进度、导出成品与清理旧项目都在这里完成。
-        </p>
+        <p class="bookshelf-header__eyebrow">书架</p>
+        <h2>所有项目都在这里。</h2>
+        <p>按名称、状态和最近更新快速找到要继续处理的文稿。</p>
       </div>
 
       <div class="header-actions">
-        <button @click="goToNewProject" class="btn btn-primary">
-          ✨ 新建小说
-        </button>
+        <button @click="goToNewProject" class="btn btn-primary">新建小说</button>
       </div>
     </section>
 
-    <section class="filters card">
+    <section class="filters card editor-surface">
       <div class="filters__group">
         <label class="filters__label" for="searchProjects">搜索项目</label>
         <input
           id="searchProjects"
           v-model="searchQuery"
           type="text"
-          placeholder="搜索小说名称..."
+          placeholder="输入名称或题材"
           class="search-input"
         />
       </div>
@@ -37,81 +33,70 @@
           <option value="paused">已暂停</option>
         </select>
       </div>
+
+      <div class="filters__summary">
+        <span>共 {{ projects.length }} 个项目</span>
+        <strong>{{ filteredProjects.length }} 条结果</strong>
+      </div>
     </section>
 
-    <div v-if="loading" class="loading">
-      加载中...
+    <div v-if="loading" class="loading">加载中...</div>
+
+    <div v-else-if="filteredProjects.length === 0" class="empty-state bookshelf-empty card editor-surface">
+      <p>还没有符合条件的项目。</p>
+      <button @click="goToNewProject" class="btn btn-secondary">新建第一部小说</button>
     </div>
 
-    <div v-else-if="filteredProjects.length === 0" class="empty-state bookshelf-empty card">
-      <p>还没有任何小说项目</p>
-      <button @click="goToNewProject" class="btn btn-secondary">
-        开始创作第一部小说
-      </button>
-    </div>
+    <section v-else class="projects-table card editor-surface">
+      <header class="projects-table__head">
+        <span>项目</span>
+        <span>进度</span>
+        <span>最近更新</span>
+        <span>操作</span>
+      </header>
 
-    <section v-else class="projects-grid editor-surface">
       <article
         v-for="project in filteredProjects"
         :key="project.id"
-        class="project-card"
+        class="project-row"
         @click="goToProject(project.id)"
       >
-        <div class="project-card__top">
-          <div>
-            <p class="project-card__genre">{{ project.genre }}</p>
-            <h3>{{ project.name }}</h3>
+        <div class="project-row__main">
+          <div class="project-row__title">
+            <strong>{{ project.name }}</strong>
+            <span>{{ project.genre }}</span>
           </div>
-          <span :class="['status-badge', project.status]">
-            {{ getStatusLabel(project.status) }}
-          </span>
-        </div>
 
-        <div v-if="project.workflowStatus" class="workflow-chip">
-          <span class="workflow-chip__label">工作流</span>
-          <span class="workflow-chip__value">{{ getWorkflowStatusLabel(project.workflowStatus) }}</span>
-          <span class="workflow-chip__progress">{{ project.workflowProgress ?? 0 }}%</span>
-        </div>
+          <div class="project-row__meta">
+            <span>{{ formatWordCount(project.actualWordCount) }}</span>
+            <span>目标 {{ formatWordCount(project.targetWordCountOptimal) }}</span>
+            <span :class="['status-badge', project.status]">{{ getStatusLabel(project.status) }}</span>
+          </div>
 
-        <div class="project-card__stats">
-          <div>
-            <span>字数</span>
-            <strong>{{ formatWordCount(project.actualWordCount) }}</strong>
-          </div>
-          <div>
-            <span>目标</span>
-            <strong>{{ formatWordCount(project.targetWordCountOptimal) }}</strong>
-          </div>
-          <div>
-            <span>创建于</span>
-            <strong>{{ formatDate(project.createdAt) }}</strong>
-          </div>
-        </div>
-
-        <div class="project-card__body">
-          <p v-if="project.workflowStatus" class="workflow-status">
-            工作流：{{ getWorkflowStatusLabel(project.workflowStatus) }}
-            <span v-if="project.workflowStep"> · {{ getWorkflowStepLabel(project.workflowStep) }}</span>
-          </p>
-          <p v-if="project.workflowUpdatedAt" class="workflow-updated-at">
-            最近更新：{{ formatDateTime(project.workflowUpdatedAt) }}
-          </p>
-          <p v-if="project.workflowReason && ['failed', 'paused'].includes(project.workflowStatus || '')" class="workflow-reason">
-            原因：{{ project.workflowReason }}
+          <p v-if="project.workflowReason && ['failed', 'paused'].includes(project.workflowStatus || '')" class="project-row__reason">
+            {{ project.workflowReason }}
           </p>
         </div>
 
-        <div class="progress-bar project-card__progress">
-          <div class="progress-fill" :style="{ width: calculateProgress(project) + '%' }"></div>
+        <div class="project-row__progress">
+          <div class="project-row__progress-top">
+            <span>{{ getWorkflowStatusLabel(project.workflowStatus) }}</span>
+            <strong>{{ calculateProgress(project) }}%</strong>
+          </div>
+          <div class="progress-bar project-row__bar">
+            <div class="progress-fill" :style="{ width: `${calculateProgress(project)}%` }"></div>
+          </div>
+          <p v-if="project.workflowStep" class="project-row__hint">{{ getWorkflowStepLabel(project.workflowStep) }}</p>
         </div>
 
-        <div class="card-actions" @click.stop>
-          <button @click="exportProject(project)" class="btn-icon" title="导出">
-            📤
-          </button>
-          <button @click="confirmDelete(project)" class="btn-icon danger" title="删除">
-            🗑️
-          </button>
+        <div class="project-row__updated">
+          <strong>{{ formatDateTime(project.workflowUpdatedAt || project.updatedAt) }}</strong>
+          <span>{{ formatDate(project.createdAt) }} 创建</span>
+        </div>
+
+        <div class="project-row__actions" @click.stop>
+          <button @click="exportProject(project)" class="table-action" title="导出项目">导出</button>
+          <button @click="confirmDelete(project)" class="table-action table-action--danger" title="删除项目">删除</button>
         </div>
       </article>
     </section>
@@ -149,8 +134,9 @@ const showDeleteDialog = ref(false)
 const projectToDelete = ref<Project | null>(null)
 
 const filteredProjects = computed(() => {
-  return projects.value.filter(project => {
-    const matchesSearch = project.name.toLowerCase().includes(searchQuery.value.toLowerCase())
+  return projects.value.filter((project) => {
+    const keyword = searchQuery.value.toLowerCase()
+    const matchesSearch = project.name.toLowerCase().includes(keyword) || project.genre.toLowerCase().includes(keyword)
     const matchesStatus = statusFilter.value === 'all' || project.status === statusFilter.value
     return matchesSearch && matchesStatus
   })
@@ -182,7 +168,7 @@ function getStatusLabel(status: string): string {
   const labels: Record<string, string> = {
     in_progress: '创作中',
     completed: '已完成',
-    paused: '已暂停'
+    paused: '已暂停',
   }
   return labels[status] || status
 }
@@ -197,7 +183,7 @@ function getWorkflowStatusLabel(status?: string): string {
     paused: '已暂停',
     connected: '已连接',
   }
-  return labels[status || ''] || status || '未知'
+  return labels[status || ''] || '未启动'
 }
 
 function formatWordCount(count: number): string {
@@ -219,7 +205,6 @@ function formatDateTime(timestamp: number): string {
     day: '2-digit',
     hour: '2-digit',
     minute: '2-digit',
-    second: '2-digit'
   })
 }
 
@@ -263,7 +248,7 @@ async function deleteProject() {
   try {
     await api.delete(`/api/projects/${projectToDelete.value.id}`)
     projectStore.removeProject(projectToDelete.value.id)
-    projects.value = projects.value.filter(p => p.id !== projectToDelete.value!.id)
+    projects.value = projects.value.filter((p) => p.id !== projectToDelete.value!.id)
     showDeleteDialog.value = false
     projectToDelete.value = null
   } catch (error) {
@@ -279,236 +264,204 @@ async function deleteProject() {
   gap: 1rem;
 }
 
-.bookshelf-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: end;
+.bookshelf-header,
+.filters {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   gap: 1rem;
+  align-items: end;
 }
 
-.bookshelf-header__eyebrow {
+.bookshelf-header__eyebrow,
+.filters__label {
+  margin-bottom: 0.35rem;
   color: var(--text-muted);
   font-size: 0.74rem;
-  letter-spacing: 0.14em;
+  letter-spacing: 0.12em;
   text-transform: uppercase;
-  margin-bottom: 0.55rem;
 }
 
 .bookshelf-header h2 {
   margin: 0;
-  font-family: var(--font-display);
-  font-size: clamp(1.8rem, 3.4vw, 2.5rem);
-  line-height: 1;
+  font-size: var(--heading-page);
+  font-weight: var(--font-weight-semibold);
 }
 
 .bookshelf-header p:last-child {
-  margin-top: 0.45rem;
+  margin-top: 0.35rem;
   color: var(--text-secondary);
-  max-width: 56ch;
-  font-size: 0.95rem;
+  font-size: var(--text-ui);
 }
 
 .filters {
-  display: grid;
-  grid-template-columns: minmax(0, 1.3fr) minmax(220px, 0.6fr);
-  gap: 0.8rem;
-  align-items: end;
+  grid-template-columns: minmax(0, 1.4fr) minmax(220px, 0.7fr) auto;
 }
 
 .filters__group {
   display: grid;
-  gap: 0.55rem;
+  gap: 0.5rem;
 }
 
-.filters__label {
-  font-size: 0.84rem;
-  color: var(--text-muted);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-
-.projects-grid {
-  display: flex;
-  flex-direction: column;
-  gap: 0;
-  padding: 0.2rem 1rem;
-}
-
-.project-card {
+.filters__summary {
   display: grid;
-  gap: 0.65rem;
-  padding: 1rem 0.25rem;
-  border-radius: 0;
-  border: none;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
-  background: transparent;
-  box-shadow: none;
-  cursor: pointer;
-  transition: transform var(--transition-base), border-color var(--transition-base), box-shadow var(--transition-base);
+  justify-items: end;
+  gap: 0.15rem;
+  color: var(--text-muted);
+  font-size: var(--text-note);
 }
 
-.project-card:hover {
-  transform: translateX(2px);
-  border-color: rgba(255, 255, 255, 0.12);
-  box-shadow: none;
+.filters__summary strong {
+  color: var(--text-primary);
+  font-size: var(--heading-card);
 }
 
-.project-card__top {
-  display: flex;
-  justify-content: space-between;
+.projects-table {
+  padding: 0.45rem 1rem;
+}
+
+.projects-table__head,
+.project-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(220px, 0.9fr) minmax(160px, 0.7fr) auto;
   gap: 1rem;
-}
-
-.project-card__genre {
-  margin: 0 0 0.45rem;
-  color: var(--text-muted);
-  letter-spacing: 0.14em;
-  font-size: 0.76rem;
-  text-transform: uppercase;
-}
-
-.project-card h3 {
-  margin: 0;
-  font-family: var(--font-display);
-  font-size: 1.28rem;
-}
-
-.workflow-chip {
-  display: flex;
   align-items: center;
-  gap: 0.6rem;
-  padding: 0.55rem 0.7rem;
-  border-radius: 999px;
-  background: transparent;
-  border: 1px solid rgba(255, 255, 255, 0.05);
-  color: var(--text-secondary);
 }
 
-.workflow-chip__label {
+.projects-table__head {
+  padding: 0.6rem 0;
   color: var(--text-muted);
+  font-size: var(--text-note);
+  letter-spacing: 0.08em;
 }
 
-.workflow-chip__value,
-.workflow-chip__progress {
-  font-weight: 600;
-  color: var(--text-primary);
-}
-
-.workflow-chip__progress {
-  margin-left: auto;
-}
-
-.project-card__stats {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0.6rem;
-  max-width: 520px;
-}
-
-.project-card__stats div {
-  display: grid;
-  gap: 0.24rem;
-  padding: 0.68rem 0.78rem;
-  border-radius: 0.9rem;
-  background: transparent;
-  border: none;
-}
-
-.project-card__stats span {
-  color: var(--text-muted);
-  font-size: 0.78rem;
-}
-
-.project-card__stats strong {
-  font-size: 0.96rem;
-}
-
-.project-card__body {
-  display: grid;
-  gap: 0.36rem;
-  color: var(--text-secondary);
-  max-width: 70ch;
-}
-
-.workflow-status,
-.workflow-updated-at,
-.workflow-reason {
-  margin: 0;
-}
-
-.workflow-updated-at {
-  color: var(--text-muted);
-  font-size: 0.88rem;
-}
-
-.workflow-reason {
-  color: var(--color-error);
-}
-
-.project-card__progress {
-  height: 0.6rem;
-}
-
-.status-badge {
-  align-self: start;
-  padding: 0.38rem 0.72rem;
-  border-radius: 999px;
-  font-size: 0.74rem;
-  font-weight: 700;
-}
-
-.status-badge.in_progress {
-  background: var(--color-warning-light);
-  color: var(--color-warning);
-}
-
-.status-badge.completed {
-  background: var(--color-success-light);
-  color: var(--color-success);
-}
-
-.status-badge.paused {
-  background: var(--color-neutral-light);
-  color: var(--color-neutral);
-}
-
-.card-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 0.45rem;
-}
-
-.btn-icon {
-  width: 2.25rem;
-  height: 2.25rem;
-  border-radius: 999px;
-  color: var(--text-primary);
-  background: transparent;
-  border: 1px solid rgba(255, 255, 255, 0.08);
+.project-row {
+  padding: 1rem 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
   cursor: pointer;
   transition: background var(--transition-base), transform var(--transition-fast);
 }
 
-.btn-icon:hover {
-  transform: translateY(-1px);
-  background: rgba(255, 255, 255, 0.04);
+.project-row:hover {
+  transform: translateX(2px);
 }
 
-.btn-icon.danger:hover {
+.project-row__main,
+.project-row__progress,
+.project-row__updated {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.project-row__title {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+}
+
+.project-row__title strong {
+  font-size: 1rem;
+  font-weight: var(--font-weight-semibold);
+}
+
+.project-row__title span,
+.project-row__meta,
+.project-row__updated span,
+.project-row__hint {
+  color: var(--text-secondary);
+  font-size: var(--text-ui);
+}
+
+.project-row__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.project-row__reason {
+  color: var(--color-error);
+  font-size: var(--text-note);
+}
+
+.project-row__progress-top {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.6rem;
+  font-size: var(--text-ui);
+  color: var(--text-secondary);
+}
+
+.project-row__progress-top strong,
+.project-row__updated strong {
+  color: var(--text-primary);
+  font-size: var(--text-ui);
+}
+
+.project-row__bar {
+  height: 0.45rem;
+}
+
+.project-row__actions {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.table-action {
+  padding: 0.46rem 0.72rem;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: border-color var(--transition-base), color var(--transition-base), background var(--transition-base);
+}
+
+.table-action:hover {
+  color: var(--text-primary);
+  border-color: rgba(216, 200, 178, 0.2);
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.table-action--danger:hover {
+  color: var(--color-error);
+  border-color: rgba(201, 149, 153, 0.28);
   background: rgba(201, 149, 153, 0.08);
 }
 
+.status-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.2rem 0.58rem;
+  border-radius: 999px;
+  font-size: var(--text-note);
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.status-badge.in_progress {
+  color: var(--color-warning);
+}
+
+.status-badge.completed {
+  color: var(--color-success);
+}
+
+.status-badge.paused {
+  color: var(--color-neutral);
+}
+
 .bookshelf-empty {
-  gap: 1rem;
+  gap: 0.9rem;
 }
 
 .delete-dialog {
-  width: min(460px, 92vw);
-  padding: 1.2rem;
+  width: min(420px, 92vw);
+  padding: 1.1rem;
 }
 
 .delete-dialog h2 {
-  margin-bottom: 0.75rem;
+  margin-bottom: 0.65rem;
+  font-size: var(--heading-section);
 }
 
 .delete-dialog p {
@@ -516,7 +469,7 @@ async function deleteProject() {
 }
 
 .delete-dialog .warning {
-  margin-top: 0.4rem;
+  margin-top: 0.3rem;
   color: #ffd8d7;
 }
 
@@ -524,22 +477,24 @@ async function deleteProject() {
   display: flex;
   justify-content: flex-end;
   gap: 0.6rem;
-  margin-top: 1.1rem;
+  margin-top: 1rem;
 }
 
-@media (max-width: 860px) {
+@media (max-width: 960px) {
   .bookshelf-header,
   .filters,
-  .project-card__stats {
+  .projects-table__head,
+  .project-row {
     grid-template-columns: 1fr;
   }
 
-  .bookshelf-header {
-    align-items: start;
+  .filters__summary,
+  .project-row__actions {
+    justify-items: start;
   }
 
-  .project-card__top {
-    flex-direction: column;
+  .projects-table__head {
+    display: none;
   }
 }
 </style>

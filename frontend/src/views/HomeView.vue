@@ -1,56 +1,127 @@
 <template>
   <div class="home page-shell">
-    <section class="hero card">
-      <div class="hero-copy">
-        <p class="hero-copy__eyebrow">Editor overview</p>
-        <h2>让创作像整理文稿一样自然展开。</h2>
-        <p class="hero-copy__summary">
-          Novel Flow 把项目启动、状态追踪与产物回看放进一套更安静的写作环境里，减少控制台感，保留真正有用的信息。
-        </p>
-
-        <div class="actions">
-          <button @click="goToNewProject" class="btn btn-primary btn-lg">
-            ✨ 开始创作
-          </button>
-          <button @click="goToBookshelf" class="btn btn-secondary btn-lg">
-            📚 我的书架
-          </button>
-          <button @click="goToSettings" class="btn btn-secondary btn-lg">
-            ⚙️ 设置
-          </button>
+    <section class="home-panel home-panel--primary card editor-surface">
+      <div class="home-panel__header">
+        <div>
+          <p class="home-panel__eyebrow">工作台</p>
+          <h2>从最近的文稿继续。</h2>
         </div>
+        <button @click="goToNewProject" class="btn btn-primary">新建项目</button>
       </div>
 
-      <div class="hero-panel">
-        <div class="hero-panel__note">
-          <span>写作模式</span>
-          <strong>Draft ready</strong>
-          <p>从这里开始新项目，或回到书架继续上一份文稿。</p>
+      <div class="home-hero" v-if="latestProject">
+        <div class="home-hero__main">
+          <div class="home-hero__meta">
+            <span>{{ latestProject.genre }}</span>
+            <span>{{ formatWordCount(latestProject.actualWordCount) }}</span>
+            <span>{{ formatRelativeTime(latestProject.updatedAt) }}</span>
+          </div>
+          <h3>{{ latestProject.name }}</h3>
+          <p class="home-hero__summary">
+            {{ latestProject.userInput || '进入项目后继续查看大纲、人物和章节进度。' }}
+          </p>
+          <div class="home-hero__actions">
+            <button @click="goToProject(latestProject.id)" class="btn btn-primary">继续创作</button>
+            <button @click="goToBookshelf" class="btn btn-secondary">打开书架</button>
+          </div>
         </div>
+
+        <aside class="home-hero__aside">
+          <div class="home-metric">
+            <span>状态</span>
+            <strong>{{ getStatusLabel(latestProject.status) }}</strong>
+          </div>
+          <div class="home-metric">
+            <span>流程</span>
+            <strong>{{ getWorkflowStatusLabel(latestProject.workflowStatus) }}</strong>
+          </div>
+          <div class="home-metric">
+            <span>目标字数</span>
+            <strong>{{ formatWordCount(latestProject.targetWordCountOptimal) }}</strong>
+          </div>
+        </aside>
+      </div>
+
+      <div v-else class="empty-state home-empty">
+        <p>还没有创建项目，先从一份新文稿开始。</p>
+        <button @click="goToNewProject" class="btn btn-secondary">创建第一本小说</button>
       </div>
     </section>
 
-    <section class="features">
-      <article class="feature card editor-surface">
-        <h3>项目启动</h3>
-        <p>快速定义题材、规模和创意，直接进入工作流。</p>
+    <section class="home-grid">
+      <article class="home-panel card editor-surface">
+        <div class="home-panel__header home-panel__header--compact">
+          <div>
+            <p class="home-panel__eyebrow">最近更新</p>
+            <h3>项目列表</h3>
+          </div>
+          <button @click="goToBookshelf" class="btn btn-text">查看全部</button>
+        </div>
+
+        <div v-if="recentProjects.length" class="recent-projects">
+          <button
+            v-for="project in recentProjects"
+            :key="project.id"
+            type="button"
+            class="recent-project"
+            @click="goToProject(project.id)"
+          >
+            <div>
+              <strong>{{ project.name }}</strong>
+              <p>{{ project.genre }} · {{ formatWordCount(project.actualWordCount) }}</p>
+            </div>
+            <span>{{ formatRelativeTime(project.updatedAt) }}</span>
+          </button>
+        </div>
+        <p v-else class="home-panel__hint">项目创建后，这里会显示最近更新的文稿。</p>
       </article>
-      <article class="feature card editor-surface">
-        <h3>状态追踪</h3>
-        <p>在一个页面里查看进度、阶段和异常原因。</p>
-      </article>
-      <article class="feature card editor-surface">
-        <h3>产物回看</h3>
-        <p>大纲、人物和章节内容都按统一层级呈现。</p>
+
+      <article class="home-panel card editor-surface home-panel--quiet">
+        <div class="home-panel__header home-panel__header--compact">
+          <div>
+            <p class="home-panel__eyebrow">入口</p>
+            <h3>常用操作</h3>
+          </div>
+        </div>
+
+        <div class="quick-actions">
+          <button type="button" class="quick-action" @click="goToNewProject">
+            <strong>新建项目</strong>
+            <span>整理题材、字数和创意前提</span>
+          </button>
+          <button type="button" class="quick-action" @click="goToBookshelf">
+            <strong>整理书架</strong>
+            <span>查看进度、导出内容、清理旧稿</span>
+          </button>
+          <button type="button" class="quick-action" @click="goToSettings">
+            <strong>检查设置</strong>
+            <span>统一模型映射和输出目录</span>
+          </button>
+        </div>
       </article>
     </section>
   </div>
 </template>
 
 <script setup lang="ts">
+import { computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
+import { storeToRefs } from 'pinia'
+import { useProjectStore } from '@/stores/project'
 
 const router = useRouter()
+const projectStore = useProjectStore()
+const { projects } = storeToRefs(projectStore)
+
+const sortedProjects = computed(() => [...projects.value].sort((a, b) => b.updatedAt - a.updatedAt))
+const latestProject = computed(() => sortedProjects.value[0] ?? null)
+const recentProjects = computed(() => sortedProjects.value.slice(0, 4))
+
+onMounted(async () => {
+  if (!projects.value.length) {
+    await projectStore.fetchProjects()
+  }
+})
 
 function goToNewProject() {
   router.push('/project/new')
@@ -63,119 +134,244 @@ function goToBookshelf() {
 function goToSettings() {
   router.push('/settings')
 }
+
+function goToProject(id: number) {
+  router.push(`/project/${id}`)
+}
+
+function formatWordCount(count: number): string {
+  if (!count) return '0字'
+  if (count >= 10000) {
+    return `${(count / 10000).toFixed(1)}万字`
+  }
+
+  return `${count}字`
+}
+
+function formatRelativeTime(timestamp: number): string {
+  const diff = Date.now() - timestamp
+  const hour = 1000 * 60 * 60
+  const day = hour * 24
+
+  if (diff < hour) {
+    return '刚刚更新'
+  }
+
+  if (diff < day) {
+    return `${Math.max(1, Math.floor(diff / hour))}小时前`
+  }
+
+  return `${Math.max(1, Math.floor(diff / day))}天前`
+}
+
+function getStatusLabel(status: string): string {
+  const labels: Record<string, string> = {
+    in_progress: '创作中',
+    completed: '已完成',
+    paused: '已暂停',
+  }
+
+  return labels[status] || status
+}
+
+function getWorkflowStatusLabel(status?: string): string {
+  const labels: Record<string, string> = {
+    pending: '待开始',
+    running: '执行中',
+    completed: '已完成',
+    failed: '失败',
+    rollback: '回滚中',
+    paused: '已暂停',
+    connected: '已连接',
+  }
+
+  return labels[status || ''] || '未启动'
+}
 </script>
 
 <style scoped>
 .page-shell {
   display: grid;
-  gap: 1.2rem;
+  gap: 1rem;
 }
 
-.hero {
+.home-panel {
   display: grid;
-  grid-template-columns: minmax(0, 1.25fr) minmax(220px, 0.55fr);
-  gap: 1.2rem;
-  padding: 1.5rem 1.55rem;
+  gap: 1rem;
 }
 
-.hero-copy {
-  display: grid;
-  gap: 0.95rem;
-  align-content: start;
+.home-panel--primary {
+  padding: 1.2rem;
 }
 
-.hero-copy__eyebrow {
+.home-panel__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.home-panel__header--compact {
+  align-items: end;
+}
+
+.home-panel__eyebrow {
+  margin-bottom: 0.35rem;
   color: var(--text-muted);
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
   font-size: 0.74rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
 }
 
-.hero-copy h2 {
+.home-panel__header h2,
+.home-panel__header h3 {
   margin: 0;
-  font-family: var(--font-display);
-  font-size: clamp(2rem, 4vw, 3.15rem);
-  line-height: 1.08;
-  max-width: 12ch;
+  font-size: var(--heading-page);
+  font-weight: var(--font-weight-semibold);
 }
 
-.hero-copy__summary {
-  max-width: 60ch;
+.home-panel__header h3 {
+  font-size: var(--heading-section);
+}
+
+.home-panel__hint {
   color: var(--text-secondary);
-  font-size: 1rem;
-  line-height: 1.75;
+  font-size: var(--text-ui);
 }
 
-.actions {
+.home-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(220px, 0.7fr);
+  gap: 1rem;
+}
+
+.home-hero__main {
+  display: grid;
+  gap: 0.9rem;
+}
+
+.home-hero__meta {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.7rem;
-  margin-top: 0.2rem;
-}
-
-.hero-panel {
-  display: flex;
-  align-items: stretch;
-  justify-content: flex-end;
-}
-
-.hero-panel__note {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 0.35rem;
-  min-width: 220px;
-  padding: 1.15rem 1.2rem;
-  border-radius: 1rem;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  background: rgba(255, 255, 255, 0.02);
+  gap: 0.6rem;
   color: var(--text-muted);
+  font-size: var(--text-note);
 }
 
-.hero-panel__note strong {
-  color: var(--text-primary);
-  font-family: var(--font-display);
-  font-size: 1.22rem;
+.home-hero__main h3 {
+  margin: 0;
+  font-size: 1.18rem;
+  font-weight: var(--font-weight-semibold);
 }
 
-.hero-panel__note p {
+.home-hero__summary {
+  max-width: 66ch;
   color: var(--text-secondary);
-  line-height: 1.65;
+  line-height: 1.8;
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 
-.features {
+.home-hero__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+}
+
+.home-hero__aside {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 0.7rem;
 }
 
-.feature {
-  min-height: 0;
+.home-metric {
   display: grid;
-  align-content: start;
+  gap: 0.2rem;
+  padding: 0.85rem 0.95rem;
+  border-radius: 0.95rem;
+  background: rgba(255, 255, 255, 0.02);
+  border: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+.home-metric span {
+  color: var(--text-muted);
+  font-size: var(--text-note);
+}
+
+.home-metric strong {
+  font-size: var(--heading-card);
+}
+
+.home-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(280px, 0.8fr);
+  gap: 1rem;
+}
+
+.recent-projects,
+.quick-actions {
+  display: grid;
   gap: 0.55rem;
 }
 
-.feature h3 {
-  margin: 0;
-  font-family: var(--font-display);
-  font-size: 1.18rem;
+.recent-project,
+.quick-action {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.8rem;
+  width: 100%;
+  padding: 0.88rem 0.95rem;
+  border-radius: 0.95rem;
+  background: rgba(255, 255, 255, 0.015);
+  border: 1px solid rgba(255, 255, 255, 0.05);
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color var(--transition-base), background var(--transition-base), transform var(--transition-fast);
 }
 
-.feature p {
+.recent-project:hover,
+.quick-action:hover {
+  transform: translateY(-1px);
+  border-color: rgba(216, 200, 178, 0.2);
+  background: rgba(255, 255, 255, 0.025);
+}
+
+.recent-project strong,
+.quick-action strong {
+  display: block;
+  font-size: var(--heading-card);
+}
+
+.recent-project p,
+.quick-action span {
+  margin-top: 0.2rem;
   color: var(--text-secondary);
-  font-size: 0.94rem;
-  line-height: 1.65;
+  font-size: var(--text-ui);
 }
 
-@media (max-width: 980px) {
-  .hero,
-  .features {
+.recent-project > span {
+  flex-shrink: 0;
+  color: var(--text-muted);
+  font-size: var(--text-note);
+}
+
+.home-empty {
+  gap: 0.9rem;
+}
+
+@media (max-width: 960px) {
+  .home-hero,
+  .home-grid {
     grid-template-columns: 1fr;
   }
 
-  .hero-copy h2 {
-    max-width: none;
+  .home-panel__header,
+  .recent-project,
+  .quick-action {
+    align-items: start;
   }
 }
 </style>
