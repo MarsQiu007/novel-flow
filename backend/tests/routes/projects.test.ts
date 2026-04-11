@@ -71,9 +71,9 @@ describe('Projects API', () => {
     const now = Date.now();
     const result = db.prepare(`
       INSERT INTO novel_projects (name, genre, target_word_count_min, target_word_count_max,
-        target_word_count_optimal, user_input, output_directory, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `).run('测试小说', '都市异能', 1020000, 1380000, 1200000, '主角觉醒超能力', './novels', now, now);
+        target_word_count_optimal, chapter_word_count_min, chapter_word_count_max, user_input, output_directory, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run('测试小说', '都市异能', 1020000, 1380000, 1200000, 2800, 4500, '主角觉醒超能力', './novels', now, now);
     return Number(result.lastInsertRowid);
   }
 
@@ -93,6 +93,41 @@ describe('Projects API', () => {
       expect(response.body.name).toBe('测试小说');
       expect(response.body.genre).toBe('都市异能');
       expect(response.body.targetWordCountOptimal).toBe(1200000);
+      expect(response.body.chapterWordCountMin).toBe(2800);
+      expect(response.body.chapterWordCountMax).toBe(4500);
+    });
+
+    test('should create a project with explicit chapter word count range', async () => {
+      const response = await request(app)
+        .post('/api/projects')
+        .send({
+          name: '测试小说',
+          genre: '都市异能',
+          targetWordCount: 1200000,
+          chapterWordCountMin: 3200,
+          chapterWordCountMax: 4800,
+          userInput: '主角觉醒超能力'
+        });
+
+      expect(response.status).toBe(201);
+      expect(response.body.chapterWordCountMin).toBe(3200);
+      expect(response.body.chapterWordCountMax).toBe(4800);
+    });
+
+    test('should return 400 for invalid chapter word count range', async () => {
+      const response = await request(app)
+        .post('/api/projects')
+        .send({
+          name: '测试小说',
+          genre: '都市异能',
+          targetWordCount: 1200000,
+          chapterWordCountMin: 5000,
+          chapterWordCountMax: 3000,
+          userInput: '主角觉醒超能力'
+        });
+
+      expect(response.status).toBe(400);
+      expect(response.body.error).toContain('chapterWordCountMin and chapterWordCountMax');
     });
 
     test('should return 400 for invalid input', async () => {
@@ -145,6 +180,8 @@ describe('Projects API', () => {
       expect(response.status).toBe(200);
       expect(response.body.name).toBe('测试小说');
       expect(response.body.genre).toBe('都市异能');
+      expect(response.body.chapterWordCountMin).toBe(2800);
+      expect(response.body.chapterWordCountMax).toBe(4500);
     });
 
     test('should return 404 for non-existent project', async () => {

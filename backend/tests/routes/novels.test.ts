@@ -220,6 +220,93 @@ describe('Novels API', () => {
         genre: 'fantasy',
         targetWordCount: 120000,
         chapterCount: 30,
+        chapterWordCountMin: 2800,
+        chapterWordCountMax: 4500,
+      });
+    } finally {
+      WorkflowOrchestrator.prototype.start = originalStart;
+    }
+  });
+
+  test('章节字数范围非法时返回 400', async () => {
+    seedEnabledModelConfig();
+
+    const response = await request(app)
+      .post('/api/novels/create')
+      .send({
+        projectId: 7,
+        userInput: '一个关于龙与魔法的故事',
+        genre: 'fantasy',
+        targetWordCount: 120000,
+        chapterCount: 30,
+        chapterWordCountMin: 5000,
+        chapterWordCountMax: 3000,
+      });
+
+    expect(response.status).toBe(400);
+    expect(response.body.error).toContain('chapterWordCountMin and chapterWordCountMax');
+  });
+
+  test('模型配置有效时透传显式章节字数范围', async () => {
+    seedEnabledModelConfig();
+
+    const originalStart = WorkflowOrchestrator.prototype.start;
+    const startCalls: Array<unknown> = [];
+
+    WorkflowOrchestrator.prototype.start = function mockedStart(input) {
+      startCalls.push(input);
+      return {
+        success: true,
+        instance: {
+          id: 1,
+          projectId: input.projectId,
+          definitionId: 'standard',
+          version: 1,
+          status: 'running',
+          currentNodeId: 'A',
+          currentLoopStack: [],
+          workflowContext: {
+            initialInput: input,
+            totalVolumes: 1,
+            chaptersPerVolume: input.chapterCount,
+            totalChaptersTarget: input.chapterCount,
+            totalChaptersGenerated: 0,
+            currentVolumeNumber: 1,
+            currentChapterNumber: 1,
+            currentVolumeChapterTarget: input.chapterCount,
+          },
+          currentCheckpointId: null,
+          lastJudgeDecision: null,
+          lastReason: null,
+          createdAt: Date.now(),
+          updatedAt: Date.now(),
+        },
+      };
+    };
+
+    try {
+      const response = await request(app)
+        .post('/api/novels/create')
+        .send({
+          projectId: 7,
+          userInput: '一个关于龙与魔法的故事',
+          genre: 'fantasy',
+          targetWordCount: 120000,
+          chapterCount: 30,
+          chapterWordCountMin: 3200,
+          chapterWordCountMax: 4800,
+        });
+
+      expect(response.status).toBe(202);
+      expect(startCalls).toHaveLength(1);
+      expect(startCalls[0]).toEqual({
+        projectId: 7,
+        userInput: '一个关于龙与魔法的故事',
+        genre: 'fantasy',
+        targetWordCount: 120000,
+        chapterCount: 30,
+        chapterWordCountMin: 3200,
+        chapterWordCountMax: 4800,
       });
     } finally {
       WorkflowOrchestrator.prototype.start = originalStart;
@@ -290,9 +377,9 @@ describe('Novels API', () => {
     db.prepare(`
       INSERT INTO novel_projects (
         id, name, genre, target_word_count_min, target_word_count_max,
-        target_word_count_optimal, actual_word_count, status,
-        created_at, updated_at, user_input, output_directory
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        target_word_count_optimal, chapter_word_count_min, chapter_word_count_max,
+        actual_word_count, status, created_at, updated_at, user_input, output_directory
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       42,
       '状态查询测试项目',
@@ -300,6 +387,8 @@ describe('Novels API', () => {
       80000,
       120000,
       100000,
+      2800,
+      4500,
       12000,
       'paused',
       now,
