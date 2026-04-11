@@ -53,6 +53,17 @@ class ContentGenerationAgent(BaseAgent):
             world_setting = input_data.get("world_setting", "")
             target_word_count = input_data.get("target_word_count", 3000)
             previous_context = input_data.get("previous_context", "")
+            chapter_word_count_min = self._normalize_positive_int(
+                input_data.get("chapter_word_count_min")
+            )
+            chapter_word_count_max = self._normalize_positive_int(
+                input_data.get("chapter_word_count_max")
+            )
+            target_word_count = self._resolve_target_word_count(
+                target_word_count,
+                chapter_word_count_min,
+                chapter_word_count_max,
+            )
 
             if not chapter_outline:
                 return AgentOutput(
@@ -70,6 +81,8 @@ class ContentGenerationAgent(BaseAgent):
                 world_setting,
                 target_word_count,
                 previous_context,
+                chapter_word_count_min,
+                chapter_word_count_max,
             )
 
             text = content["text"]
@@ -90,8 +103,19 @@ class ContentGenerationAgent(BaseAgent):
                     "model": self.model,
                     "target_word_count": target_word_count,
                     "actual_word_count": word_count,
-                    "meets_target": abs(word_count - target_word_count)
-                    < target_word_count * 0.1,
+                    "chapter_word_count_min": chapter_word_count_min,
+                    "chapter_word_count_max": chapter_word_count_max,
+                    "within_requested_range": self._is_within_requested_range(
+                        word_count,
+                        chapter_word_count_min,
+                        chapter_word_count_max,
+                    ),
+                    "meets_target": self._meets_target(
+                        word_count,
+                        target_word_count,
+                        chapter_word_count_min,
+                        chapter_word_count_max,
+                    ),
                 },
             )
 
@@ -121,8 +145,14 @@ class ContentGenerationAgent(BaseAgent):
         if "chapter_text" not in data or "word_count" not in data:
             return False
 
-        # Check minimum word count (at least 1500 words)
-        if data["word_count"] < 1500:
+        metadata = output.metadata or {}
+        minimum_word_count = metadata.get("chapter_word_count_min", 1500)
+        maximum_word_count = metadata.get("chapter_word_count_max")
+
+        if data["word_count"] < minimum_word_count:
+            return False
+
+        if maximum_word_count is not None and data["word_count"] > maximum_word_count:
             return False
 
         # Check quality
@@ -141,12 +171,14 @@ class ContentGenerationAgent(BaseAgent):
 
     async def _generate_content(
         self,
-        llm: ChatOpenAI,
+        llm: Any,
         chapter_outline: str,
         characters: list,
         world_setting: str,
         target_word_count: int,
         previous_context: str,
+        chapter_word_count_min: int | None,
+        chapter_word_count_max: int | None,
     ) -> Dict[str, Any]:
         """
         Generate chapter content using LLM.
@@ -167,10 +199,16 @@ class ContentGenerationAgent(BaseAgent):
                     f"- {char.get('name', '未知')}: {char.get('profile', '')}\n"
                 )
 
+        range_instruction = self._build_range_instruction(
+            chapter_word_count_min,
+            chapter_word_count_max,
+        )
+
         system_prompt = f"""你是一位专业的网络小说作家。
 你的任务是根据章纲创作精彩的章节内容。
 
 目标字数：{target_word_count}字（允许±10%误差）
+{range_instruction}
 
 写作要求：
 1. 情节结构完整（起承转合）
@@ -196,7 +234,8 @@ class ContentGenerationAgent(BaseAgent):
 请创作本章内容，确保：
 1. 完整呈现章纲中的核心情节
 2. 字数达到{target_word_count}字左右
-3. 情节紧凑，吸引读者"""
+3. 情节紧凑，吸引读者
+4. 严格遵守给定的单章字数范围"""
 
         messages = [
             SystemMessage(content=system_prompt),
@@ -230,3 +269,62 @@ class ContentGenerationAgent(BaseAgent):
             "quality_score": 80,
             "token_usage": token_usage,
         }
+
+    def _normalize_positive_int(self, value: Any) -> int | None:
+        try:
+            normalized = int(value)
+        except (TypeError, ValueError):
+            return None
+
+        return normalized if normalized > 0 else None
+
+    def _resolve_target_word_count(
+        self,
+        target_word_count: int,
+        chapter_word_count_min: int | None,
+        chapter_word_count_max: int | None,
+    ) -> int:
+        resolved = max(int(target_word_count), 1)
+        if chapter_word_count_min is not None:
+            resolved = max(resolved, chapter_word_count_min)
+        if chapter_word_count_max is not None:
+            resolved = min(resolved, chapter_word_count_max)
+        return resolved
+
+    def _build_range_instruction(
+        self, chapter_word_count_min: int | None, chapter_word_count_max: int | None
+    ) -> str:
+        if chapter_word_count_min and chapter_word_count_max:
+            return f"单章字数必须控制在{chapter_word_count_min}-{chapter_word_count_max}字之间。"
+        if chapter_word_count_min:
+            return f"单章字数至少达到{chapter_word_count_min}字。"
+        if chapter_word_count_max:
+            return f"单章字数不要超过{chapter_word_count_max}字。"
+        return ""
+
+    def _is_within_requested_range(
+        self,
+        word_count: int,
+        chapter_word_count_min: int | None,
+        chapter_word_count_max: int | None,
+    ) -> bool:
+        if chapter_word_count_min is not None and word_count < chapter_word_count_min:
+            return False
+        if chapter_word_count_max is not None and word_count > chapter_word_count_max:
+            return False
+        return True
+
+    def _meets_target(
+        self,
+        word_count: int,
+        target_word_count: int,
+        chapter_word_count_min: int | None,
+        chapter_word_count_max: int | None,
+    ) -> bool:
+        if chapter_word_count_min is not None or chapter_word_count_max is not None:
+            return self._is_within_requested_range(
+                word_count,
+                chapter_word_count_min,
+                chapter_word_count_max,
+            )
+        return abs(word_count - target_word_count) < target_word_count * 0.1

@@ -24,6 +24,7 @@ async def test_content_generation_agent_missing_outline():
     result = await agent.execute({})
 
     assert result.success is False
+    assert result.error is not None
     assert "Missing required field" in result.error
 
 
@@ -51,6 +52,18 @@ async def test_content_generation_agent_validation():
         quality_score=80,
     )
     assert agent.validate(invalid_output) is False
+
+    ranged_output = AgentOutput(
+        success=True,
+        data={
+            "chapter_text": "章节内容..." * 200,
+            "word_count": 1800,
+            "plot_structure": {"起": "开篇"},
+        },
+        quality_score=80,
+        metadata={"chapter_word_count_min": 1500, "chapter_word_count_max": 2000},
+    )
+    assert agent.validate(ranged_output) is True
 
 
 @pytest.mark.asyncio
@@ -103,12 +116,20 @@ async def test_content_generation_execute_counts_mixed_text_and_propagates_token
         {
             "chapter_outline": "测试章纲",
             "target_word_count": 6,
+            "chapter_word_count_min": 5,
+            "chapter_word_count_max": 6,
         }
     )
 
     assert result.success is True
+    assert result.data is not None
+    assert result.metadata is not None
     assert result.data["word_count"] == 6
     assert result.metadata["actual_word_count"] == 6
+    assert result.metadata["chapter_word_count_min"] == 5
+    assert result.metadata["chapter_word_count_max"] == 6
+    assert result.metadata["within_requested_range"] is True
+    assert result.metadata["meets_target"] is True
     assert result.token_usage == 42
 
 
@@ -151,6 +172,8 @@ async def test_generate_content_extracts_token_usage_from_response_metadata():
         world_setting="",
         target_word_count=3000,
         previous_context="",
+        chapter_word_count_min=None,
+        chapter_word_count_max=None,
     )
 
     assert result["token_usage"] == 321
