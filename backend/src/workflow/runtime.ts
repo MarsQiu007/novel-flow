@@ -115,6 +115,8 @@ export interface WorkflowRuntimeContext {
     genre: string
     targetWordCount: number
     chapterCount: number
+    chapterWordCountMin?: number
+    chapterWordCountMax?: number
     outputDirectory?: string
   }
   totalVolumes: number
