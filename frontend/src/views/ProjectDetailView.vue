@@ -389,8 +389,9 @@
             </button>
           </div>
 
-          <div v-if="activeTab === 'agents'" class="tab-content panel-surface tool-panel tool-surface editor-sidebar__panel agent-sidebar-panel">
+          <div v-if="activeTab === 'agents'" class="tab-content editor-sidebar__panel">
             <ProjectAgentSidebar
+              class="panel-surface tool-panel tool-surface agent-sidebar-panel"
               :current-node="currentAgentNode"
               :recent-nodes="recentWorkflowNodes"
               :upcoming-nodes="upcomingWorkflowNodes"
