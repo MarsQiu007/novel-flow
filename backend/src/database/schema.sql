@@ -12,6 +12,8 @@ CREATE TABLE IF NOT EXISTS novel_projects (
     target_word_count_min INTEGER NOT NULL,
     target_word_count_max INTEGER NOT NULL,
     target_word_count_optimal INTEGER NOT NULL,
+    chapter_word_count_min INTEGER NOT NULL DEFAULT 2800,
+    chapter_word_count_max INTEGER NOT NULL DEFAULT 4500,
     actual_word_count INTEGER DEFAULT 0,
     status TEXT DEFAULT 'in_progress',
     created_at INTEGER NOT NULL,
@@ -20,6 +22,8 @@ CREATE TABLE IF NOT EXISTS novel_projects (
     output_directory TEXT NOT NULL DEFAULT './novels',
     CHECK (target_word_count_min <= target_word_count_max),
     CHECK (target_word_count_optimal BETWEEN target_word_count_min AND target_word_count_max),
+    CHECK (chapter_word_count_min > 0),
+    CHECK (chapter_word_count_max >= chapter_word_count_min),
     CHECK (actual_word_count >= 0),
     CHECK (status IN ('in_progress', 'completed', 'paused'))
 );

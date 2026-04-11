@@ -82,6 +82,10 @@ export class FileManager {
         max: project.targetWordCountMax,
         optimal: project.targetWordCountOptimal
       },
+      chapterWordCount: {
+        min: project.chapterWordCountMin,
+        max: project.chapterWordCountMax,
+      },
       actualWordCount: project.actualWordCount,
       status: project.status,
       createdAt: project.createdAt,
@@ -283,6 +287,8 @@ export class FileManager {
       targetWordCountMin: row.target_word_count_min,
       targetWordCountMax: row.target_word_count_max,
       targetWordCountOptimal: row.target_word_count_optimal,
+      chapterWordCountMin: row.chapter_word_count_min,
+      chapterWordCountMax: row.chapter_word_count_max,
       actualWordCount: row.actual_word_count,
       status: row.status,
       createdAt: row.created_at,

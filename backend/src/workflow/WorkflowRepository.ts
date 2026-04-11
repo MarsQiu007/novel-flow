@@ -2,6 +2,7 @@ import { Database } from 'bun:sqlite';
 import type { Project } from '../models/Project.js';
 import { RollbackRecord, StepRecord, ValidationResult, WorkflowStep } from './types.js';
 import { CONFIGURABLE_AGENT_TYPES, normalizeAgentModelConfig } from './agentModelConfig.js';
+import { resolveChapterWordCountRange } from './chapterWordCount.js';
 
 type StepRecordWithIteration = StepRecord & { iterationCount?: number };
 
@@ -70,12 +71,13 @@ export class WorkflowRepository {
   createProject(projectId: number, input: Record<string, unknown>): void {
     const stmt = this.db.prepare(
       `INSERT OR IGNORE INTO novel_projects
-       (id, name, genre, target_word_count_min, target_word_count_max, target_word_count_optimal, user_input, output_directory, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+       (id, name, genre, target_word_count_min, target_word_count_max, target_word_count_optimal, chapter_word_count_min, chapter_word_count_max, user_input, output_directory, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     );
     const name = (input.name as string) || `Novel ${projectId}`;
     const genre = (input.genre as string) || 'fantasy';
     const targetWordCount = (input.targetWordCount as number) || 200000;
+    const chapterWordCountRange = resolveChapterWordCountRange(input);
     const userInput = (input.userInput as string) || 'A fantasy novel';
     const outputDirectory = (input.outputDirectory as string) || './novels';
     stmt.run(
@@ -85,6 +87,8 @@ export class WorkflowRepository {
       targetWordCount - 10000,
       targetWordCount + 10000,
       targetWordCount,
+      chapterWordCountRange.min,
+      chapterWordCountRange.max,
       userInput,
       outputDirectory,
       Date.now(),
@@ -211,6 +215,8 @@ export class WorkflowRepository {
       targetWordCountMin: row.target_word_count_min,
       targetWordCountMax: row.target_word_count_max,
       targetWordCountOptimal: row.target_word_count_optimal,
+      chapterWordCountMin: row.chapter_word_count_min,
+      chapterWordCountMax: row.chapter_word_count_max,
       actualWordCount: row.actual_word_count,
       status: row.status,
       createdAt: row.created_at,

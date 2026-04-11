@@ -17,6 +17,20 @@ function runMigrations(db: Database): void {
     console.log('[Database] Migration complete: output_directory column added');
   }
 
+  const hasChapterWordCountMin = novelProjectsColumns.some(col => col.name === 'chapter_word_count_min');
+  if (!hasChapterWordCountMin) {
+    console.log('[Database] Running migration: Adding chapter_word_count_min column to novel_projects');
+    db.exec(`ALTER TABLE novel_projects ADD COLUMN chapter_word_count_min INTEGER NOT NULL DEFAULT 2800`);
+    console.log('[Database] Migration complete: chapter_word_count_min column added');
+  }
+
+  const hasChapterWordCountMax = novelProjectsColumns.some(col => col.name === 'chapter_word_count_max');
+  if (!hasChapterWordCountMax) {
+    console.log('[Database] Running migration: Adding chapter_word_count_max column to novel_projects');
+    db.exec(`ALTER TABLE novel_projects ADD COLUMN chapter_word_count_max INTEGER NOT NULL DEFAULT 4500`);
+    console.log('[Database] Migration complete: chapter_word_count_max column added');
+  }
+
   db.exec(`
     CREATE TABLE IF NOT EXISTS agent_memories (
       project_id INTEGER NOT NULL,
