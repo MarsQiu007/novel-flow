@@ -56,6 +56,42 @@ async def test_chapter_outline_agent_execute(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_chapter_outline_agent_clamps_word_count_range(monkeypatch):
+    """Test ChapterOutlineAgent clamps chapter word counts into configured range"""
+    agent = ChapterOutlineAgent()
+    chapter_blocks = []
+    for chapter_number, word_count in enumerate([1000, 8000, 2000, 9000], start=1):
+        chapter_blocks.append(
+            f"""【第{chapter_number}章】第{chapter_number}章标题
+摘要：第{chapter_number}章推进关键情节，并为下一章制造悬念。
+关键事件：事件A；事件B；事件C
+字数：{word_count}"""
+        )
+    fake_llm = make_fake_llm("\n\n".join(chapter_blocks))
+    monkeypatch.setattr(agent, "_create_llm", lambda: fake_llm)
+
+    output = await agent.execute(
+        {
+            "volume_outline": {"volume_number": 1, "title": "第一卷"},
+            "volume_number": 1,
+            "word_count": 16000,
+            "chapter_word_count_min": 3000,
+            "chapter_word_count_max": 5000,
+        }
+    )
+
+    assert output.success is True
+    assert output.metadata is not None
+    assert output.data is not None
+    assert output.metadata["chapter_word_count_min"] == 3000
+    assert output.metadata["chapter_word_count_max"] == 5000
+    assert sum(chapter["word_count"] for chapter in output.data["chapters"]) == 16000
+    assert all(
+        3000 <= chapter["word_count"] <= 5000 for chapter in output.data["chapters"]
+    )
+
+
+@pytest.mark.asyncio
 async def test_chapter_outline_agent_execute_missing_volume_outline():
     """Test ChapterOutlineAgent execute with missing volume outline"""
     agent = ChapterOutlineAgent()

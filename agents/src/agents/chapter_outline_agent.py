@@ -1,5 +1,6 @@
 """Chapter Outline Agent - Generates chapter-level planning for volumes"""
 
+import math
 import re
 from typing import Any, Dict, List
 
@@ -50,6 +51,12 @@ class ChapterOutlineAgent(BaseAgent):
             volume_outline = input_data.get("volume_outline")
             volume_number = input_data.get("volume_number", 1)
             word_count = input_data.get("word_count", 300000)
+            chapter_word_count_min = self._normalize_positive_int(
+                input_data.get("chapter_word_count_min")
+            )
+            chapter_word_count_max = self._normalize_positive_int(
+                input_data.get("chapter_word_count_max")
+            )
 
             if not volume_outline:
                 return AgentOutput(
@@ -64,7 +71,12 @@ class ChapterOutlineAgent(BaseAgent):
 
             llm = self._create_llm()
             result = await self._generate_chapters(
-                llm, volume_outline, volume_number, word_count
+                llm,
+                volume_outline,
+                volume_number,
+                word_count,
+                chapter_word_count_min,
+                chapter_word_count_max,
             )
 
             chapter_count = result["chapter_count"]
@@ -86,6 +98,8 @@ class ChapterOutlineAgent(BaseAgent):
                     "model": self.model,
                     "genre": genre,
                     "words_per_chapter": words_per_chapter,
+                    "chapter_word_count_min": result.get("chapter_word_count_min"),
+                    "chapter_word_count_max": result.get("chapter_word_count_max"),
                 },
             )
 
@@ -132,8 +146,13 @@ class ChapterOutlineAgent(BaseAgent):
         volume_outline: Dict[str, Any],
         volume_number: int,
         word_count: int,
+        chapter_word_count_min: int | None,
+        chapter_word_count_max: int | None,
     ) -> Dict[str, Any]:
         outline_text = self._format_volume_outline(volume_outline)
+        range_instruction = self._build_range_instruction(
+            chapter_word_count_min, chapter_word_count_max
+        )
 
         system_prompt = """你是一位专业的章节规划师。
 你的任务是根据卷纲，为整卷设计合理的章节结构与情节推进。
@@ -148,6 +167,7 @@ class ChapterOutlineAgent(BaseAgent):
 摘要: ...
 关键事件: 事件1；事件2；事件3
 字数: 15000
+6. 如果给定了单章字数范围，必须让每章建议字数落在该范围内。
 """
 
         user_prompt = f"""请为第{volume_number}卷规划章节。
@@ -156,6 +176,7 @@ class ChapterOutlineAgent(BaseAgent):
 {outline_text}
 
 本卷目标总字数：{word_count}字。
+{range_instruction}
 
 请输出完整章节规划，确保章节数量合理、单章字数分配自然，并突出关键冲突、转折与卷末悬念。"""
 
@@ -180,14 +201,33 @@ class ChapterOutlineAgent(BaseAgent):
         else:
             content = str(content)
 
-        chapters = self._parse_structured_chapters(content, word_count)
+        chapters = self._parse_structured_chapters(
+            content,
+            word_count,
+            chapter_word_count_min,
+            chapter_word_count_max,
+        )
         if not chapters:
-            chapters = self._fallback_parse_chapters(content, word_count)
+            chapters = self._fallback_parse_chapters(
+                content,
+                word_count,
+                chapter_word_count_min,
+                chapter_word_count_max,
+            )
+
+        effective_min, effective_max = self._resolve_effective_range(
+            word_count,
+            len(chapters),
+            chapter_word_count_min,
+            chapter_word_count_max,
+        )
 
         return {
             "chapters": chapters,
             "chapter_count": len(chapters),
             "token_usage": token_usage,
+            "chapter_word_count_min": effective_min,
+            "chapter_word_count_max": effective_max,
         }
 
     def _format_volume_outline(self, volume_outline: Dict[str, Any]) -> str:
@@ -208,7 +248,11 @@ class ChapterOutlineAgent(BaseAgent):
         return "\n".join(sections)
 
     def _parse_structured_chapters(
-        self, content: str, total_word_count: int
+        self,
+        content: str,
+        total_word_count: int,
+        chapter_word_count_min: int | None,
+        chapter_word_count_max: int | None,
     ) -> List[Dict[str, Any]]:
         pattern = re.compile(
             r"【第\s*(\d+)\s*章】\s*(.*?)\s*"
@@ -235,7 +279,7 @@ class ChapterOutlineAgent(BaseAgent):
             events_match = re.search(
                 r"关键事件[:：]\s*(.*?)(?=\n字数[:：]|\Z)", block, re.S
             )
-            word_count_match = re.search(r"字数[:：]\s*(\d+)", block)
+            word_count_match = re.search(r"字数[:：]\s*(.*?)(?=\n|\Z)", block)
 
             summary = (
                 summary_match.group(1).strip()
@@ -246,9 +290,10 @@ class ChapterOutlineAgent(BaseAgent):
                 events_match.group(1) if events_match else ""
             )
             chapter_word_count = (
-                int(word_count_match.group(1))
-                if word_count_match
-                else default_word_count
+                self._extract_word_count(
+                    word_count_match.group(1) if word_count_match else ""
+                )
+                or default_word_count
             )
 
             chapters.append(
@@ -261,10 +306,19 @@ class ChapterOutlineAgent(BaseAgent):
                 }
             )
 
-        return chapters
+        return self._normalize_chapter_word_counts(
+            chapters,
+            total_word_count,
+            chapter_word_count_min,
+            chapter_word_count_max,
+        )
 
     def _fallback_parse_chapters(
-        self, content: str, total_word_count: int
+        self,
+        content: str,
+        total_word_count: int,
+        chapter_word_count_min: int | None,
+        chapter_word_count_max: int | None,
     ) -> List[Dict[str, Any]]:
         raw_sections = [
             section.strip()
@@ -296,7 +350,169 @@ class ChapterOutlineAgent(BaseAgent):
                 }
             )
 
+        return self._normalize_chapter_word_counts(
+            chapters,
+            total_word_count,
+            chapter_word_count_min,
+            chapter_word_count_max,
+        )
+
+    def _extract_word_count(self, text: str) -> int:
+        match = re.search(r"([0-9]+(?:\.[0-9]+)?)\s*(万)?\s*字?", text.replace(",", ""))
+        if not match:
+            return 0
+
+        value = float(match.group(1))
+        if match.group(2):
+            value *= 10000
+
+        return int(value)
+
+    def _normalize_positive_int(self, value: Any) -> int | None:
+        try:
+            normalized = int(value)
+        except (TypeError, ValueError):
+            return None
+
+        return normalized if normalized > 0 else None
+
+    def _build_range_instruction(
+        self, chapter_word_count_min: int | None, chapter_word_count_max: int | None
+    ) -> str:
+        if chapter_word_count_min and chapter_word_count_max:
+            return (
+                f"单章建议字数范围：{chapter_word_count_min}-{chapter_word_count_max}字，"
+                "请不要超出该区间。"
+            )
+        if chapter_word_count_min:
+            return f"单章建议字数下限：至少{chapter_word_count_min}字。"
+        if chapter_word_count_max:
+            return f"单章建议字数上限：不超过{chapter_word_count_max}字。"
+        return ""
+
+    def _resolve_effective_range(
+        self,
+        total_word_count: int,
+        chapter_count: int,
+        chapter_word_count_min: int | None,
+        chapter_word_count_max: int | None,
+    ) -> tuple[int | None, int | None]:
+        if chapter_count <= 0:
+            return chapter_word_count_min, chapter_word_count_max
+
+        effective_min = chapter_word_count_min
+        effective_max = chapter_word_count_max
+
+        if (
+            effective_min is not None
+            and effective_min * chapter_count > total_word_count
+        ):
+            effective_min = max(1, total_word_count // chapter_count)
+
+        if (
+            effective_max is not None
+            and effective_max * chapter_count < total_word_count
+        ):
+            effective_max = max(
+                effective_min or 1,
+                math.ceil(total_word_count / chapter_count),
+            )
+
+        if (
+            effective_min is not None
+            and effective_max is not None
+            and effective_min > effective_max
+        ):
+            effective_min = effective_max
+
+        return effective_min, effective_max
+
+    def _normalize_chapter_word_counts(
+        self,
+        chapters: List[Dict[str, Any]],
+        total_word_count: int,
+        chapter_word_count_min: int | None,
+        chapter_word_count_max: int | None,
+    ) -> List[Dict[str, Any]]:
+        if not chapters:
+            return []
+
+        effective_min, effective_max = self._resolve_effective_range(
+            total_word_count,
+            len(chapters),
+            chapter_word_count_min,
+            chapter_word_count_max,
+        )
+        raw_word_counts = [
+            max(int(chapter.get("word_count", 0) or 0), 0) for chapter in chapters
+        ]
+        normalized_word_counts = self._normalize_word_counts(
+            raw_word_counts, total_word_count
+        )
+
+        for chapter, normalized_word_count in zip(chapters, normalized_word_counts):
+            bounded_word_count = normalized_word_count
+            if effective_min is not None:
+                bounded_word_count = max(effective_min, bounded_word_count)
+            if effective_max is not None:
+                bounded_word_count = min(effective_max, bounded_word_count)
+            chapter["word_count"] = bounded_word_count
+
+        delta = total_word_count - sum(
+            int(chapter["word_count"]) for chapter in chapters
+        )
+        index = 0
+        while delta != 0 and chapters:
+            chapter = chapters[index % len(chapters)]
+            current_word_count = int(chapter["word_count"])
+            if delta > 0:
+                if effective_max is None or current_word_count < effective_max:
+                    chapter["word_count"] = current_word_count + 1
+                    delta -= 1
+            else:
+                if current_word_count > max(effective_min or 1, 1):
+                    chapter["word_count"] = current_word_count - 1
+                    delta += 1
+            index += 1
+            if index > len(chapters) * max(total_word_count, 1):
+                break
+
         return chapters
+
+    def _normalize_word_counts(
+        self, raw_word_counts: List[int], target_word_count: int
+    ) -> List[int]:
+        count = len(raw_word_counts)
+        if count == 0:
+            return []
+
+        positive_counts = [value for value in raw_word_counts if value > 0]
+        if not positive_counts:
+            base = target_word_count // count
+            remainder = target_word_count % count
+            return [base + (1 if index < remainder else 0) for index in range(count)]
+
+        fallback_value = max(sum(positive_counts) // len(positive_counts), 1)
+        weighted_counts = [
+            value if value > 0 else fallback_value for value in raw_word_counts
+        ]
+        weighted_total = sum(weighted_counts)
+        normalized = [
+            max(1, int(target_word_count * value / weighted_total))
+            for value in weighted_counts
+        ]
+
+        delta = target_word_count - sum(normalized)
+        step = 1 if delta > 0 else -1
+        index = 0
+        while delta != 0 and normalized:
+            target_index = index % len(normalized)
+            if step > 0 or normalized[target_index] > 1:
+                normalized[target_index] += step
+                delta -= step
+            index += 1
+
+        return normalized
 
     def _split_key_events(self, events_text: str) -> List[str]:
         cleaned = events_text.replace("\n", "；").strip()
