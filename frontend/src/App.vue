@@ -6,50 +6,30 @@ import ToastContainer from '@/components/ToastContainer.vue'
 const route = useRoute()
 
 const navItems = [
-  { to: '/', label: '总览' },
+  { to: '/', label: '工作台' },
   { to: '/bookshelf', label: '书架' },
-  { to: '/project/new', label: '新建项目' },
+  { to: '/project/new', label: '新建' },
   { to: '/settings', label: '设置' },
 ]
 
-const pageMeta = computed(() => {
+const currentSection = computed(() => {
   if (route.path.startsWith('/project/')) {
-    return {
-      eyebrow: 'Writing room',
-      title: '项目编辑室',
-      subtitle: '把状态、素材和正文阅读集中在一处，像使用真正的写作工具一样工作。',
-    }
+    return '项目工作台'
   }
 
   if (route.path === '/bookshelf') {
-    return {
-      eyebrow: 'Library',
-      title: '书架',
-      subtitle: '像管理文稿一样浏览和整理你的所有项目。',
-    }
+    return '书架'
   }
 
   if (route.path === '/project/new') {
-    return {
-      eyebrow: 'Draft setup',
-      title: '新建项目',
-      subtitle: '先整理创作前提，再进入稳定的写作流程。',
-    }
+    return '新建项目'
   }
 
   if (route.path === '/settings') {
-    return {
-      eyebrow: 'Preferences',
-      title: '偏好设置',
-      subtitle: '统一模型、导出和工作习惯，让每次创作都更顺手。',
-    }
+    return '全局设置'
   }
 
-  return {
-    eyebrow: 'Editor workspace',
-    title: 'Novel Flow',
-    subtitle: '为长篇创作准备的安静写作环境。',
-  }
+  return '首页'
 })
 </script>
 
@@ -58,34 +38,33 @@ const pageMeta = computed(() => {
     <div class="app-shell__ambient"></div>
 
     <header class="app-shell__header">
-      <RouterLink to="/" class="app-shell__brand">
-        <span class="app-shell__brand-mark">NF</span>
-        <span class="app-shell__brand-copy">
-          <strong>Novel Flow</strong>
-          <small>editor workspace</small>
-        </span>
-      </RouterLink>
-
-      <nav class="app-shell__nav" aria-label="主导航">
-        <RouterLink
-          v-for="item in navItems"
-          :key="item.to"
-          :to="item.to"
-          class="app-shell__nav-link"
-          :class="{ 'is-active': route.path === item.to }"
-        >
-          {{ item.label }}
+      <div class="app-shell__header-inner">
+        <RouterLink to="/" class="app-shell__brand">
+          <span class="app-shell__brand-mark">NF</span>
+          <span class="app-shell__brand-copy">
+            <strong>Novel Flow</strong>
+            <small>中文创作台</small>
+          </span>
         </RouterLink>
-      </nav>
-    </header>
 
-    <section class="app-shell__hero">
-      <p class="app-shell__eyebrow">{{ pageMeta.eyebrow }}</p>
-      <div>
-        <h1 class="app-shell__title">{{ pageMeta.title }}</h1>
-        <p class="app-shell__subtitle">{{ pageMeta.subtitle }}</p>
+        <nav class="app-shell__nav" aria-label="主导航">
+          <RouterLink
+            v-for="item in navItems"
+            :key="item.to"
+            :to="item.to"
+            class="app-shell__nav-link"
+            :class="{ 'is-active': route.path === item.to }"
+          >
+            {{ item.label }}
+          </RouterLink>
+        </nav>
+
+        <div class="app-shell__context">
+          <span class="app-shell__context-label">当前</span>
+          <strong>{{ currentSection }}</strong>
+        </div>
       </div>
-    </section>
+    </header>
 
     <main class="app-shell__main">
       <RouterView />
@@ -105,28 +84,37 @@ const pageMeta = computed(() => {
   pointer-events: none;
   position: fixed;
   inset: 0;
-}
-
-.app-shell__ambient {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.015), transparent 22%);
+  background:
+    radial-gradient(circle at top left, rgba(221, 210, 194, 0.08), transparent 26%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.02), transparent 18%);
 }
 
 .app-shell__header,
-.app-shell__hero,
 .app-shell__main {
   position: relative;
   z-index: 1;
-  width: min(1180px, calc(100vw - 40px));
+  width: min(1280px, calc(100vw - 36px));
   margin: 0 auto;
 }
 
 .app-shell__header {
-  display: flex;
+  position: sticky;
+  top: 0;
+  padding: 0.8rem 0 0.6rem;
+  backdrop-filter: blur(18px);
+}
+
+.app-shell__header-inner {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
   align-items: center;
-  justify-content: space-between;
   gap: 1rem;
-  padding: 0.9rem 0 0.8rem;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  min-height: 3.5rem;
+  padding: 0 0.9rem;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: 1.1rem;
+  background: rgba(18, 20, 24, 0.82);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.03);
 }
 
 .app-shell__brand {
@@ -141,11 +129,11 @@ const pageMeta = computed(() => {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 2.4rem;
-  height: 2.4rem;
-  border-radius: 0.75rem;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  background: rgba(255, 255, 255, 0.04);
+  width: 2.2rem;
+  height: 2.2rem;
+  border-radius: 0.85rem;
+  background: rgba(221, 210, 194, 0.12);
+  border: 1px solid rgba(221, 210, 194, 0.16);
   color: var(--text-primary);
   font-family: var(--font-display);
   font-size: 0.92rem;
@@ -155,97 +143,94 @@ const pageMeta = computed(() => {
 .app-shell__brand-copy {
   display: flex;
   flex-direction: column;
-  gap: 0.1rem;
+  gap: 0.08rem;
 }
 
 .app-shell__brand-copy strong {
-  font-family: var(--font-display);
-  font-size: 1.02rem;
-  letter-spacing: 0.02em;
+  font-size: 0.98rem;
+  font-weight: var(--font-weight-semibold);
 }
 
 .app-shell__brand-copy small {
   color: var(--text-muted);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  font-size: 0.74rem;
+  letter-spacing: 0.12em;
 }
 
 .app-shell__nav {
   display: flex;
-  flex-wrap: wrap;
-  gap: 0.55rem;
-  justify-content: flex-end;
+  justify-content: center;
+  gap: 0.2rem;
 }
 
 .app-shell__nav-link {
-  padding: 0.52rem 0.78rem;
-  border-radius: 0.7rem;
+  position: relative;
+  padding: 0.58rem 0.82rem;
   color: var(--text-secondary);
   text-decoration: none;
-  border: 1px solid transparent;
+  font-size: 0.88rem;
+  border-radius: 0.8rem;
+  transition: color var(--transition-base), background var(--transition-base);
+}
+
+.app-shell__nav-link::after {
+  content: '';
+  position: absolute;
+  left: 0.82rem;
+  right: 0.82rem;
+  bottom: 0.22rem;
+  height: 2px;
+  border-radius: 999px;
   background: transparent;
-  transition: all 180ms ease;
+  transition: background var(--transition-base);
 }
 
 .app-shell__nav-link:hover,
 .app-shell__nav-link.is-active {
   color: var(--text-primary);
-  border-color: rgba(255, 255, 255, 0.08);
   background: rgba(255, 255, 255, 0.03);
 }
 
-.app-shell__hero {
-  display: grid;
-  gap: 0.55rem;
-  padding: 1.1rem 0 1rem;
+.app-shell__nav-link.is-active::after {
+  background: var(--color-primary);
 }
 
-.app-shell__eyebrow {
+.app-shell__context {
+  display: grid;
+  justify-items: end;
+  gap: 0.05rem;
+  min-width: 88px;
+}
+
+.app-shell__context-label {
   color: var(--text-muted);
   font-size: 0.72rem;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  letter-spacing: 0.1em;
 }
 
-.app-shell__title {
-  margin: 0;
-  font-family: var(--font-display);
-  font-size: clamp(1.7rem, 3vw, 2.5rem);
-  line-height: 1.02;
-}
-
-.app-shell__subtitle {
-  margin: 0.35rem 0 0;
-  max-width: 760px;
-  color: var(--text-secondary);
-  font-size: 0.94rem;
+.app-shell__context strong {
+  font-size: 0.9rem;
+  font-weight: var(--font-weight-medium);
 }
 
 .app-shell__main {
-  padding-bottom: 3rem;
+  padding: 0.15rem 0 2.5rem;
 }
 
-@media (max-width: 900px) {
-  .app-shell__header {
-    flex-direction: column;
-    align-items: flex-start;
+@media (max-width: 920px) {
+  .app-shell__header-inner {
+    grid-template-columns: 1fr;
+    justify-items: start;
+    padding: 0.75rem 0.85rem;
   }
 
   .app-shell__nav {
     justify-content: flex-start;
-  }
-}
-
-@media (max-width: 640px) {
-  .app-shell__header,
-  .app-shell__hero,
-  .app-shell__main {
-    width: min(100vw - 20px, 1320px);
+    flex-wrap: wrap;
   }
 
-  .app-shell__nav-link {
-    padding: 0.68rem 0.9rem;
-    font-size: 0.92rem;
+  .app-shell__context {
+    justify-items: start;
   }
 }
 </style>
