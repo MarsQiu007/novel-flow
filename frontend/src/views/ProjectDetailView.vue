@@ -57,7 +57,7 @@
           </div>
 
           <div class="manuscript-stage__body">
-            <div v-if="activeTab === 'agents'" class="agent-main-panel manuscript-surface">
+            <div v-if="activeTab === 'agents'" class="agent-main-panel">
               <div class="agent-status agent-status--main">
                 <div class="agent-status__header">
                   <div>
@@ -2004,6 +2004,7 @@ async function sendChat() {
 
 .agent-main-panel {
   height: 100%;
+  width: 100%;
 }
 
 .manuscript-empty {
@@ -2239,6 +2240,10 @@ async function sendChat() {
 
 .agent-status--main {
   height: 100%;
+  width: 100%;
+  max-width: 100%;
+  margin: 0;
+  padding: 1.6rem 1.8rem;
 }
 
 .agent-sidebar-panel {
