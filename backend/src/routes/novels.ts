@@ -6,6 +6,10 @@ import { WorkflowInstanceRepository } from '../workflow/WorkflowInstanceReposito
 import { WorkflowRepository } from '../workflow/WorkflowRepository.js'
 import { validateAgentRuntime } from '../workflow/StepExecutor.js'
 import { CreateNovelInput } from '../models/Workflow.js'
+import {
+  isValidChapterWordCountRange,
+  resolveChapterWordCountRange,
+} from '../workflow/chapterWordCount.js'
 
 export function createNovelsRouter(db: Database, io: Server): Router {
   const router = Router()
@@ -52,6 +56,17 @@ export function createNovelsRouter(db: Database, io: Server): Router {
       if (typeof input.chapterCount !== 'number' || input.chapterCount <= 0) {
         return res.status(400).json({ error: 'chapterCount must be a positive number' })
       }
+      if ((input.chapterWordCountMin != null || input.chapterWordCountMax != null)
+        && !isValidChapterWordCountRange({
+          chapterWordCountMin: input.chapterWordCountMin,
+          chapterWordCountMax: input.chapterWordCountMax,
+        })) {
+        return res.status(400).json({ error: 'chapterWordCountMin and chapterWordCountMax must be positive integers and min cannot exceed max' })
+      }
+
+      const chapterWordCountRange = resolveChapterWordCountRange(input)
+      input.chapterWordCountMin = chapterWordCountRange.min
+      input.chapterWordCountMax = chapterWordCountRange.max
 
       const workflowValidation = workflowRepository.validateWorkflowModelConfig()
       if (!workflowValidation.valid) {

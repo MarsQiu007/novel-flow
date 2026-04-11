@@ -8,6 +8,11 @@ import { WorkflowRepository } from '../workflow/WorkflowRepository.js'
 import { validateAgentRuntime } from '../workflow/StepExecutor.js'
 import type { RevisionPlan } from '../workflow/revisionPlanner.js'
 import type { WorkflowPatch, WorkflowRevisionContext } from '../workflow/runtime.js'
+import {
+  estimateChapterCount,
+  isValidChapterWordCountRange,
+  resolveChapterWordCountRange,
+} from '../workflow/chapterWordCount.js'
 
 export function createProjectsRouter(db: Database, io?: Server): Router {
   const router = Router()
@@ -32,8 +37,21 @@ export function createProjectsRouter(db: Database, io?: Server): Router {
         return res.status(400).json({ error: 'Missing required fields: name, genre, targetWordCount, userInput' })
       }
 
+      if (typeof input.targetWordCount !== 'number' || input.targetWordCount <= 0) {
+        return res.status(400).json({ error: 'targetWordCount must be a positive number' })
+      }
+
+      if ((input.chapterWordCountMin != null || input.chapterWordCountMax != null)
+        && !isValidChapterWordCountRange({
+          chapterWordCountMin: input.chapterWordCountMin,
+          chapterWordCountMax: input.chapterWordCountMax,
+        })) {
+        return res.status(400).json({ error: 'chapterWordCountMin and chapterWordCountMax must be positive integers and min cannot exceed max' })
+      }
+
       const wordCountRange = calculateWordCountRange(input.targetWordCount)
-      const chapterCount = Math.ceil(input.targetWordCount / 4000)
+      const chapterWordCountRange = resolveChapterWordCountRange(input)
+      const chapterCount = estimateChapterCount(input.targetWordCount, chapterWordCountRange)
       const now = Date.now()
 
       const workflowValidation = workflowRepository.validateWorkflowModelConfig()
@@ -53,8 +71,9 @@ export function createProjectsRouter(db: Database, io?: Server): Router {
       const stmt = db.prepare(`
         INSERT INTO novel_projects (
           name, genre, target_word_count_min, target_word_count_max,
-          target_word_count_optimal, user_input, output_directory, created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+          target_word_count_optimal, chapter_word_count_min, chapter_word_count_max,
+          user_input, output_directory, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `)
 
       const result = stmt.run(
@@ -63,6 +82,8 @@ export function createProjectsRouter(db: Database, io?: Server): Router {
         wordCountRange.min,
         wordCountRange.max,
         input.targetWordCount,
+        chapterWordCountRange.min,
+        chapterWordCountRange.max,
         input.userInput,
         input.outputDirectory || './novels',
         now,
@@ -79,6 +100,8 @@ export function createProjectsRouter(db: Database, io?: Server): Router {
           genre: input.genre,
           targetWordCount: input.targetWordCount,
           chapterCount,
+          chapterWordCountMin: chapterWordCountRange.min,
+          chapterWordCountMax: chapterWordCountRange.max,
           outputDirectory: input.outputDirectory,
         })
       }
@@ -404,6 +427,8 @@ function formatProject(row: any): Project {
     targetWordCountMin: row.target_word_count_min,
     targetWordCountMax: row.target_word_count_max,
     targetWordCountOptimal: row.target_word_count_optimal,
+    chapterWordCountMin: row.chapter_word_count_min,
+    chapterWordCountMax: row.chapter_word_count_max,
     actualWordCount: row.actual_word_count,
     status: row.status,
     createdAt: row.created_at,
