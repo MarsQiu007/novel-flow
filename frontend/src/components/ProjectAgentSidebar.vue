@@ -125,10 +125,18 @@ defineProps<Props>()
   gap: 0.8rem;
 }
 
+.agent-status--sidebar {
+  width: 100%;
+  min-width: 0;
+  overflow: hidden;
+}
+
 .agent-history,
 .agent-queue {
   display: grid;
   gap: 0.65rem;
+  width: 100%;
+  min-width: 0;
 }
 
 .agent-history__header {
@@ -144,6 +152,8 @@ defineProps<Props>()
 }
 
 .agent-card {
+  width: 100%;
+  min-width: 0;
   background: rgba(255, 255, 255, 0.02);
   padding: 0.95rem;
   border-radius: 1.05rem;
@@ -211,6 +221,7 @@ defineProps<Props>()
 .agent-history__list {
   display: grid;
   gap: 0.45rem;
+  width: 100%;
 }
 
 .agent-history__item {
@@ -222,6 +233,8 @@ defineProps<Props>()
   border-radius: 0.9rem;
   background: rgba(255, 255, 255, 0.015);
   border: 1px solid rgba(255, 255, 255, 0.04);
+  width: 100%;
+  min-width: 0;
 }
 
 .agent-history__item strong {
@@ -239,6 +252,7 @@ defineProps<Props>()
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem;
+  width: 100%;
 }
 
 .agent-queue__chip {
