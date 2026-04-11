@@ -9,9 +9,9 @@
           <p class="project-meta">
             <span>{{ project?.genre }}</span>
             <span>•</span>
-            <span>{{ formatWordCount(project?.targetWordCountOptimal || 0) }}</span>
+            <span>{{ formatProjectWordCount(project?.targetWordCountOptimal || 0) }}</span>
             <span>•</span>
-            <span :class="['status', project?.status]">{{ getStatusLabel(project?.status) }}</span>
+            <span :class="['status', project?.status]">{{ getProjectStatusLabel(project?.status) }}</span>
           </p>
         </div>
       </div>
@@ -86,7 +86,7 @@
                               <strong>{{ node.label }}</strong>
                               <p>{{ node.hint }}</p>
                             </div>
-                            <span :class="['status-badge', node.status]">{{ getNodeStatusLabel(node.status) }}</span>
+                            <span :class="['status-badge', node.status]">{{ getProjectNodeStatusLabel(node.status) }}</span>
                           </div>
 
                           <div class="agent-progress agent-progress--compact">
@@ -189,7 +189,7 @@
                                       <p>{{ node.hint }}</p>
                                     </div>
                                   </div>
-                                  <span :class="['status-badge', node.status]">{{ getNodeStatusLabel(node.status) }}</span>
+                                  <span :class="['status-badge', node.status]">{{ getProjectNodeStatusLabel(node.status) }}</span>
                                 </div>
 
                                 <div class="agent-progress agent-progress--compact">
@@ -242,7 +242,7 @@
                   <div>
                     <p class="character-detail__eyebrow">人物卡片</p>
                     <h2>{{ selectedCharacter.name }}</h2>
-                    <p class="character-detail__type">{{ getCharacterTypeLabel(selectedCharacter.characterType) }}</p>
+                    <p class="character-detail__type">{{ getProjectCharacterTypeLabel(selectedCharacter.characterType) }}</p>
                   </div>
                   <span v-if="selectedCharacter.qualityScore" class="character-detail__quality">
                     质量 {{ selectedCharacter.qualityScore }}/100
@@ -271,9 +271,9 @@
 
               <div v-if="selectedChapter" class="chapter-dialog__meta">
                 <span :class="['chapter-status', selectedChapter.status]">
-                  {{ getChapterStatusLabel(selectedChapter.status) }}
+                  {{ getProjectChapterStatusLabel(selectedChapter.status) }}
                 </span>
-                <span>{{ formatWordCount(selectedChapter.actualWordCount || 0) }}</span>
+                <span>{{ formatProjectWordCount(selectedChapter.actualWordCount || 0) }}</span>
                 <span v-if="selectedChapterContent?.qualityScore">质量：{{ selectedChapterContent.qualityScore }}/100</span>
               </div>
 
@@ -284,9 +284,9 @@
                 </div>
                 <div v-else-if="selectedChapterContent" class="chapter-dialog__content">
                   <p class="chapter-dialog__summary">
-                    生成字数：{{ formatWordCount(selectedChapterContent.wordCount) }}
+                    生成字数：{{ formatProjectWordCount(selectedChapterContent.wordCount) }}
                     <span v-if="selectedChapterContent.generationTimestamp">
-                      · 最近生成于 {{ formatDateTime(selectedChapterContent.generationTimestamp) }}
+                      · 最近生成于 {{ formatProjectDateTime(selectedChapterContent.generationTimestamp) }}
                     </span>
                   </p>
                   <pre class="chapter-dialog__text">{{ selectedChapterContent.chapterText }}</pre>
@@ -332,7 +332,7 @@
             <div class="workflow-summary__grid">
               <div class="workflow-summary__item">
                 <span class="workflow-summary__label">工作流状态</span>
-                <strong class="workflow-summary__value">{{ getWorkflowStatusLabel(workflowState.status) }}</strong>
+                <strong class="workflow-summary__value">{{ getProjectWorkflowStatusLabel(workflowState.status) }}</strong>
               </div>
               <div class="workflow-summary__item">
                 <span class="workflow-summary__label">当前步骤</span>
@@ -400,7 +400,7 @@
               :overall-progress="workflowState?.progress ?? workflowOverview?.progress ?? currentAgentNode?.progress ?? 0"
               :quality-score="currentAgent?.qualityScore ?? workflowOverview?.lastQualityScore"
               :reason="workflowState?.reason"
-              :get-node-status-label="getNodeStatusLabel"
+              :get-node-status-label="getProjectNodeStatusLabel"
             />
           </div>
 
@@ -488,11 +488,11 @@
                     </p>
                   </div>
                   <span class="chapter-status" :class="chapter.status">
-                    {{ getChapterStatusLabel(chapter.status) }}
+                    {{ getProjectChapterStatusLabel(chapter.status) }}
                   </span>
                 </div>
                 <div class="chapter-stats">
-                  <span>{{ formatWordCount(chapter.actualWordCount || 0) }}</span>
+                  <span>{{ formatProjectWordCount(chapter.actualWordCount || 0) }}</span>
                 </div>
               </div>
             </div>
@@ -567,6 +567,59 @@ import { api, ApiError } from '@/utils/api'
 import { getAgentLabel, getAgentNameForStep, getWorkflowStepLabel } from '@/utils/workflow'
 import { renderMarkdown, truncateMarkdown } from '@/utils/markdown'
 import type { Project, Outline, Character, Chapter, ChapterContent, WorkflowNodeId } from '@/types'
+import { resolveManuscriptPresentation } from './projectDetailManuscript'
+import {
+  formatProjectWordCount,
+  formatProjectDateTime,
+  getProjectStatusLabel,
+  getProjectWorkflowStatusLabel,
+  getProjectCharacterTypeLabel,
+  getProjectNodeStatusLabel,
+  getProjectChapterStatusLabel,
+} from './projectDetailFormatting'
+import {
+  buildWorkflowNodes,
+  buildWorkflowNodeGroups,
+  getWorkflowGroupCompletedCount,
+  getWorkflowGroupProgress,
+  getWorkflowGroupStatus,
+  isWorkflowGroupActive,
+  isWorkflowGroupTraversed,
+  selectCurrentWorkflowNode,
+  selectRecentWorkflowNodes,
+  selectUpcomingWorkflowNodes,
+  type WorkflowBlueprintNode,
+  type WorkflowPanelNode,
+  type WorkflowStageKey,
+} from './projectDetailWorkflow'
+import {
+  buildGroupedCharacters,
+  determineChapterSelectionDecision,
+  interpretChapterContentError,
+  normalizeLegacyOutline,
+  normalizeChapterContent,
+  prepareChapterOpenState,
+  resolveSelectedCharacter,
+} from './projectDetailContent'
+import {
+  appendChatChunkToState,
+  finalizeChatStreamState,
+  createInitialChapterContent,
+  appendChapterChunkToState,
+  buildDisplayedChapterText,
+  finalizeChapterStreamState,
+  createStreamingHandlerBinder,
+  type ChatChunkPayload,
+  type ChatCompletePayload,
+  type ChapterChunkPayload,
+  type ChapterCompletePayload,
+} from './projectDetailStreaming'
+import {
+  shouldLoadInitialOutline,
+  deriveInitialOutlinePending,
+  isSameWorkflowTick,
+  planWorkflowSideEffects,
+} from './projectDetailOrchestration'
 
 const route = useRoute()
 const router = useRouter()
@@ -642,27 +695,9 @@ type WorkflowOverview = {
   lastUpdated: number | null
 }
 
-type WorkflowStageKey = 'book' | 'volume' | 'chapter'
-
-type WorkflowPanelNodeStatus = 'pending' | 'running' | 'completed' | 'failed' | 'paused' | 'rollback'
-
-type WorkflowPanelNode = {
-  nodeId: WorkflowNodeId
-  step: number
-  stage: WorkflowStageKey
-  agentName: string
-  label: string
-  hint: string
-  progress: number
-  callCount: number
-  status: WorkflowPanelNodeStatus
-  isCurrent: boolean
-  isRunning: boolean
-}
-
 const workflowOverview = ref<WorkflowOverview | null>(null)
 
-const workflowNodeBlueprints: Array<Omit<WorkflowPanelNode, 'progress' | 'callCount' | 'status' | 'isCurrent' | 'isRunning'>> = [
+const workflowNodeBlueprints: WorkflowBlueprintNode[] = [
   { nodeId: 'A', step: 1, stage: 'book', agentName: getAgentNameForStep(1), label: getAgentLabel(getAgentNameForStep(1)), hint: '生成主线与最初的大纲骨架。' },
   { nodeId: 'B', step: 2, stage: 'book', agentName: getAgentNameForStep(2), label: getAgentLabel(getAgentNameForStep(2)), hint: '建立阵营关系和核心冲突。' },
   { nodeId: 'C', step: 3, stage: 'book', agentName: getAgentNameForStep(3), label: getAgentLabel(getAgentNameForStep(3)), hint: '补齐主要角色与人物弧线。' },
@@ -687,76 +722,30 @@ const completedStepCounts = computed<Record<string, number>>(() => {
 })
 
 const workflowNodes = computed<WorkflowPanelNode[]>(() => {
-  const currentStep = workflowState.value?.currentStep ?? workflowOverview.value?.currentStepNumber ?? 0
-
-  return workflowNodeBlueprints.map((node) => {
-    const agent = agents.value.find((item) => item.name === node.agentName)
-    const isCurrent = currentStep === node.step
-    const status = resolveWorkflowNodeStatus(node, isCurrent, agent?.status)
-    const progress = resolveWorkflowNodeProgress(node, status, agent?.progress)
-    const callCount = resolveWorkflowNodeCallCount(node, isCurrent, !!agent)
-
-    return {
-      ...node,
-      progress,
-      callCount,
-      status,
-      isCurrent,
-      isRunning: status === 'running',
-    }
+  return buildWorkflowNodes({
+    blueprintNodes: workflowNodeBlueprints,
+    currentStep: workflowState.value?.currentStep ?? workflowOverview.value?.currentStepNumber ?? 0,
+    workflowStatus: workflowState.value?.status,
+    workflowProgress: workflowState.value?.progress,
+    completedStepCounts: completedStepCounts.value,
+    agents: agents.value.map((agent) => ({
+      name: agent.name,
+      status: agent.status,
+      progress: agent.progress,
+    })),
   })
 })
 
 const workflowNodeGroups = computed(() => {
-  const order: WorkflowStageKey[] = ['book', 'volume', 'chapter']
-
-  return order.map((key) => ({
-    key,
-    ...workflowStageMeta[key],
-    nodes: workflowNodes.value.filter((node) => node.stage === key),
-  }))
+  return buildWorkflowNodeGroups(workflowNodes.value, workflowStageMeta)
 })
-
-function getWorkflowGroupCompletedCount(nodes: WorkflowPanelNode[]): number {
-  return nodes.filter((node) => node.status === 'completed').length
-}
-
-function getWorkflowGroupProgress(nodes: WorkflowPanelNode[]): number {
-  if (!nodes.length) {
-    return 0
-  }
-
-  const total = nodes.reduce((sum, node) => sum + node.progress, 0)
-  return Math.round(total / nodes.length)
-}
-
-function isWorkflowGroupActive(nodes: WorkflowPanelNode[]): boolean {
-  return nodes.some((node) => node.isCurrent || node.status === 'running' || node.status === 'rollback' || node.status === 'paused')
-}
-
-function isWorkflowGroupTraversed(nodes: WorkflowPanelNode[]): boolean {
-  return nodes.some((node) => node.callCount > 0 || node.status === 'completed')
-}
-
-function getWorkflowGroupStatus(nodes: WorkflowPanelNode[]): WorkflowPanelNodeStatus | 'mixed' {
-  if (nodes.some((node) => node.status === 'failed')) return 'failed'
-  if (nodes.some((node) => node.status === 'rollback')) return 'rollback'
-  if (nodes.some((node) => node.status === 'running')) return 'running'
-  if (nodes.some((node) => node.status === 'paused')) return 'paused'
-  if (nodes.every((node) => node.status === 'completed')) return 'completed'
-  if (nodes.some((node) => node.callCount > 0)) return 'mixed'
-  return 'pending'
-}
 
 const runningWorkflowNodes = computed(() => workflowNodes.value.filter((node) => node.isRunning))
 const completedNodeCount = computed(() => workflowNodes.value.filter((node) => node.status === 'completed').length)
 const totalNodeCalls = computed(() => workflowNodes.value.reduce((sum, node) => sum + node.callCount, 0))
 
 const currentAgentNode = computed(() => {
-  return runningWorkflowNodes.value[0]
-    ?? workflowNodes.value.find((node) => node.isCurrent)
-    ?? workflowNodes.value.filter((node) => node.callCount > 0).slice(-1)[0]
-    ?? null
+  return selectCurrentWorkflowNode(workflowNodes.value)
 })
 
 const currentAgent = computed(() => {
@@ -768,20 +757,19 @@ const currentAgent = computed(() => {
 })
 
 const recentWorkflowNodes = computed(() => {
-  return workflowNodes.value
-    .filter((node) => node.callCount > 0 && !node.isCurrent)
-    .slice(-3)
-    .reverse()
+  return selectRecentWorkflowNodes(workflowNodes.value)
 })
 
 const upcomingWorkflowNodes = computed(() => {
-  const currentStep = currentAgentNode.value?.step ?? workflowState.value?.currentStep ?? 0
-  return workflowNodes.value.filter((node) => node.step > currentStep).slice(0, 3)
+  return selectUpcomingWorkflowNodes(
+    workflowNodes.value,
+    currentAgentNode.value?.step ?? workflowState.value?.currentStep ?? 0,
+  )
 })
 
 const currentWorkflowUpdatedLabel = computed(() => {
   const updatedAt = workflowState.value?.updatedAt ?? workflowOverview.value?.lastUpdated
-  return updatedAt ? formatDateTime(updatedAt) : '等待更新'
+  return updatedAt ? formatProjectDateTime(updatedAt) : '等待更新'
 })
 
 const outline = ref<Outline | null>(null)
@@ -792,59 +780,8 @@ const loadingCharacters = ref(false)
 const loadingChapters = ref(false)
 const showChapterDialog = ref(false)
 
-const CHARACTER_TYPE_ORDER = [
-  { key: 'protagonist', label: '🎭 主角', icon: '⭐' },
-  { key: 'mentor', label: '🎓 导师', icon: '📚' },
-  { key: 'love_interest', label: '💕 感情线', icon: '❤️' },
-  { key: 'rival', label: '⚔️ 对手', icon: '🗡️' },
-  { key: 'friend', label: '🤝 好友', icon: '👥' },
-  { key: 'main', label: '🌟 核心角色', icon: '💫' },
-  { key: 'supporting', label: '📜 配角', icon: '👤' },
-  { key: 'antagonist', label: '👿 反派', icon: '⚡' },
-]
-
-const characterTypeLabels: Record<string, string> = {
-  protagonist: '主角',
-  mentor: '导师角色',
-  love_interest: '感情线角色',
-  rival: '对手角色',
-  friend: '好友角色',
-  main: '核心角色',
-  supporting: '配角',
-  antagonist: '反派角色',
-}
-
 const groupedCharacters = computed(() => {
-  const groups: Record<string, Character[]> = {}
-  
-  characters.value.forEach(char => {
-    const type = char.characterType || 'supporting'
-    if (!groups[type]) {
-      groups[type] = []
-    }
-    groups[type].push(char)
-  })
-  
-  const ordered: { type: string; label: string; icon: string; characters: Character[] }[] = []
-  
-  CHARACTER_TYPE_ORDER.forEach(({ key, label, icon }) => {
-    if (groups[key] && groups[key].length > 0) {
-      ordered.push({ type: key, label, icon, characters: groups[key] })
-    }
-  })
-  
-  Object.keys(groups).forEach(type => {
-    if (!ordered.find(g => g.type === type)) {
-      ordered.push({
-        type,
-        label: characterTypeLabels[type] || type,
-        icon: '👤',
-        characters: groups[type]
-      })
-    }
-  })
-  
-  return ordered
+  return buildGroupedCharacters(characters.value)
 })
 const selectedChapter = ref<Chapter | null>(null)
 const selectedChapterContent = ref<ChapterContent | null>(null)
@@ -878,14 +815,6 @@ function isOutlineExpectedToBeReady(status?: string): boolean {
   return isWorkflowActive(status) || status === 'completed'
 }
 
-function hasSameValidationIssues(current?: string[], next?: string[]): boolean {
-  const currentIssues = current ?? []
-  const nextIssues = next ?? []
-
-  return currentIssues.length === nextIssues.length
-    && currentIssues.every((issue, index) => issue === nextIssues[index])
-}
-
 function clearOutlineRetryTimer() {
   if (outlineRetryTimer.value === null) {
     return
@@ -915,18 +844,6 @@ function scheduleOutlineRetry(projectId: number) {
   }, OUTLINE_RETRY_DELAY)
 }
 
-function normalizeLegacyOutline(raw: any): Outline {
-  return {
-    id: raw.id,
-    projectId: raw.project_id,
-    mainPlot: raw.main_plot,
-    worldSetting: raw.world_setting,
-    volumeCount: raw.volume_count,
-    totalChapters: raw.total_chapters,
-    qualityScore: raw.quality_score
-  }
-}
-
 const showChatDialog = ref(false)
 const chatInput = ref('')
 const chatMessages = ref<Array<{ id: number; role: string; content: string }>>([])
@@ -943,6 +860,7 @@ const CHAPTER_REFRESH_DEBOUNCE_MS = 1200
 let chapterRefreshTimer: ReturnType<typeof setTimeout> | null = null
 let chapterStreamFlushTimer: ReturnType<typeof setTimeout> | null = null
 let registeredSocket: { on: Function; off: Function } | null = null
+let streamingDetach: (() => void) | null = null
 
 const revisionChangeTypeLabelMap: Record<RevisionPlan['changeType'], string> = {
   outline: '大纲',
@@ -958,64 +876,6 @@ const revisionScopeLabelMap: Record<RevisionPlan['scope'], string> = {
   chapter: '章节修订',
 }
 
-function resolveWorkflowNodeStatus(
-  node: Pick<WorkflowPanelNode, 'nodeId'>,
-  isCurrent: boolean,
-  agentStatus?: 'idle' | 'running' | 'completed' | 'failed',
-): WorkflowPanelNodeStatus {
-  const currentStatus = workflowState.value?.status
-  const completedCount = completedStepCounts.value[node.nodeId] ?? 0
-
-  if (isCurrent && currentStatus && currentStatus !== 'connected' && currentStatus !== 'pending') {
-    return currentStatus
-  }
-
-  if (agentStatus === 'running') return 'running'
-  if (agentStatus === 'failed') return 'failed'
-  if (completedCount > 0 || agentStatus === 'completed') return 'completed'
-  return 'pending'
-}
-
-function resolveWorkflowNodeProgress(
-  node: Pick<WorkflowPanelNode, 'step'>,
-  status: WorkflowPanelNodeStatus,
-  agentProgress?: number,
-): number {
-  if (typeof agentProgress === 'number') {
-    return Math.max(0, Math.min(100, Math.round(agentProgress)))
-  }
-
-  if (status === 'completed') {
-    return 100
-  }
-
-  if (workflowState.value?.currentStep === node.step) {
-    return Math.max(0, Math.min(100, Math.round(workflowState.value.progress ?? 0)))
-  }
-
-  return 0
-}
-
-function resolveWorkflowNodeCallCount(
-  node: Pick<WorkflowPanelNode, 'nodeId'>,
-  isCurrent: boolean,
-  hasAgentState: boolean,
-): number {
-  const completedCount = completedStepCounts.value[node.nodeId] ?? 0
-  const currentStatus = workflowState.value?.status
-  const isActiveCurrent = isCurrent && !!currentStatus && currentStatus !== 'connected' && currentStatus !== 'pending' && currentStatus !== 'completed'
-
-  if (isActiveCurrent) {
-    return Math.max(1, completedCount + 1)
-  }
-
-  if (completedCount > 0) {
-    return completedCount
-  }
-
-  return hasAgentState ? 1 : 0
-}
-
 async function loadWorkflowOverview(projectId: number) {
   try {
     workflowOverview.value = await api.get(`/api/novels/${projectId}/status`, {
@@ -1029,21 +889,6 @@ async function loadWorkflowOverview(projectId: number) {
 
     console.error('Failed to load workflow overview:', error)
   }
-}
-
-type ChatChunkPayload = {
-  projectId: number
-  streamId: string
-  chunk: string
-  timestamp: number
-}
-
-type ChatCompletePayload = {
-  projectId: number
-  streamId: string
-  message: string
-  timestamp: number
-  error?: string
 }
 
 type RevisionPlan = {
@@ -1071,25 +916,6 @@ type RevisionPlan = {
   }
 }
 
-type ChapterChunkPayload = {
-  projectId: number
-  chapterId?: number | null
-  volumeNumber?: number
-  chapterNumber?: number
-  chunk: string
-  timestamp: number
-  agentType: string
-}
-
-type ChapterCompletePayload = {
-  projectId: number
-  chapterId?: number | null
-  volumeNumber?: number
-  chapterNumber?: number
-  timestamp: number
-  agentType: string
-}
-
 function cancelChapterStreamFlush() {
   if (!chapterStreamFlushTimer) {
     return
@@ -1100,8 +926,10 @@ function cancelChapterStreamFlush() {
 }
 
 function syncDisplayedChapterText() {
-  const baseText = selectedChapterContent.value?.chapterText ?? ''
-  displayedChapterText.value = `${baseText}${chapterStreamingBuffer.value}`
+  displayedChapterText.value = buildDisplayedChapterText(
+    selectedChapterContent.value,
+    chapterStreamingBuffer.value,
+  )
 }
 
 function scheduleChapterStreamFlush() {
@@ -1119,75 +947,30 @@ function scheduleChapterStreamFlush() {
 }
 
 const manuscriptEyebrow = computed(() => {
-  if (activeTab.value === 'agents') {
-    return '流程驾驶舱'
-  }
-
-  if (activeTab.value === 'characters' && selectedCharacter.value) {
-    return '人物卡片'
-  }
-
-  if (activeTab.value === 'chapters' && selectedChapter.value) {
-    return '当前章节正文'
-  }
-
-  if (activeTab.value === 'outline' && outline.value) {
-    return '故事主稿视图'
-  }
-
-  return '写作工作台'
+  return resolveManuscriptPresentation({
+    activeTab: activeTab.value as 'agents' | 'outline' | 'characters' | 'chapters',
+    selectedCharacterName: selectedCharacter.value?.name,
+    selectedChapterName: selectedChapter.value?.name,
+    hasOutline: !!outline.value,
+  }).eyebrow
 })
 
 const manuscriptTitle = computed(() => {
-  if (activeTab.value === 'agents') {
-    return 'Agent 状态面板'
-  }
-
-  if (activeTab.value === 'characters' && selectedCharacter.value) {
-    return selectedCharacter.value.name
-  }
-
-  if (activeTab.value === 'chapters' && selectedChapter.value) {
-    return selectedChapter.value.name
-  }
-
-  if (activeTab.value === 'outline' && outline.value) {
-    return '故事大纲'
-  }
-
-  return '正文阅读区'
+  return resolveManuscriptPresentation({
+    activeTab: activeTab.value as 'agents' | 'outline' | 'characters' | 'chapters',
+    selectedCharacterName: selectedCharacter.value?.name,
+    selectedChapterName: selectedChapter.value?.name,
+    hasOutline: !!outline.value,
+  }).title
 })
 
 const manuscriptDescription = computed(() => {
-  if (activeTab.value === 'agents') {
-    return '完整流程图放在左侧主面板，右侧只保留辅助状态与操作入口。'
-  }
-
-  if (activeTab.value === 'characters' && selectedCharacter.value) {
-    return '人物详情稳定停留在左侧，右侧列表只负责切换和快速浏览。'
-  }
-
-  if (activeTab.value === 'chapters' && selectedChapter.value) {
-    return '章节正文在左侧持续展开，阅读与切换章节不再被弹窗打断。'
-  }
-
-  if (activeTab.value === 'outline' && outline.value) {
-    return '先用完整大纲稳定主视图，让章节、人物与 Agent 状态退到侧边工具栏。'
-  }
-
-  if (activeTab.value === 'chapters') {
-    return '在右侧选择章节后，左侧会展示正文或当前生成状态。'
-  }
-
-  if (activeTab.value === 'characters') {
-    return '在右侧选择人物后，左侧会展示完整人物卡片。'
-  }
-
-  if (activeTab.value === 'outline') {
-    return '右侧显示导航摘要，左侧保留完整大纲正文。'
-  }
-
-  return '右侧区域负责导航和切换，左侧主面板始终承载当前标签页的核心内容。'
+  return resolveManuscriptPresentation({
+    activeTab: activeTab.value as 'agents' | 'outline' | 'characters' | 'chapters',
+    selectedCharacterName: selectedCharacter.value?.name,
+    selectedChapterName: selectedChapter.value?.name,
+    hasOutline: !!outline.value,
+  }).description
 })
 
 onMounted(async () => {
@@ -1208,11 +991,11 @@ onMounted(async () => {
   const initialWorkflow = workflowState.value
   agentStore.syncAgentsFromWorkflow(initialWorkflow)
 
-  if (initialWorkflow && initialWorkflow.projectId === projectId && isOutlineReady.value) {
+  if (shouldLoadInitialOutline({ workflowState: initialWorkflow, projectId, outlineReady: isOutlineReady.value })) {
     void loadOutline(projectId)
   } else {
     outline.value = null
-    outlinePending.value = isOutlinePendingStatus(initialWorkflow?.status)
+    outlinePending.value = deriveInitialOutlinePending(initialWorkflow?.status)
   }
 
   // 加载其他数据
@@ -1256,37 +1039,39 @@ watch(workflowState, async (state, previous) => {
     return
   }
 
-  const sameWorkflowTick = !!previous
-    && state.projectId === previous.projectId
-    && state.currentStep === previous.currentStep
-    && state.status === previous.status
-    && state.progress === previous.progress
-    && state.reason === previous.reason
-    && state.nodeId === previous.nodeId
-    && hasSameValidationIssues(state.validationIssues, previous.validationIssues)
-
-  if (sameWorkflowTick) {
+  if (isSameWorkflowTick(previous, state)) {
     return
   }
 
-  agentStore.syncAgentsFromWorkflow(state)
-  void loadWorkflowOverview(projectId)
+  const sideEffects = planWorkflowSideEffects({
+    state,
+    previous,
+    hasOutline: !!outline.value,
+  })
 
-  outlinePending.value = !outline.value && isOutlinePendingStatus(state.status)
+  if (sideEffects.syncAgents) {
+    agentStore.syncAgentsFromWorkflow(state)
+  }
 
-  if (state.currentStep >= 2 && state.currentStep !== previous?.currentStep) {
+  if (sideEffects.reloadWorkflowOverview) {
+    void loadWorkflowOverview(projectId)
+  }
+
+  outlinePending.value = sideEffects.outlinePending
+
+  if (sideEffects.reloadOutline) {
     await loadOutline(projectId)
   }
 
-  if (state.currentStep >= 3 && state.currentStep !== previous?.currentStep) {
+  if (sideEffects.reloadCharacters) {
     await loadCharacters(projectId)
   }
 
-  if (shouldRefreshChapters(state, previous)) {
+  if (sideEffects.scheduleChapterRefresh) {
     scheduleChapterRefresh()
   }
 
-  if (state.status === 'completed' && previous?.status !== 'completed') {
+  if (sideEffects.completionRefresh) {
     cancelScheduledChapterRefresh()
     await Promise.all([
       loadOutline(projectId, { force: true }),
@@ -1364,18 +1149,9 @@ async function loadOutline(projectId: number, options: { force?: boolean } = {})
 async function loadCharacters(projectId: number) {
   loadingCharacters.value = true
   try {
-    characters.value = await api.get(`/api/projects/${projectId}/characters`)
-
-    if (!characters.value.length) {
-      selectedCharacter.value = null
-      return
-    }
-
-    const preserved = selectedCharacter.value
-      ? characters.value.find((character) => character.id === selectedCharacter.value?.id) || null
-      : null
-
-    selectedCharacter.value = preserved || characters.value[0]
+    const nextCharacters = await api.get(`/api/projects/${projectId}/characters`) as Character[]
+    characters.value = nextCharacters
+    selectedCharacter.value = resolveSelectedCharacter(nextCharacters, selectedCharacter.value?.id)
   } catch (error: any) {
     if (error instanceof ApiError && error.status === 404) {
       if (characters.value.length === 0) {
@@ -1401,45 +1177,23 @@ async function loadChapters(projectId: number) {
     const previousSelected = selectedChapter.value
     chapters.value = nextChapters
 
-    if (!nextChapters.length) {
-      selectedChapter.value = null
+    const decision = determineChapterSelectionDecision({
+      nextChapters,
+      previousSelected,
+      activeTab: activeTab.value,
+      previousShowChapterDialog: showChapterDialog.value,
+    })
+
+    selectedChapter.value = decision.selectedChapter
+    showChapterDialog.value = decision.showChapterDialog
+    chapterContentError.value = decision.chapterContentError
+
+    if (decision.selectedChapterContentShouldBeCleared) {
       selectedChapterContent.value = null
-      chapterContentError.value = ''
-      showChapterDialog.value = false
-      return
     }
 
-    const defaultChapter = previousSelected
-      ? nextChapters.find((chapter) => chapter.id === previousSelected.id) || null
-      : nextChapters[0] || null
-
-    selectedChapter.value = defaultChapter
-    showChapterDialog.value = !!defaultChapter
-
-    if (previousSelected) {
-      const refreshedChapter = nextChapters.find((chapter) => chapter.id === previousSelected.id) || null
-      selectedChapter.value = refreshedChapter
-
-      if (!refreshedChapter) {
-        selectedChapterContent.value = null
-        chapterContentError.value = '当前章节已被重新规划，请关闭后重新选择。'
-        return
-      }
-
-      const chapterBecameCompleted = previousSelected.status !== 'completed' && refreshedChapter.status === 'completed'
-      const wordCountChanged = previousSelected.actualWordCount !== refreshedChapter.actualWordCount
-
-      if (showChapterDialog.value && refreshedChapter.status === 'completed' && (chapterBecameCompleted || wordCountChanged)) {
-        void loadChapterContent(refreshedChapter.id)
-      } else if (activeTab.value === 'chapters' && refreshedChapter.status !== 'completed') {
-        selectedChapterContent.value = null
-        chapterContentError.value = '该章节还在生成中，正文生成完成后可在此查看。'
-      }
-    } else if (activeTab.value === 'chapters' && defaultChapter?.status === 'completed') {
-      void loadChapterContent(defaultChapter.id)
-    } else if (activeTab.value === 'chapters' && defaultChapter) {
-      selectedChapterContent.value = null
-      chapterContentError.value = '该章节还在生成中，正文生成完成后可在此查看。'
+    if (decision.shouldLoadChapterContent && decision.targetChapterIdToLoad != null) {
+      void loadChapterContent(decision.targetChapterIdToLoad)
     }
   } catch (error: any) {
     if (error instanceof ApiError && error.status === 404) {
@@ -1460,10 +1214,11 @@ async function openChapter(chapter: Chapter) {
   selectedChapterContent.value = null
   chapterStreamingBuffer.value = ''
   displayedChapterText.value = ''
-  isChapterStreaming.value = chapter.status !== 'completed'
+  const nextState = prepareChapterOpenState(chapter)
+  isChapterStreaming.value = nextState.isChapterStreaming
+  chapterContentError.value = nextState.chapterContentError
 
-  if (chapter.status !== 'completed') {
-    chapterContentError.value = '该章节还在生成中，正文生成完成后可在此查看。'
+  if (nextState.isChapterStreaming) {
     return
   }
 
@@ -1492,11 +1247,9 @@ async function loadChapterContent(chapterId: number) {
   } catch (error: any) {
     selectedChapterContent.value = null
     displayedChapterText.value = ''
-    if (error instanceof ApiError && error.status === 404) {
-      chapterContentError.value = '该章节正文暂未落库，请等待本轮生成完成。'
-    } else {
+    chapterContentError.value = interpretChapterContentError(error)
+    if (!(error instanceof ApiError && error.status === 404)) {
       console.error('Failed to load chapter content:', error)
-      chapterContentError.value = '正文加载失败，请稍后重试。'
     }
   } finally {
     loadingChapterContent.value = false
@@ -1526,67 +1279,6 @@ function truncateText(text: string, maxLength: number): string {
   if (!text) return ''
   if (text.length <= maxLength) return text
   return text.slice(0, maxLength) + '...'
-}
-
-function formatWordCount(count: number): string {
-  if (!count) return '0字'
-  if (count >= 10000) {
-    return `${(count / 10000).toFixed(1)}万字`
-  }
-  return `${count}字`
-}
-
-function formatDateTime(timestamp: number): string {
-  return new Date(timestamp).toLocaleString('zh-CN', {
-    hour12: false,
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-  })
-}
-
-function getStatusLabel(status?: string): string {
-  const labels: Record<string, string> = {
-    'idle': '待执行',
-    'running': '执行中',
-    'completed': '已完成',
-    'failed': '失败',
-    'in_progress': '创作中',
-    'paused': '已暂停'
-  }
-  return labels[status || ''] || status || '未知'
-}
-
-function getWorkflowStatusLabel(status?: string): string {
-  const labels: Record<string, string> = {
-    pending: '待开始',
-    running: '执行中',
-    paused: '已暂停',
-    failed: '失败',
-    completed: '已完成',
-    rollback: '回滚中',
-    connected: '已连接',
-  }
-  return labels[status || ''] || status || '未知'
-}
-
-function getCharacterTypeLabel(type?: string): string {
-  if (!type) return '未分类角色'
-  return characterTypeLabels[type] || type
-}
-
-function getNodeStatusLabel(status?: WorkflowPanelNodeStatus): string {
-  const labels: Record<WorkflowPanelNodeStatus, string> = {
-    pending: '未开始',
-    running: '执行中',
-    completed: '已完成',
-    failed: '失败',
-    paused: '已暂停',
-    rollback: '回滚中',
-  }
-
-  return status ? labels[status] : '未知'
 }
 
 async function refreshProject() {
@@ -1624,29 +1316,6 @@ async function resumeWorkflow() {
   }
 }
 
-function getChapterStatusLabel(status: string): string {
-  const labels: Record<string, string> = {
-    'planned': '计划中',
-    'in_progress': '创作中',
-    'completed': '已完成'
-  }
-  return labels[status] || status
-}
-
-function shouldRefreshChapters(state: WorkflowStatus, previous: WorkflowStatus | null | undefined): boolean {
-  if (state.currentStep < 5) {
-    return false
-  }
-
-  if (!previous) {
-    return true
-  }
-
-  return state.currentStep !== previous.currentStep
-    || state.nodeId !== previous.nodeId
-    || state.status !== previous.status
-}
-
 function scheduleChapterRefresh() {
   cancelScheduledChapterRefresh()
   chapterRefreshTimer = setTimeout(() => {
@@ -1664,80 +1333,37 @@ function cancelScheduledChapterRefresh() {
   chapterRefreshTimer = null
 }
 
-function normalizeChapterContent(raw: any): ChapterContent {
-  return {
-    id: Number(raw?.id ?? 0),
-    chapterId: Number(raw?.chapter_id ?? raw?.chapterId ?? 0),
-    chapterText: String(raw?.chapter_text ?? raw?.chapterText ?? ''),
-    wordCount: Number(raw?.word_count ?? raw?.wordCount ?? 0),
-    agentType: String(raw?.agent_type ?? raw?.agentType ?? ''),
-    coreEvent: raw?.core_event ?? raw?.coreEvent ?? null,
-    hook: raw?.hook ?? null,
-    hasDialogue: Boolean(raw?.has_dialogue ?? raw?.hasDialogue),
-    iterationCount: Number(raw?.iteration_count ?? raw?.iterationCount ?? 0),
-    rollbackCount: Number(raw?.rollback_count ?? raw?.rollbackCount ?? 0),
-    qualityScore: raw?.quality_score ?? raw?.qualityScore ?? null,
-    generationTimestamp: raw?.generation_timestamp ?? raw?.generationTimestamp ?? null,
-  }
-}
-
 let messageId = 0
 
+function nextMessageId() {
+  messageId += 1
+  return messageId
+}
+
 function appendChatChunk(payload: ChatChunkPayload) {
-  if (payload.projectId !== projectId) {
-    return
-  }
+  const nextState = appendChatChunkToState({
+    projectId,
+    activeChatStreamId: activeChatStreamId.value,
+    activeChatMessageId: activeChatMessageId.value,
+    chatMessages: chatMessages.value,
+  }, payload, nextMessageId)
 
-  if (activeChatStreamId.value && payload.streamId !== activeChatStreamId.value) {
-    return
-  }
-
-  if (!activeChatStreamId.value) {
-    activeChatStreamId.value = payload.streamId
-  }
-
-  if (!activeChatMessageId.value) {
-    activeChatMessageId.value = ++messageId
-    chatMessages.value.push({
-      id: activeChatMessageId.value,
-      role: 'agent',
-      content: payload.chunk,
-    })
-    return
-  }
-
-  const target = chatMessages.value.find((msg) => msg.id === activeChatMessageId.value)
-  if (target) {
-    target.content += payload.chunk
-  }
+  activeChatStreamId.value = nextState.activeChatStreamId
+  activeChatMessageId.value = nextState.activeChatMessageId
+  chatMessages.value = nextState.chatMessages
 }
 
 function finalizeChatStream(payload: ChatCompletePayload) {
-  if (payload.projectId !== projectId) {
-    return
-  }
+  const nextState = finalizeChatStreamState({
+    projectId,
+    activeChatStreamId: activeChatStreamId.value,
+    activeChatMessageId: activeChatMessageId.value,
+    chatMessages: chatMessages.value,
+  }, payload, nextMessageId)
 
-  if (activeChatStreamId.value && payload.streamId !== activeChatStreamId.value) {
-    return
-  }
-
-  const finalMessage = payload.error || payload.message
-
-  if (activeChatMessageId.value) {
-    const target = chatMessages.value.find((msg) => msg.id === activeChatMessageId.value)
-    if (target && finalMessage) {
-      target.content = finalMessage
-    }
-  } else if (finalMessage) {
-    chatMessages.value.push({
-      id: ++messageId,
-      role: 'agent',
-      content: finalMessage,
-    })
-  }
-
-  activeChatStreamId.value = null
-  activeChatMessageId.value = null
+  activeChatStreamId.value = nextState.activeChatStreamId
+  activeChatMessageId.value = nextState.activeChatMessageId
+  chatMessages.value = nextState.chatMessages
 }
 
 function dismissRevisionPlan() {
@@ -1771,47 +1397,38 @@ async function applyRevisionPlan() {
 }
 
 function appendChapterChunk(payload: ChapterChunkPayload) {
-  if (payload.projectId !== projectId || !selectedChapter.value || !showChapterDialog.value) {
-    return
-  }
+  const nextState = appendChapterChunkToState({
+    projectId,
+    selectedChapter: selectedChapter.value,
+    showChapterDialog: showChapterDialog.value,
+    loadingChapterContent: loadingChapterContent.value,
+    chapterContentError: chapterContentError.value,
+    isChapterStreaming: isChapterStreaming.value,
+    selectedChapterContent: selectedChapterContent.value,
+    chapterStreamingBuffer: chapterStreamingBuffer.value,
+  }, payload, createInitialChapterContent, scheduleChapterStreamFlush)
 
-  const sameChapter = payload.chapterId
-    ? selectedChapter.value.id === payload.chapterId
-    : selectedChapter.value.volumeNumber === payload.volumeNumber && selectedChapter.value.chapterNumber === payload.chapterNumber
-
-  if (!sameChapter) {
-    return
-  }
-
-  loadingChapterContent.value = false
-  chapterContentError.value = ''
-  isChapterStreaming.value = true
-
-  if (!selectedChapterContent.value) {
-    selectedChapterContent.value = {
-      id: 0,
-      chapterId: selectedChapter.value.id,
-      chapterText: '',
-      wordCount: 0,
-      agentType: payload.agentType,
-      coreEvent: null,
-      hook: null,
-      hasDialogue: false,
-      iterationCount: 0,
-      rollbackCount: 0,
-      qualityScore: null,
-      generationTimestamp: payload.timestamp,
-    }
-  }
-
-  chapterStreamingBuffer.value += payload.chunk
-  selectedChapterContent.value.wordCount = (selectedChapterContent.value.chapterText + chapterStreamingBuffer.value).length
-  selectedChapterContent.value.generationTimestamp = payload.timestamp
-  scheduleChapterStreamFlush()
+  loadingChapterContent.value = nextState.loadingChapterContent
+  chapterContentError.value = nextState.chapterContentError
+  isChapterStreaming.value = nextState.isChapterStreaming
+  selectedChapterContent.value = nextState.selectedChapterContent
+  chapterStreamingBuffer.value = nextState.chapterStreamingBuffer
 }
 
 async function finalizeChapterStream(payload: ChapterCompletePayload) {
-  if (payload.projectId !== projectId || !selectedChapter.value) {
+  cancelChapterStreamFlush()
+
+  const nextState = finalizeChapterStreamState({
+    projectId,
+    selectedChapter: selectedChapter.value,
+    isChapterStreaming: isChapterStreaming.value,
+    chapterStreamingBuffer: chapterStreamingBuffer.value,
+  }, payload)
+
+  chapterStreamingBuffer.value = nextState.chapterStreamingBuffer
+  isChapterStreaming.value = nextState.isChapterStreaming
+
+  if (!selectedChapter.value || nextState === undefined) {
     return
   }
 
@@ -1819,13 +1436,10 @@ async function finalizeChapterStream(payload: ChapterCompletePayload) {
     ? selectedChapter.value.id === payload.chapterId
     : selectedChapter.value.volumeNumber === payload.volumeNumber && selectedChapter.value.chapterNumber === payload.chapterNumber
 
-  if (!sameChapter) {
+  if (!sameChapter || payload.projectId !== projectId) {
     return
   }
 
-  cancelChapterStreamFlush()
-  chapterStreamingBuffer.value = ''
-  isChapterStreaming.value = false
   await loadChapterContent(selectedChapter.value.id)
   await loadChapters(projectId)
 }
@@ -1837,11 +1451,12 @@ function registerStreamingListeners(socket: { on: Function; off: Function } | nu
 
   unregisterStreamingListeners()
   registeredSocket = socket
-
-  socket.on('chat:chunk', appendChatChunk)
-  socket.on('chat:complete', finalizeChatStream)
-  socket.on('chapter:chunk', appendChapterChunk)
-  socket.on('chapter:complete', finalizeChapterStream)
+  streamingDetach = createStreamingHandlerBinder(socket, {
+    onChatChunk: appendChatChunk,
+    onChatComplete: finalizeChatStream,
+    onChapterChunk: appendChapterChunk,
+    onChapterComplete: finalizeChapterStream,
+  })
 }
 
 function unregisterStreamingListeners() {
@@ -1849,10 +1464,8 @@ function unregisterStreamingListeners() {
     return
   }
 
-  registeredSocket.off('chat:chunk', appendChatChunk)
-  registeredSocket.off('chat:complete', finalizeChatStream)
-  registeredSocket.off('chapter:chunk', appendChapterChunk)
-  registeredSocket.off('chapter:complete', finalizeChapterStream)
+  streamingDetach?.()
+  streamingDetach = null
   registeredSocket = null
 }
 
