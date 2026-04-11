@@ -16,7 +16,42 @@ export const configurableAgentTypes = [
 ] as const
 
 export type ConfigurableAgentType = (typeof configurableAgentTypes)[number]
-export type ModelConfig = Record<ConfigurableAgentType, string>
+
+export interface AgentMemoryProfile {
+  enabled: boolean
+  maxWorkingItems: number
+  maxEpisodes: number
+  summaryMode: 'rolling' | 'chapter' | 'project'
+}
+
+export interface AgentStyleProfile {
+  name: string
+  tags: string[]
+  promptHint: string
+}
+
+export interface AgentVerificationProfile {
+  enabled: boolean
+  threshold: number
+  requireStoryContinuity: boolean
+  requireFactCheck: boolean
+}
+
+export interface AgentImprovementProfile {
+  enabled: boolean
+  strategy: string
+}
+
+export interface AgentRuntimeProfile {
+  modelName: string
+  allowedSkills: string[]
+  memoryProfile: AgentMemoryProfile
+  styleProfile: AgentStyleProfile
+  verificationProfile: AgentVerificationProfile
+  improvementProfile: AgentImprovementProfile
+}
+
+export type ModelConfig = Record<ConfigurableAgentType, AgentRuntimeProfile>
 export interface AgentModelFieldMeta {
   agentType: ConfigurableAgentType
   label: string
@@ -161,30 +196,130 @@ export const agentModelGroups: AgentModelGroup[] = [
   },
 ]
 
+export function createDefaultRuntimeProfile(modelName = ''): AgentRuntimeProfile {
+  return {
+    modelName,
+    allowedSkills: [],
+    memoryProfile: {
+      enabled: true,
+      maxWorkingItems: 12,
+      maxEpisodes: 40,
+      summaryMode: 'rolling',
+    },
+    styleProfile: {
+      name: '',
+      tags: [],
+      promptHint: '',
+    },
+    verificationProfile: {
+      enabled: true,
+      threshold: 75,
+      requireStoryContinuity: true,
+      requireFactCheck: false,
+    },
+    improvementProfile: {
+      enabled: true,
+      strategy: 'reflection-lite',
+    },
+  }
+}
+
 export function createDefaultModelConfig(): ModelConfig {
   return {
-    OutlineAgent: 'qwen-long',
-    FactionDesignAgent: 'qwen-long',
-    CharacterAgent: 'qwen-max',
-    VolumeOutlineAgent: 'qwen-long',
-    ChapterOutlineAgent: 'qwen-long',
-    WorldRefreshAgent: 'qwen-long',
-    CharacterRefreshAgent: 'qwen-max',
-    ContentGenerationAgent: 'qwen-long',
-    PlotOptimizationAgent: 'qwen-long',
-    StyleConsistencyAgent: 'qwen-plus',
-    CharacterConsistencyAgent: 'qwen-plus',
-    PolishAgent: 'qwen-plus',
-    ReaderAgent: 'qwen-plus',
-    FinalApprovalAgent: 'qwen-plus',
+    OutlineAgent: createDefaultRuntimeProfile('qwen-long'),
+    FactionDesignAgent: createDefaultRuntimeProfile('qwen-long'),
+    CharacterAgent: createDefaultRuntimeProfile('qwen-max'),
+    VolumeOutlineAgent: createDefaultRuntimeProfile('qwen-long'),
+    ChapterOutlineAgent: createDefaultRuntimeProfile('qwen-long'),
+    WorldRefreshAgent: createDefaultRuntimeProfile('qwen-long'),
+    CharacterRefreshAgent: createDefaultRuntimeProfile('qwen-max'),
+    ContentGenerationAgent: createDefaultRuntimeProfile('qwen-long'),
+    PlotOptimizationAgent: createDefaultRuntimeProfile('qwen-long'),
+    StyleConsistencyAgent: createDefaultRuntimeProfile('qwen-plus'),
+    CharacterConsistencyAgent: createDefaultRuntimeProfile('qwen-plus'),
+    PolishAgent: createDefaultRuntimeProfile('qwen-plus'),
+    ReaderAgent: createDefaultRuntimeProfile('qwen-plus'),
+    FinalApprovalAgent: createDefaultRuntimeProfile('qwen-plus'),
   }
+}
+
+export function normalizeRuntimeProfile(raw: unknown, fallback = createDefaultRuntimeProfile()): AgentRuntimeProfile {
+  const normalized = structuredClone(fallback)
+
+  if (typeof raw === 'string') {
+    normalized.modelName = raw
+    return normalized
+  }
+
+  if (!raw || typeof raw !== 'object') {
+    return normalized
+  }
+
+  const value = raw as Record<string, unknown>
+
+  if (typeof value.modelName === 'string') {
+    normalized.modelName = value.modelName
+  }
+
+  if (Array.isArray(value.allowedSkills)) {
+    normalized.allowedSkills = value.allowedSkills.filter(
+      (item): item is string => typeof item === 'string' && item.trim().length > 0,
+    )
+  }
+
+  if (value.memoryProfile && typeof value.memoryProfile === 'object') {
+    const memory = value.memoryProfile as Record<string, unknown>
+    normalized.memoryProfile = {
+      enabled: typeof memory.enabled === 'boolean' ? memory.enabled : normalized.memoryProfile.enabled,
+      maxWorkingItems: typeof memory.maxWorkingItems === 'number' ? memory.maxWorkingItems : normalized.memoryProfile.maxWorkingItems,
+      maxEpisodes: typeof memory.maxEpisodes === 'number' ? memory.maxEpisodes : normalized.memoryProfile.maxEpisodes,
+      summaryMode: memory.summaryMode === 'chapter' || memory.summaryMode === 'project' || memory.summaryMode === 'rolling'
+        ? memory.summaryMode
+        : normalized.memoryProfile.summaryMode,
+    }
+  }
+
+  if (value.styleProfile && typeof value.styleProfile === 'object') {
+    const style = value.styleProfile as Record<string, unknown>
+    normalized.styleProfile = {
+      name: typeof style.name === 'string' ? style.name : normalized.styleProfile.name,
+      tags: Array.isArray(style.tags)
+        ? style.tags.filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
+        : normalized.styleProfile.tags,
+      promptHint: typeof style.promptHint === 'string' ? style.promptHint : normalized.styleProfile.promptHint,
+    }
+  }
+
+  if (value.verificationProfile && typeof value.verificationProfile === 'object') {
+    const verification = value.verificationProfile as Record<string, unknown>
+    normalized.verificationProfile = {
+      enabled: typeof verification.enabled === 'boolean' ? verification.enabled : normalized.verificationProfile.enabled,
+      threshold: typeof verification.threshold === 'number' ? verification.threshold : normalized.verificationProfile.threshold,
+      requireStoryContinuity: typeof verification.requireStoryContinuity === 'boolean'
+        ? verification.requireStoryContinuity
+        : normalized.verificationProfile.requireStoryContinuity,
+      requireFactCheck: typeof verification.requireFactCheck === 'boolean'
+        ? verification.requireFactCheck
+        : normalized.verificationProfile.requireFactCheck,
+    }
+  }
+
+  if (value.improvementProfile && typeof value.improvementProfile === 'object') {
+    const improvement = value.improvementProfile as Record<string, unknown>
+    normalized.improvementProfile = {
+      enabled: typeof improvement.enabled === 'boolean' ? improvement.enabled : normalized.improvementProfile.enabled,
+      strategy: typeof improvement.strategy === 'string' ? improvement.strategy : normalized.improvementProfile.strategy,
+    }
+  }
+
+  return normalized
 }
 
 export function normalizeModelConfig(
   raw: unknown,
   fallback: ModelConfig = createDefaultModelConfig(),
 ): ModelConfig {
-  const normalized = { ...fallback }
+  const normalized = structuredClone(fallback)
 
   if (!raw || typeof raw !== 'object') {
     return normalized
@@ -193,8 +328,8 @@ export function normalizeModelConfig(
   const config = raw as Record<string, unknown>
 
   for (const agentType of configurableAgentTypes) {
-    if (typeof config[agentType] === 'string') {
-      normalized[agentType] = config[agentType] as string
+    if (config[agentType] !== undefined) {
+      normalized[agentType] = normalizeRuntimeProfile(config[agentType], fallback[agentType])
     }
   }
 
@@ -205,8 +340,8 @@ export function normalizeModelConfig(
     }
 
     for (const agentType of agentTypes) {
-      if (!(agentType in config)) {
-        normalized[agentType] = legacyValue
+      if (!(agentType in config) && !normalized[agentType].modelName) {
+        normalized[agentType].modelName = legacyValue
       }
     }
   }

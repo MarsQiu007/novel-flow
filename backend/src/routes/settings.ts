@@ -59,12 +59,12 @@ export function createSettingsRouter(db: Database): Router {
         });
       }
 
-       if (updates.models) {
-         updates.models = normalizeAgentModelConfig(updates.models);
-       }
+      if (updates.models) {
+        updates.models = normalizeAgentModelConfig(updates.models);
+      }
 
-       // Update settings
-       settingsManager.updateMany(updates);
+      // Update settings
+      settingsManager.updateMany(updates);
 
       // Return updated settings
       const updatedSettings = settingsManager.getAll();
@@ -120,7 +120,7 @@ export function createSettingsRouter(db: Database): Router {
       const currentConfig = settingsManager.getModelConfig();
 
       // Merge updates with current config
-       const newConfig = normalizeAgentModelConfig({ ...currentConfig, ...updates });
+      const newConfig = normalizeAgentModelConfig({ ...currentConfig, ...updates });
 
       // Update settings
       settingsManager.setModelConfig(newConfig);

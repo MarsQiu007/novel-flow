@@ -115,7 +115,7 @@ export class WorkflowEngine {
     return { success: this.state.status === WorkflowStatus.COMPLETED, stepsCompleted, totalIterations, rollbackCount, finalQuality };
   }
 
-  async executeStep(step: WorkflowStep, input: Record<string, unknown>): Promise<{ success: boolean; qualityScore: number; iterations: number; rollback?: boolean; rollbackTarget?: WorkflowStep; }> {
+  async executeStep(step: WorkflowStep, input: Record<string, unknown>): Promise<{ success: boolean; qualityScore: number; iterations: number; rollback?: boolean; rollbackTarget?: WorkflowStep; reason?: string; issues?: string[]; }> {
     const projectId = input.projectId as number;
     if (!this.repository.projectExists(projectId)) {
       this.repository.createProject(projectId, input);
@@ -127,7 +127,7 @@ export class WorkflowEngine {
     return { success: result.status === WorkflowStatus.COMPLETED, qualityScore: result.qualityScore, iterations: result.iterations, rollback: result.rollback, rollbackTarget: result.rollbackTarget };
   }
 
-  private async executeStepWithRetry(step: WorkflowStep, input: Record<string, unknown>): Promise<{ status: WorkflowStatus; qualityScore: number; iterations: number; rollback?: boolean; rollbackTarget?: WorkflowStep; }> {
+  private async executeStepWithRetry(step: WorkflowStep, input: Record<string, unknown>): Promise<{ status: WorkflowStatus; qualityScore: number; iterations: number; rollback?: boolean; rollbackTarget?: WorkflowStep; reason?: string; issues?: string[]; }> {
     return this.getCoordinator().executeStepWithRetry(
       step, input, this.state, this.state.iterationCount, this.state.stepHistory, this.state.rollbackHistory,
       (currentStep, output, currentInput) => this.writeOutputFiles(currentStep, output, currentInput),

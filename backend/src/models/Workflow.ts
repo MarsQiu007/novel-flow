@@ -16,4 +16,5 @@ export interface AgentCallResult<T = unknown> {
   qualityScore: number;
   tokenUsage: number;
   error?: string;
+  metadata?: Record<string, unknown>;
 }

@@ -55,15 +55,20 @@ export function mergeAgentsFromWorkflow(existingAgents: AgentStatus[], data: Wor
   const existingIndex = normalizedAgents.findIndex((agent) => agent.name === agentName)
   const existingAgent = existingIndex >= 0 ? normalizedAgents[existingIndex] : null
 
-  const nextAgent: AgentStatus = {
-    name: agentName,
-    status: nextStatus,
-    progress: nextStatus === 'completed' ? 100 : data.progress || 0,
-    startedAt: existingAgent?.startedAt ?? timestamp,
-    completedAt: nextStatus === 'completed' || nextStatus === 'failed'
-      ? timestamp
-      : existingAgent?.completedAt,
-  }
+    const nextAgent: AgentStatus = {
+      name: agentName,
+      status: nextStatus,
+      progress: nextStatus === 'completed' ? 100 : data.progress || 0,
+      startedAt: existingAgent?.startedAt ?? timestamp,
+      completedAt: nextStatus === 'completed' || nextStatus === 'failed'
+        ? timestamp
+        : existingAgent?.completedAt,
+      skills: existingAgent?.skills,
+      memory: existingAgent?.memory,
+      verification: existingAgent?.verification,
+      styleProfile: existingAgent?.styleProfile,
+      improvement: existingAgent?.improvement,
+    }
 
   if (existingIndex >= 0) {
     normalizedAgents[existingIndex] = {

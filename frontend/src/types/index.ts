@@ -53,6 +53,30 @@ export interface AgentStatus {
   error?: string
   startedAt?: number
   completedAt?: number
+  skills?: string[]
+  memory?: {
+    summary?: string
+    episodicCount?: number
+    improvementCount?: number
+    lastUpdated?: string | null
+  }
+  verification?: {
+    enabled?: boolean
+    threshold?: number
+    status?: 'pending' | 'passed' | 'failed'
+    details?: string[]
+  }
+  styleProfile?: {
+    name?: string
+    tags?: string[]
+    promptHint?: string
+  }
+  improvement?: {
+    enabled?: boolean
+    strategy?: string
+    progressPct?: number
+    lastUpdated?: string | null
+  }
 }
 
 export interface NovelCreationProgress {

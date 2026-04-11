@@ -114,7 +114,7 @@ export class WorkflowRepository {
     }
 
     const requiredFields = CONFIGURABLE_AGENT_TYPES;
-    const missingFields = requiredFields.filter((field) => !modelsConfig[field]);
+    const missingFields = requiredFields.filter((field) => !modelsConfig[field]?.modelName);
     if (missingFields.length > 0) {
       return {
         valid: false,
@@ -127,7 +127,7 @@ export class WorkflowRepository {
     ).all('available') as Array<{ model_name: string }>;
 
     const availableModelSet = new Set(modelRows.map((row) => row.model_name));
-    const configuredModels = requiredFields.map((field) => modelsConfig[field]);
+    const configuredModels = requiredFields.map((field) => modelsConfig[field].modelName);
     const missingModels = configuredModels.filter((modelName: string) => !availableModelSet.has(modelName));
 
     if (missingModels.length > 0) {
