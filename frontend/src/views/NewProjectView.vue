@@ -23,14 +23,17 @@
           <div class="form-grid form-grid--compact">
             <div class="form-group">
               <label for="genre">小说类型</label>
-              <select id="genre" v-model="form.genre" required>
-                <option value="玄幻">玄幻</option>
-                <option value="仙侠">仙侠</option>
-                <option value="都市">都市</option>
-                <option value="历史">历史</option>
-                <option value="科幻">科幻</option>
-                <option value="奇幻">奇幻</option>
-              </select>
+              <div class="select-shell">
+                <select id="genre" v-model="form.genre" required>
+                  <option value="玄幻">玄幻</option>
+                  <option value="仙侠">仙侠</option>
+                  <option value="都市">都市</option>
+                  <option value="历史">历史</option>
+                  <option value="科幻">科幻</option>
+                  <option value="奇幻">奇幻</option>
+                </select>
+              </div>
+              <span class="hint">用于匹配故事常见节奏与题材基调。</span>
             </div>
 
             <div class="form-group">
@@ -75,10 +78,12 @@
 
           <div class="form-group">
             <label for="exportFormat">导出格式</label>
-            <select id="exportFormat" v-model="form.exportFormat">
-              <option value="markdown">Markdown (.md)</option>
-              <option value="txt">纯文本 (.txt)</option>
-            </select>
+            <div class="select-shell">
+              <select id="exportFormat" v-model="form.exportFormat">
+                <option value="markdown">Markdown (.md)</option>
+                <option value="txt">纯文本 (.txt)</option>
+              </select>
+            </div>
             <span class="hint">决定章节正文最终导出形式。</span>
           </div>
         </div>
@@ -203,6 +208,10 @@ function cancel() {
   border-top: 1px solid rgba(255, 255, 255, 0.06);
 }
 
+.kickoff__form .form-group {
+  margin-bottom: 0;
+}
+
 .form-cluster {
   display: grid;
   gap: 0.95rem;
@@ -212,6 +221,41 @@ function cancel() {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.85rem;
+  align-items: start;
+}
+
+.form-grid--compact .form-group {
+  align-content: start;
+}
+
+.form-grid--compact .hint {
+  min-height: 1.25rem;
+}
+
+.select-shell {
+  position: relative;
+}
+
+.select-shell::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  right: 1rem;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-right: 1.5px solid rgba(217, 230, 245, 0.72);
+  border-bottom: 1.5px solid rgba(217, 230, 245, 0.72);
+  transform: translateY(-65%) rotate(45deg);
+  pointer-events: none;
+}
+
+.select-shell select {
+  padding-right: 2.9rem;
+  background-image: none;
+}
+
+.select-shell select option {
+  color: #0f1724;
 }
 
 .form-actions {
