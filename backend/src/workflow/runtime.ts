@@ -26,11 +26,25 @@ export interface WorkflowDefinition {
 }
 
 export interface WorkflowPatch {
-  targetCheckpointId: number
+  targetCheckpointId?: number
   targetNodeId: WorkflowNodeId
   patchType: 'edit_artifact' | 'edit_input' | 'replan_branch'
-  payload: Record<string, unknown>
+  payload?: Record<string, unknown>
   reason: string
+}
+
+export interface WorkflowRevisionContext {
+  summary: string
+  userRequest: string
+  changeType: string
+  targetNodeId: WorkflowNodeId
+  affectedChapterNumbers?: number[]
+  affectedCharacterNames?: string[]
+  startVolumeNumber?: number
+  startChapterNumber?: number
+  endChapterNumber?: number
+  reason: string
+  generatedAt: number
 }
 
 export interface JudgeDecision {
@@ -110,6 +124,7 @@ export interface WorkflowRuntimeContext {
   currentVolumeNumber: number
   currentChapterNumber: number
   currentVolumeChapterTarget: number
+  revisionContext?: WorkflowRevisionContext | null
 }
 
 export interface WorkflowStatusPayload {

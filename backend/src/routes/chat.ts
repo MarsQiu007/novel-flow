@@ -1,6 +1,7 @@
 import { Router, Request, Response } from 'express';
 import { Database } from 'bun:sqlite';
 import { normalizeAgentModelConfig } from '../workflow/agentModelConfig.js';
+import { buildRevisionPlan } from '../workflow/revisionPlanner.js';
 import { WebSocketEvent } from '../websocket/events.js';
 
 const OBFUSCATION_PREFIX = 'obf:';
@@ -48,7 +49,7 @@ export function createChatRouter(db: Database, io?: Server): Router {
       }
 
       const modelsConfig = normalizeAgentModelConfig(JSON.parse(settingsRow.value));
-      const modelName = modelsConfig.ContentGenerationAgent || modelsConfig.OutlineAgent;
+      const modelName = modelsConfig.ContentGenerationAgent.modelName || modelsConfig.OutlineAgent.modelName;
 
       // 获取模型详细信息
       const modelRow = db.prepare(`
@@ -65,6 +66,13 @@ export function createChatRouter(db: Database, io?: Server): Router {
       // 获取项目上下文（大纲、人物等）
       const outline = db.prepare('SELECT * FROM outlines WHERE project_id = ?').get(projectId) as any;
       const characters = db.prepare('SELECT * FROM characters WHERE project_id = ?').all(projectId) as any[];
+      const chapters = db.prepare(`
+        SELECT c.chapter_number, c.name, c.status, v.volume_number
+        FROM chapters c
+        JOIN volumes v ON c.volume_id = v.id
+        WHERE v.project_id = ?
+        ORDER BY v.volume_number, c.chapter_number
+      `).all(projectId) as any[];
 
       // 构建系统提示
       const systemPrompt = buildSystemPrompt(project, outline, characters);
@@ -113,11 +121,20 @@ export function createChatRouter(db: Database, io?: Server): Router {
         });
       }
 
+      const revisionPlan = buildRevisionPlan({
+        message,
+        project,
+        outline,
+        characters,
+        chapters,
+      });
+
       res.json({
         success: true,
         streamId,
         response,
-        timestamp: Date.now()
+        timestamp: Date.now(),
+        revisionPlan,
       });
 
     } catch (error) {

@@ -241,6 +241,27 @@ export class WorkflowInstanceRepository {
     }
   }
 
+  getCheckpointById(instanceId: number, checkpointId: number): WorkflowCheckpoint | null {
+    this.ensureTables()
+    const row = this.db.prepare(`
+      SELECT * FROM workflow_checkpoints
+      WHERE instance_id = ? AND id = ?
+      LIMIT 1
+    `).get(instanceId, checkpointId) as any
+
+    if (!row) return null
+
+    return {
+      id: row.id,
+      nodeId: row.node_id,
+      stable: !!row.stable,
+      artifact: JSON.parse(row.snapshot_json),
+      inputSnapshot: {},
+      contextSnapshot: JSON.parse(row.loop_context_json),
+      createdAt: row.created_at,
+    }
+  }
+
   updateProjectStatus(projectId: number, status: string): void {
     this.db.prepare('UPDATE novel_projects SET status = ?, updated_at = ? WHERE id = ?').run(status, Date.now(), projectId)
   }

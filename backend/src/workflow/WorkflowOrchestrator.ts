@@ -11,11 +11,13 @@ import {
   STANDARD_WORKFLOW_DEFINITION,
   type JudgeDecision,
   type WorkflowDefinition,
+  type WorkflowCheckpoint,
   type WorkflowNodeId,
   type WorkflowInstance,
+  type WorkflowPatch,
+  type WorkflowRevisionContext,
   type WorkflowRuntimeContext,
   type WorkflowStatusPayload,
-  type WorkflowPatch,
   getWorkflowNode,
 } from './runtime.js'
 
@@ -109,40 +111,59 @@ export class WorkflowOrchestrator {
   }
 
   async resume(projectId: number): Promise<WorkflowInstance> {
+    if (WorkflowOrchestrator.runningProjectIds.has(projectId)) {
+      throw new Error('当前项目已有工作流正在执行，请先等待当前执行结束')
+    }
+
     const instance = this.mustGetInstanceByProjectId(projectId)
     const checkpoint = this.instanceRepository.getLatestStableCheckpoint(instance.id)
     if (!checkpoint) {
       throw new Error('No stable checkpoint available for resume')
     }
 
+    const definition = this.definitionRepository.getActiveDefinition()
+    const restoredContext = this.restoreWorkflowContext(instance.workflowContext, checkpoint, null)
+
     this.instanceRepository.updateInstance(instance.id, {
       status: 'running',
       currentNodeId: checkpoint.nodeId,
       currentCheckpointId: checkpoint.id,
       lastReason: '从最后稳定检查点恢复',
+      workflowContext: restoredContext,
     })
 
     const updated = this.mustGetInstanceByProjectId(projectId)
     this.broadcast(projectId, updated, checkpoint.nodeId, 'running', this.calculateProgress(checkpoint.nodeId), '从最后稳定检查点恢复', checkpoint.id)
+    this.launchInstance(updated.id, this.createInputFromWorkflowContext(updated.workflowContext), definition)
     return updated
   }
 
   async patch(projectId: number, patch: WorkflowPatch): Promise<WorkflowInstance> {
+    if (WorkflowOrchestrator.runningProjectIds.has(projectId)) {
+      throw new Error('当前项目已有工作流正在执行，请先暂停后再应用修订')
+    }
+
     const instance = this.mustGetInstanceByProjectId(projectId)
-    const checkpoint = this.instanceRepository.getLatestStableCheckpoint(instance.id)
+    const definition = this.definitionRepository.getActiveDefinition()
+    const checkpoint = this.resolvePatchCheckpoint(instance, patch)
     if (!checkpoint) {
       throw new Error('No stable checkpoint available for patch')
     }
+
+    const payload = this.asRecord(patch.payload)
+    const nextContext = this.restoreWorkflowContext(instance.workflowContext, checkpoint, payload)
 
     this.instanceRepository.updateInstance(instance.id, {
       status: 'running',
       currentNodeId: patch.targetNodeId,
       currentCheckpointId: checkpoint.id,
       lastReason: patch.reason,
+      workflowContext: nextContext,
     })
 
     const updated = this.mustGetInstanceByProjectId(projectId)
     this.broadcast(projectId, updated, patch.targetNodeId, 'running', this.calculateProgress(patch.targetNodeId), patch.reason, checkpoint.id)
+    this.launchInstance(updated.id, this.createInputFromWorkflowContext(updated.workflowContext), definition)
     return updated
   }
 
@@ -509,7 +530,123 @@ export class WorkflowOrchestrator {
       }
     }
 
+    const revisionContext = instance.workflowContext.revisionContext
+    if (revisionContext && this.shouldApplyRevisionContext(nodeId, instance, revisionContext)) {
+      const revisionPrompt = this.formatRevisionPrompt(revisionContext)
+      base.revisionContext = revisionContext
+      base.userInput = `${String(base.userInput || '')}\n\n${revisionPrompt}`.trim()
+
+      if (typeof base.outline === 'string') {
+        base.outline = `${base.outline}\n\n${revisionPrompt}`
+      }
+
+      if (typeof base.worldSetting === 'string') {
+        base.worldSetting = `${base.worldSetting}\n\n${revisionPrompt}`
+      }
+
+      if (typeof base.chapterOutline === 'string') {
+        base.chapterOutline = `${base.chapterOutline}\n\n${revisionPrompt}`
+      }
+
+      if (typeof base.previousContext === 'string' && base.previousContext.trim().length > 0) {
+        base.previousContext = `${base.previousContext}\n\n${revisionPrompt}`
+      }
+    }
+
     return base
+  }
+
+  private resolvePatchCheckpoint(instance: WorkflowInstance, patch: WorkflowPatch): WorkflowCheckpoint | null {
+    if (typeof patch.targetCheckpointId === 'number') {
+      return this.instanceRepository.getCheckpointById(instance.id, patch.targetCheckpointId)
+    }
+
+    return this.instanceRepository.getLatestStableCheckpointForNode(instance.id, patch.targetNodeId)
+      ?? this.instanceRepository.getLatestStableCheckpoint(instance.id)
+  }
+
+  private createInputFromWorkflowContext(context: WorkflowRuntimeContext): CreateNovelInput {
+    return {
+      projectId: context.initialInput.projectId,
+      userInput: context.initialInput.userInput,
+      genre: context.initialInput.genre,
+      targetWordCount: context.initialInput.targetWordCount,
+      chapterCount: context.initialInput.chapterCount,
+      outputDirectory: context.initialInput.outputDirectory,
+    }
+  }
+
+  private restoreWorkflowContext(
+    currentContext: WorkflowRuntimeContext,
+    checkpoint: WorkflowCheckpoint,
+    payload: Record<string, unknown> | null,
+  ): WorkflowRuntimeContext {
+    const nextContext: WorkflowRuntimeContext = {
+      ...currentContext,
+    }
+
+    if (typeof checkpoint.contextSnapshot.volumeNumber === 'number') {
+      nextContext.currentVolumeNumber = checkpoint.contextSnapshot.volumeNumber
+    }
+
+    if (typeof checkpoint.contextSnapshot.chapterNumber === 'number') {
+      nextContext.currentChapterNumber = checkpoint.contextSnapshot.chapterNumber
+    }
+
+    if (typeof payload?.startVolumeNumber === 'number') {
+      nextContext.currentVolumeNumber = Math.max(1, Number(payload.startVolumeNumber))
+    }
+
+    if (typeof payload?.startChapterNumber === 'number') {
+      nextContext.currentChapterNumber = Math.max(1, Number(payload.startChapterNumber))
+    }
+
+    if (payload?.revisionContext && typeof payload.revisionContext === 'object') {
+      nextContext.revisionContext = payload.revisionContext as WorkflowRevisionContext
+    }
+
+    return nextContext
+  }
+
+  private shouldApplyRevisionContext(
+    nodeId: WorkflowNodeId,
+    instance: WorkflowInstance,
+    revisionContext: WorkflowRevisionContext,
+  ): boolean {
+    if (revisionContext.targetNodeId === 'A' || revisionContext.targetNodeId === 'B' || revisionContext.targetNodeId === 'C' || revisionContext.targetNodeId === 'D') {
+      return true
+    }
+
+    if (!['E', 'F', 'G', 'H'].includes(nodeId)) {
+      return true
+    }
+
+    const currentChapterNumber = instance.workflowContext.currentChapterNumber
+    const affectedChapterNumbers = revisionContext.affectedChapterNumbers ?? []
+    if (affectedChapterNumbers.length === 0) {
+      return true
+    }
+
+    return affectedChapterNumbers.includes(currentChapterNumber)
+      || (typeof revisionContext.startChapterNumber === 'number' && currentChapterNumber >= revisionContext.startChapterNumber)
+  }
+
+  private formatRevisionPrompt(revisionContext: WorkflowRevisionContext): string {
+    const affectedChapters = revisionContext.affectedChapterNumbers?.length
+      ? `受影响章节：第 ${revisionContext.affectedChapterNumbers.join('、')} 章。`
+      : '请结合已有章节与设定判断受影响范围。'
+    const affectedCharacters = revisionContext.affectedCharacterNames?.length
+      ? `重点角色：${revisionContext.affectedCharacterNames.join('、')}。`
+      : ''
+
+    return [
+      '【本轮修订要求】',
+      revisionContext.summary,
+      `用户原始请求：${revisionContext.userRequest}`,
+      affectedChapters,
+      affectedCharacters,
+      '生成时必须优先遵循这轮修订要求，并保持前后设定与情节连贯。',
+    ].filter(Boolean).join('\n')
   }
 
   private asRecord(value: unknown): Record<string, any> | null {

@@ -6,6 +6,8 @@ import { WorkflowOrchestrator } from '../workflow/WorkflowOrchestrator.js'
 import { WorkflowInstanceRepository } from '../workflow/WorkflowInstanceRepository.js'
 import { WorkflowRepository } from '../workflow/WorkflowRepository.js'
 import { validateAgentRuntime } from '../workflow/StepExecutor.js'
+import type { RevisionPlan } from '../workflow/revisionPlanner.js'
+import type { WorkflowPatch, WorkflowRevisionContext } from '../workflow/runtime.js'
 
 export function createProjectsRouter(db: Database, io?: Server): Router {
   const router = Router()
@@ -178,6 +180,88 @@ export function createProjectsRouter(db: Database, io?: Server): Router {
     const id = parseInt(req.params.id)
     orchestrator.patch(id, req.body).then((instance) => res.json(instance)).catch((error) => {
       console.error('Error applying workflow patch:', error)
+      res.status(500).json({ error: error instanceof Error ? error.message : 'Internal server error' })
+    })
+  })
+
+  router.post('/:id/workflow/apply-revision-plan', (req: Request, res: Response) => {
+    if (!orchestrator) {
+      return res.status(503).json({ error: 'Workflow orchestrator unavailable' })
+    }
+
+    const id = parseInt(req.params.id)
+    if (isNaN(id)) {
+      return res.status(400).json({ error: 'Invalid project ID' })
+    }
+
+    const plan = (req.body?.plan ?? req.body) as RevisionPlan | undefined
+    if (!plan || typeof plan !== 'object' || !plan.targetNodeId || !plan.reason) {
+      return res.status(400).json({ error: 'Invalid revision plan payload' })
+    }
+
+    const instance = instanceRepository.getInstanceByProjectId(id)
+    if (!instance) {
+      return res.status(404).json({ error: 'Workflow instance not found' })
+    }
+
+    const now = Date.now()
+    const revisionContext: WorkflowRevisionContext = {
+      summary: plan.summary,
+      userRequest: plan.userRequest,
+      changeType: plan.changeType,
+      targetNodeId: plan.targetNodeId,
+      affectedChapterNumbers: plan.impact?.affectedChapterNumbers ?? [],
+      affectedCharacterNames: plan.impact?.affectedCharacterNames ?? [],
+      startVolumeNumber: plan.startVolumeNumber,
+      startChapterNumber: plan.startChapterNumber,
+      endChapterNumber: plan.endChapterNumber,
+      reason: plan.reason,
+      generatedAt: now,
+    }
+
+    db.prepare(`
+      INSERT INTO human_interventions (
+        project_id,
+        chapter_id,
+        agent_type,
+        intervention_type,
+        intervention_content,
+        intervention_reason,
+        intervention_timestamp,
+        applied
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(
+      id,
+      null,
+      'RevisionPlannerAgent',
+      'revision_plan',
+      JSON.stringify(plan),
+      plan.reason,
+      now,
+      1,
+    )
+
+    const patchPayload: WorkflowPatch = {
+      targetCheckpointId: typeof req.body?.targetCheckpointId === 'number' ? req.body.targetCheckpointId : undefined,
+      targetNodeId: plan.targetNodeId,
+      patchType: plan.execution?.patchType ?? 'replan_branch',
+      payload: {
+        revisionContext,
+        startVolumeNumber: plan.startVolumeNumber,
+        startChapterNumber: plan.startChapterNumber,
+        endChapterNumber: plan.endChapterNumber,
+      },
+      reason: plan.reason,
+    }
+
+    orchestrator.patch(id, patchPayload).then((updatedInstance) => {
+      res.json({
+        success: true,
+        revisionPlan: plan,
+        instance: updatedInstance,
+      })
+    }).catch((error) => {
+      console.error('Error applying revision plan:', error)
       res.status(500).json({ error: error instanceof Error ? error.message : 'Internal server error' })
     })
   })

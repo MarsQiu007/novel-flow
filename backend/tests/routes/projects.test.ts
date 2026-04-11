@@ -311,6 +311,36 @@ describe('Projects API', () => {
     });
   });
 
+  describe('POST /api/projects/:id/workflow/apply-revision-plan', () => {
+    test('should return 503 when orchestrator is unavailable', async () => {
+      const projectId = createTestProject();
+
+      const response = await request(app)
+        .post(`/api/projects/${projectId}/workflow/apply-revision-plan`)
+        .send({
+          plan: {
+            summary: '测试修订计划',
+            userRequest: '修改主角设定',
+            changeType: 'character',
+            scope: 'project',
+            targetNodeId: 'C',
+            reason: '测试原因',
+            impact: {
+              affectedChapterNumbers: [],
+              affectedCharacterNames: ['林风']
+            },
+            execution: {
+              patchType: 'replan_branch',
+              steps: ['重新生成人物卡']
+            }
+          }
+        });
+
+      expect(response.status).toBe(503);
+      expect(response.body.error).toBe('Workflow orchestrator unavailable');
+    });
+  });
+
   describe('DELETE /api/projects/:id', () => {
     test('should delete an existing project', async () => {
       const projectId = createTestProject();
