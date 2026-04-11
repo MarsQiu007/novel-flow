@@ -38,7 +38,7 @@
       </div>
     </header>
 
-    <div class="project-workbench">
+    <div :class="['project-workbench', { 'project-workbench--agents-expanded': activeTab === 'agents' }]">
       <main class="editor-main">
         <section class="editor-main__surface editor-surface manuscript-stage">
           <div class="manuscript-stage__header">
@@ -61,8 +61,8 @@
               <div class="agent-status agent-status--main">
                 <div class="agent-status__header">
                   <div>
-                    <h2>🤖 Agent 执行总览</h2>
-                    <p>左侧主面板承载完整流程图，右侧只保留辅助状态，阅读路径更稳定。</p>
+                    <h2>Agent 执行总览</h2>
+                    <p>左侧看流程，右侧看当前节点。</p>
                   </div>
                   <span v-if="workflowState" class="agent-status__step">步骤 {{ workflowState.currentStep }}/8</span>
                 </div>
@@ -135,140 +135,102 @@
                         </span>
                       </div>
 
-                      <div class="workflow-graph workflow-graph--grid">
-                        <article
-                          v-for="(node, index) in workflowNodes"
-                          :key="`main-${node.nodeId}`"
-                          :class="['workflow-node', 'workflow-node--grid', `workflow-node--${node.status}`, { 'workflow-node--current': node.isCurrent }]"
-                        >
-                          <div class="workflow-node__anchor"></div>
+                      <div class="workflow-board">
+                        <div class="workflow-board__spine"></div>
 
-                          <div class="workflow-node__top">
-                            <div class="workflow-node__title">
-                              <span class="workflow-node__index">{{ node.nodeId }}</span>
+                        <section
+                          v-for="(group, groupIndex) in workflowNodeGroups"
+                          :key="`stage-${group.key}`"
+                          :class="[
+                            'workflow-stage',
+                            `workflow-stage--${getWorkflowGroupStatus(group.nodes)}`,
+                            { 'workflow-stage--active': isWorkflowGroupActive(group.nodes) },
+                          ]"
+                        >
+                          <div class="workflow-stage__rail">
+                            <span class="workflow-stage__rail-dot"></span>
+                            <span
+                              v-if="groupIndex < workflowNodeGroups.length - 1"
+                              :class="[
+                                'workflow-stage__rail-line',
+                                { 'workflow-stage__rail-line--active': isWorkflowGroupTraversed(group.nodes) || isWorkflowGroupActive(group.nodes) },
+                              ]"
+                            ></span>
+                          </div>
+
+                          <div class="workflow-stage__body">
+                            <div class="workflow-stage__header">
                               <div>
-                                <span class="workflow-node__stage">{{ workflowStageMeta[node.stage].label }}</span>
-                                <strong>{{ node.label }}</strong>
-                                <p>{{ node.hint }}</p>
+                                <span class="workflow-stage__eyebrow">阶段 {{ groupIndex + 1 }}</span>
+                                <strong>{{ group.label }}</strong>
+                                <p>{{ group.description }}</p>
+                              </div>
+                              <div class="workflow-stage__summary">
+                                <span>{{ getWorkflowGroupCompletedCount(group.nodes) }}/{{ group.nodes.length }} 已完成</span>
+                                <strong>{{ getWorkflowGroupProgress(group.nodes) }}%</strong>
                               </div>
                             </div>
-                            <span :class="['status-badge', node.status]">{{ getNodeStatusLabel(node.status) }}</span>
-                          </div>
 
-                          <div class="agent-progress agent-progress--compact">
-                            <div class="progress-bar">
-                              <div class="progress-fill" :style="{ width: `${node.progress}%` }"></div>
+                            <div class="workflow-stage__nodes workflow-stage__nodes--board">
+                              <article
+                                v-for="(node, nodeIndex) in group.nodes"
+                                :key="`main-${node.nodeId}`"
+                                :class="['workflow-node', `workflow-node--${node.status}`, { 'workflow-node--current': node.isCurrent }]"
+                              >
+                                <div class="workflow-node__anchor"></div>
+                                <div class="workflow-node__halo"></div>
+
+                                <div class="workflow-node__top">
+                                  <div class="workflow-node__title">
+                                    <span class="workflow-node__index">{{ node.nodeId }}</span>
+                                    <div>
+                                      <span class="workflow-node__stage">{{ workflowStageMeta[node.stage].label }}</span>
+                                      <strong>{{ node.label }}</strong>
+                                      <p>{{ node.hint }}</p>
+                                    </div>
+                                  </div>
+                                  <span :class="['status-badge', node.status]">{{ getNodeStatusLabel(node.status) }}</span>
+                                </div>
+
+                                <div class="agent-progress agent-progress--compact">
+                                  <div class="progress-bar">
+                                    <div class="progress-fill" :style="{ width: `${node.progress}%` }"></div>
+                                  </div>
+                                  <span class="progress-text">{{ node.progress }}%</span>
+                                </div>
+
+                                <div class="workflow-node__meta">
+                                  <span>步骤 {{ node.step }}</span>
+                                  <span>已调用 {{ node.callCount }} 次</span>
+                                  <span>{{ node.isCurrent ? '当前焦点' : node.callCount > 0 ? '路径已到达' : '等待流转' }}</span>
+                                </div>
+
+                                <div class="workflow-node__route">
+                                  <span class="workflow-node__route-label">
+                                    {{
+                                      nodeIndex < group.nodes.length - 1
+                                        ? '继续推进本阶段'
+                                        : groupIndex < workflowNodeGroups.length - 1
+                                          ? '流向下一阶段'
+                                          : '完成章节输出'
+                                    }}
+                                  </span>
+                                  <span
+                                    :class="[
+                                      'workflow-node__connector',
+                                      { 'workflow-node__connector--active': node.callCount > 0 || node.isCurrent },
+                                    ]"
+                                  >
+                                    {{ nodeIndex < group.nodes.length - 1 ? '↓' : groupIndex < workflowNodeGroups.length - 1 ? '↘' : '✓' }}
+                                  </span>
+                                </div>
+                              </article>
                             </div>
-                            <span class="progress-text">{{ node.progress }}%</span>
                           </div>
-
-                          <div class="workflow-node__meta">
-                            <span>步骤 {{ node.step }}</span>
-                            <span>已调用 {{ node.callCount }} 次</span>
-                          </div>
-
-                          <div v-if="index < workflowNodes.length - 1" class="workflow-node__flow workflow-node__flow--grid">
-                            <span
-                              :class="[
-                                'workflow-node__connector',
-                                'workflow-node__connector--grid',
-                                { 'workflow-node__connector--active': node.callCount > 0 || node.isCurrent },
-                              ]"
-                            >
-                              {{ index % 2 === 0 ? '→' : '↙' }}
-                            </span>
-                          </div>
-                        </article>
+                        </section>
                       </div>
                     </section>
                   </div>
-
-                  <section class="agent-card agent-card--current">
-                    <template v-if="currentAgentNode">
-                      <div class="agent-header">
-                        <div>
-                          <h3>{{ currentAgentPanelTitle }}</h3>
-                          <p class="agent-current__hint">{{ currentAgentNode.hint }}</p>
-                        </div>
-                        <span :class="['status-badge', currentAgentNode.status]">{{ getNodeStatusLabel(currentAgentNode.status) }}</span>
-                      </div>
-
-                      <div class="agent-focus__hero">
-                        <strong>{{ currentAgentNode.label }}</strong>
-                        <span>节点 {{ currentAgentNode.nodeId }} · 步骤 {{ currentAgentNode.step }}</span>
-                      </div>
-
-                      <div class="agent-progress agent-progress--current">
-                        <div class="progress-bar">
-                          <div class="progress-fill" :style="{ width: `${currentAgentNode.progress}%` }"></div>
-                        </div>
-                        <span class="progress-text">{{ currentAgentNode.progress }}%</span>
-                      </div>
-
-                      <div class="agent-focus__metrics">
-                        <div class="agent-focus__metric">
-                          <span>调用次数</span>
-                          <strong>{{ currentAgentNode.callCount }}</strong>
-                        </div>
-                        <div class="agent-focus__metric">
-                          <span>整体进度</span>
-                          <strong>{{ workflowState?.progress ?? workflowOverview?.progress ?? currentAgentNode.progress }}%</strong>
-                        </div>
-                        <div class="agent-focus__metric">
-                          <span>最近更新</span>
-                          <strong>{{ currentWorkflowUpdatedLabel }}</strong>
-                        </div>
-                        <div class="agent-focus__metric">
-                          <span>质量分</span>
-                          <strong>{{ currentAgent?.qualityScore ?? workflowOverview?.lastQualityScore ?? '—' }}</strong>
-                        </div>
-                      </div>
-
-                      <p v-if="workflowState?.reason" class="agent-focus__reason">{{ workflowState.reason }}</p>
-
-                      <div v-if="workflowState?.validationIssues?.length" class="agent-history">
-                        <div class="agent-history__header">
-                          <strong>校验反馈</strong>
-                          <span>{{ workflowState.validationIssues.length }} 条</span>
-                        </div>
-                        <ul class="workflow-alert__issues">
-                          <li v-for="(issue, idx) in workflowState.validationIssues" :key="`main-validation-${idx}`">{{ issue }}</li>
-                        </ul>
-                      </div>
-
-                      <div v-if="recentWorkflowNodes.length" class="agent-history">
-                        <div class="agent-history__header">
-                          <strong>最近经过的节点</strong>
-                          <span>帮助判断上下游关系</span>
-                        </div>
-                        <div class="agent-history__list">
-                          <div v-for="node in recentWorkflowNodes" :key="`main-recent-${node.nodeId}`" class="agent-history__item">
-                            <div>
-                              <strong>{{ node.label }}</strong>
-                              <p>节点 {{ node.nodeId }} · 已调用 {{ node.callCount }} 次</p>
-                            </div>
-                            <span :class="['status-badge', node.status]">{{ getNodeStatusLabel(node.status) }}</span>
-                          </div>
-                        </div>
-                      </div>
-
-                      <div v-if="upcomingWorkflowNodes.length" class="agent-queue">
-                        <div class="agent-history__header">
-                          <strong>后续节点</strong>
-                          <span>当前 Agent 完成后继续推进</span>
-                        </div>
-                        <div class="agent-queue__chips">
-                          <span v-for="node in upcomingWorkflowNodes" :key="`main-next-${node.nodeId}`" class="agent-queue__chip">
-                            {{ node.nodeId }} · {{ node.label }}
-                          </span>
-                        </div>
-                      </div>
-                    </template>
-
-                    <div v-else class="empty-state">
-                      <p>当前还没有可以聚焦的 Agent。</p>
-                    </div>
-                  </section>
                 </div>
               </div>
             </div>
@@ -428,56 +390,17 @@
           </div>
 
           <div v-if="activeTab === 'agents'" class="tab-content panel-surface tool-panel tool-surface editor-sidebar__panel agent-sidebar-panel">
-            <div class="agent-status agent-status--sidebar">
-              <div class="agent-history__header">
-                <strong>当前 Agent</strong>
-                <span>{{ currentAgentNode ? '聚焦执行体' : '等待启动' }}</span>
-              </div>
-
-              <template v-if="currentAgentNode">
-                <div class="agent-card agent-card--current agent-card--sidebar-focus">
-                  <div class="agent-header">
-                    <div>
-                      <h3>{{ currentAgentNode.label }}</h3>
-                      <p class="agent-current__hint">{{ currentAgentNode.hint }}</p>
-                    </div>
-                    <span :class="['status-badge', currentAgentNode.status]">{{ getNodeStatusLabel(currentAgentNode.status) }}</span>
-                  </div>
-
-                  <div class="agent-progress agent-progress--current">
-                    <div class="progress-bar">
-                      <div class="progress-fill" :style="{ width: `${currentAgentNode.progress}%` }"></div>
-                    </div>
-                    <span class="progress-text">{{ currentAgentNode.progress }}%</span>
-                  </div>
-
-                  <div class="agent-focus__metrics agent-focus__metrics--sidebar">
-                    <div class="agent-focus__metric">
-                      <span>调用次数</span>
-                      <strong>{{ currentAgentNode.callCount }}</strong>
-                    </div>
-                    <div class="agent-focus__metric">
-                      <span>最近更新</span>
-                      <strong>{{ currentWorkflowUpdatedLabel }}</strong>
-                    </div>
-                  </div>
-                </div>
-
-                <div v-if="workflowState?.validationIssues?.length" class="agent-history">
-                  <div class="agent-history__header">
-                    <strong>校验反馈</strong>
-                    <span>{{ workflowState.validationIssues.length }} 条</span>
-                  </div>
-                  <ul class="workflow-alert__issues">
-                    <li v-for="(issue, idx) in workflowState.validationIssues" :key="`sidebar-validation-${idx}`">{{ issue }}</li>
-                  </ul>
-                </div>
-              </template>
-
-              <div v-else class="empty-state">
-                <p>当前没有可展示的 Agent，左侧主面板会在流程启动后展示完整流程图。</p>
-              </div>
-            </div>
+            <ProjectAgentSidebar
+              :current-node="currentAgentNode"
+              :recent-nodes="recentWorkflowNodes"
+              :upcoming-nodes="upcomingWorkflowNodes"
+              :validation-issues="workflowState?.validationIssues ?? []"
+              :updated-label="currentWorkflowUpdatedLabel"
+              :overall-progress="workflowState?.progress ?? workflowOverview?.progress ?? currentAgentNode?.progress ?? 0"
+              :quality-score="currentAgent?.qualityScore ?? workflowOverview?.lastQualityScore"
+              :reason="workflowState?.reason"
+              :get-node-status-label="getNodeStatusLabel"
+            />
           </div>
 
           <div v-if="activeTab === 'outline'" class="tab-content editor-sidebar__panel">
@@ -485,46 +408,14 @@
             <div v-else-if="!outline" class="empty-state">
               <p>{{ outlinePending ? '大纲生成中，正在自动刷新...' : '大纲尚未生成' }}</p>
             </div>
-            <div v-else class="outline-toc panel-surface tool-panel tool-surface">
-              <h2>📖 大纲概览</h2>
-              
-              <div class="outline-toc__stats">
-                <div class="outline-stat">
-                  <span class="outline-stat__value">{{ outline.volumeCount }}</span>
-                  <span class="outline-stat__label">卷</span>
-                </div>
-                <div class="outline-stat">
-                  <span class="outline-stat__value">{{ outline.totalChapters }}</span>
-                  <span class="outline-stat__label">章节</span>
-                </div>
-                <div class="outline-stat">
-                  <span class="outline-stat__value">{{ outline.qualityScore }}</span>
-                  <span class="outline-stat__label">质量分</span>
-                </div>
-              </div>
-
-              <div class="outline-toc__nav">
-                <h3>📑 内容导航</h3>
-                <div class="outline-toc__item" @click="scrollToOutlineSection('mainPlot')">
-                  <span class="outline-toc__icon">📝</span>
-                  <div class="outline-toc__preview">
-                    <strong>主线剧情</strong>
-                    <p>{{ truncateMarkdown(outline.mainPlot, 80) }}</p>
-                  </div>
-                  <span class="outline-toc__arrow">→</span>
-                </div>
-                <div class="outline-toc__item" @click="scrollToOutlineSection('worldSetting')">
-                  <span class="outline-toc__icon">🌍</span>
-                  <div class="outline-toc__preview">
-                    <strong>世界观设定</strong>
-                    <p>{{ truncateMarkdown(outline.worldSetting, 80) }}</p>
-                  </div>
-                  <span class="outline-toc__arrow">→</span>
-                </div>
-              </div>
-
-              <p class="outline-toc__hint">点击导航项跳转至左侧详细内容</p>
-            </div>
+            <ProjectOutlineSidebar
+              v-else
+              class="panel-surface tool-panel tool-surface"
+              :outline="outline"
+              :main-plot-preview="truncateMarkdown(outline.mainPlot, 80)"
+              :world-setting-preview="truncateMarkdown(outline.worldSetting, 80)"
+              @jump="scrollToOutlineSection"
+            />
           </div>
 
           <div v-if="activeTab === 'characters'" class="tab-content editor-sidebar__panel">
@@ -606,11 +497,11 @@
             </div>
           </div>
 
-          <div v-if="showChatDialog" class="chat-panel chat-dialog editor-sidebar__panel" @click.stop>
-            <div class="chat-header">
-              <h2>💬 与Agent对话</h2>
-              <button @click="showChatDialog = false" class="btn-close">×</button>
-            </div>
+            <div v-if="showChatDialog" class="chat-panel chat-dialog editor-sidebar__panel" @click.stop>
+              <div class="chat-header">
+                <h2>与 Agent 对话</h2>
+                <button @click="showChatDialog = false" class="btn-close">×</button>
+              </div>
             <div class="chat-messages">
               <div v-for="msg in chatMessages" :key="msg.id" :class="['message', msg.role]">
                 <div class="message-content">{{ msg.content }}</div>
@@ -625,6 +516,37 @@
               <button @click="sendChat" :disabled="!chatInput.trim()" class="btn-send">
                 发送
               </button>
+            </div>
+
+            <div v-if="pendingRevisionPlan" class="chat-revision-plan">
+              <div class="chat-revision-plan__header">
+                <div>
+                  <strong>检测到修订请求</strong>
+                  <p>{{ pendingRevisionPlan.summary }}</p>
+                </div>
+                <span class="chat-revision-plan__scope">{{ revisionScopeLabelMap[pendingRevisionPlan.scope] }}</span>
+              </div>
+
+              <div class="chat-revision-plan__meta">
+                <span>目标节点：{{ pendingRevisionPlan.targetNodeId }}</span>
+                <span>改动类型：{{ revisionChangeTypeLabelMap[pendingRevisionPlan.changeType] }}</span>
+                <span v-if="pendingRevisionPlan.startChapterNumber">起始章节：第{{ pendingRevisionPlan.startChapterNumber }}章</span>
+              </div>
+
+              <ul class="chat-revision-plan__steps">
+                <li v-for="(step, index) in pendingRevisionPlan.execution.steps" :key="`revision-step-${index}`">
+                  {{ step }}
+                </li>
+              </ul>
+
+              <div class="chat-revision-plan__actions">
+                <button class="btn btn-secondary" :disabled="applyingRevisionPlan" @click="dismissRevisionPlan">
+                  稍后处理
+                </button>
+                <button class="btn btn-primary" :disabled="applyingRevisionPlan" @click="applyRevisionPlan">
+                  {{ applyingRevisionPlan ? '应用中...' : '应用修订计划' }}
+                </button>
+              </div>
             </div>
           </div>
         </div>
@@ -792,6 +714,37 @@ const workflowNodeGroups = computed(() => {
   }))
 })
 
+function getWorkflowGroupCompletedCount(nodes: WorkflowPanelNode[]): number {
+  return nodes.filter((node) => node.status === 'completed').length
+}
+
+function getWorkflowGroupProgress(nodes: WorkflowPanelNode[]): number {
+  if (!nodes.length) {
+    return 0
+  }
+
+  const total = nodes.reduce((sum, node) => sum + node.progress, 0)
+  return Math.round(total / nodes.length)
+}
+
+function isWorkflowGroupActive(nodes: WorkflowPanelNode[]): boolean {
+  return nodes.some((node) => node.isCurrent || node.status === 'running' || node.status === 'rollback' || node.status === 'paused')
+}
+
+function isWorkflowGroupTraversed(nodes: WorkflowPanelNode[]): boolean {
+  return nodes.some((node) => node.callCount > 0 || node.status === 'completed')
+}
+
+function getWorkflowGroupStatus(nodes: WorkflowPanelNode[]): WorkflowPanelNodeStatus | 'mixed' {
+  if (nodes.some((node) => node.status === 'failed')) return 'failed'
+  if (nodes.some((node) => node.status === 'rollback')) return 'rollback'
+  if (nodes.some((node) => node.status === 'running')) return 'running'
+  if (nodes.some((node) => node.status === 'paused')) return 'paused'
+  if (nodes.every((node) => node.status === 'completed')) return 'completed'
+  if (nodes.some((node) => node.callCount > 0)) return 'mixed'
+  return 'pending'
+}
+
 const runningWorkflowNodes = computed(() => workflowNodes.value.filter((node) => node.isRunning))
 const completedNodeCount = computed(() => workflowNodes.value.filter((node) => node.status === 'completed').length)
 const totalNodeCalls = computed(() => workflowNodes.value.reduce((sum, node) => sum + node.callCount, 0))
@@ -809,18 +762,6 @@ const currentAgent = computed(() => {
   }
 
   return agents.value.find((agent) => agent.name === currentAgentNode.value?.agentName) ?? null
-})
-
-const currentAgentPanelTitle = computed(() => {
-  const status = currentAgentNode.value?.status
-
-  if (status === 'running') return '当前运行 Agent'
-  if (status === 'paused') return '当前暂停 Agent'
-  if (status === 'rollback') return '当前回滚节点'
-  if (status === 'failed') return '当前异常节点'
-  if (status === 'completed') return '最近完成节点'
-
-  return '当前焦点 Agent'
 })
 
 const recentWorkflowNodes = computed(() => {
@@ -986,6 +927,8 @@ function normalizeLegacyOutline(raw: any): Outline {
 const showChatDialog = ref(false)
 const chatInput = ref('')
 const chatMessages = ref<Array<{ id: number; role: string; content: string }>>([])
+const pendingRevisionPlan = ref<RevisionPlan | null>(null)
+const applyingRevisionPlan = ref(false)
 const activeChatStreamId = ref<string | null>(null)
 const activeChatMessageId = ref<number | null>(null)
 const chapterStreamAnchor = ref<HTMLElement | null>(null)
@@ -997,6 +940,20 @@ const CHAPTER_REFRESH_DEBOUNCE_MS = 1200
 let chapterRefreshTimer: ReturnType<typeof setTimeout> | null = null
 let chapterStreamFlushTimer: ReturnType<typeof setTimeout> | null = null
 let registeredSocket: { on: Function; off: Function } | null = null
+
+const revisionChangeTypeLabelMap: Record<RevisionPlan['changeType'], string> = {
+  outline: '大纲',
+  character: '人物',
+  world: '世界观',
+  plot: '剧情走向',
+  chapter: '章节',
+}
+
+const revisionScopeLabelMap: Record<RevisionPlan['scope'], string> = {
+  project: '全局修订',
+  volume: '卷级修订',
+  chapter: '章节修订',
+}
 
 function resolveWorkflowNodeStatus(
   node: Pick<WorkflowPanelNode, 'nodeId'>,
@@ -1084,6 +1041,31 @@ type ChatCompletePayload = {
   message: string
   timestamp: number
   error?: string
+}
+
+type RevisionPlan = {
+  version: 1
+  userRequest: string
+  summary: string
+  changeType: 'outline' | 'character' | 'world' | 'plot' | 'chapter'
+  scope: 'project' | 'volume' | 'chapter'
+  targetNodeId: WorkflowNodeId
+  reason: string
+  startVolumeNumber?: number
+  startChapterNumber?: number
+  endChapterNumber?: number
+  impact: {
+    affectsOutline: boolean
+    affectsCharacters: boolean
+    affectsVolumes: boolean
+    affectsChapters: boolean
+    affectedChapterNumbers: number[]
+    affectedCharacterNames: string[]
+  }
+  execution: {
+    patchType: 'edit_artifact' | 'edit_input' | 'replan_branch'
+    steps: string[]
+  }
 }
 
 type ChapterChunkPayload = {
@@ -1755,6 +1737,36 @@ function finalizeChatStream(payload: ChatCompletePayload) {
   activeChatMessageId.value = null
 }
 
+function dismissRevisionPlan() {
+  pendingRevisionPlan.value = null
+}
+
+async function applyRevisionPlan() {
+  if (!pendingRevisionPlan.value || applyingRevisionPlan.value) {
+    return
+  }
+
+  applyingRevisionPlan.value = true
+  try {
+    await api.post(`/api/projects/${projectId}/workflow/apply-revision-plan`, {
+      plan: pendingRevisionPlan.value,
+    })
+
+    chatMessages.value.push({
+      id: ++messageId,
+      role: 'agent',
+      content: `已应用修订计划：${pendingRevisionPlan.value.summary}`,
+    })
+    pendingRevisionPlan.value = null
+    await refreshProject()
+  } catch (error) {
+    console.error('Apply revision plan failed:', error)
+    alert('应用修订计划失败，请稍后重试')
+  } finally {
+    applyingRevisionPlan.value = false
+  }
+}
+
 function appendChapterChunk(payload: ChapterChunkPayload) {
   if (payload.projectId !== projectId || !selectedChapter.value || !showChapterDialog.value) {
     return
@@ -1871,6 +1883,8 @@ async function sendChat() {
       }))
     })
 
+    pendingRevisionPlan.value = data.revisionPlan ?? null
+
     finalizeChatStream({
       projectId,
       streamId: data.streamId || activeChatStreamId.value || `chat-fallback-${Date.now()}`,
@@ -1907,6 +1921,10 @@ async function sendChat() {
   align-items: start;
 }
 
+.project-workbench--agents-expanded {
+  grid-template-columns: minmax(0, 1.9fr) minmax(280px, 0.58fr);
+}
+
 .editor-main,
 .editor-sidebar {
   min-width: 0;
@@ -1924,6 +1942,7 @@ async function sendChat() {
 
 .editor-sidebar__panel {
   width: 100%;
+  min-width: 0;
 }
 
 .editor-main__surface {
@@ -1948,25 +1967,26 @@ async function sendChat() {
 }
 
 .manuscript-stage__eyebrow {
-  margin: 0 0 0.45rem;
+  margin: 0 0 0.3rem;
   color: var(--text-tertiary);
-  font-size: 0.82rem;
-  letter-spacing: 0.08em;
+  font-size: 0.76rem;
+  letter-spacing: 0.1em;
   text-transform: uppercase;
 }
 
 .manuscript-stage__header h2 {
   margin: 0;
-  font-family: var(--font-display);
-  font-size: clamp(1.75rem, 2.8vw, 2.5rem);
-  line-height: 1.1;
+  font-size: var(--heading-page);
+  font-weight: var(--font-weight-semibold);
+  line-height: 1.28;
 }
 
 .manuscript-stage__description {
-  margin: 0.75rem 0 0;
+  margin: 0.5rem 0 0;
   max-width: 62ch;
   color: var(--text-secondary);
-  line-height: 1.7;
+  font-size: var(--text-ui);
+  line-height: 1.75;
 }
 
 .manuscript-stage__close {
@@ -2002,7 +2022,7 @@ async function sendChat() {
   justify-content: space-between;
   align-items: flex-start;
   gap: 1rem;
-  padding: 1rem 1.1rem;
+  padding: 0.9rem 1rem;
 }
 
 .header-left {
@@ -2018,9 +2038,9 @@ async function sendChat() {
 .project-info h1 {
   margin: 0 0 0.55rem 0;
   color: var(--text-primary);
-  font-family: var(--font-display);
-  font-size: clamp(1.95rem, 3.2vw, 2.85rem);
-  line-height: 1.08;
+  font-size: var(--heading-page);
+  font-weight: var(--font-weight-semibold);
+  line-height: 1.25;
 }
 
 .project-meta {
@@ -2032,10 +2052,10 @@ async function sendChat() {
 }
 
 .project-meta .status {
-  padding: 0.38rem 0.72rem;
+  padding: 0.22rem 0.58rem;
   border-radius: 999px;
-  font-size: 0.82rem;
-  font-weight: 700;
+  font-size: var(--text-note);
+  font-weight: var(--font-weight-semibold);
 }
 
 .project-meta .status.in_progress {
@@ -2083,6 +2103,62 @@ async function sendChat() {
   background: rgba(255, 255, 255, 0.04);
 }
 
+.chat-revision-plan {
+  display: grid;
+  gap: 0.75rem;
+  margin-top: 0.85rem;
+  padding: 0.85rem 0.9rem;
+  border-radius: 0.95rem;
+  background: rgba(255, 255, 255, 0.025);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.chat-revision-plan__header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 0.75rem;
+}
+
+.chat-revision-plan__header p {
+  margin: 0.24rem 0 0;
+  color: var(--text-secondary);
+  font-size: 0.9rem;
+  line-height: 1.6;
+}
+
+.chat-revision-plan__scope {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.24rem 0.58rem;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text-secondary);
+  font-size: 0.78rem;
+}
+
+.chat-revision-plan__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  color: var(--text-secondary);
+  font-size: 0.82rem;
+}
+
+.chat-revision-plan__steps {
+  margin: 0;
+  padding-left: 1.1rem;
+  color: var(--text-secondary);
+  font-size: 0.88rem;
+  line-height: 1.7;
+}
+
+.chat-revision-plan__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.6rem;
+}
+
 .tab-content {
   min-height: 280px;
 }
@@ -2124,12 +2200,14 @@ async function sendChat() {
 .agent-status h2 {
   margin: 0;
   color: var(--text-primary);
+  font-size: var(--heading-section);
+  font-weight: var(--font-weight-semibold);
 }
 
 .agent-status__header p {
   margin: 0.3rem 0 0;
   color: var(--text-secondary);
-  font-size: 0.92rem;
+  font-size: var(--text-ui);
 }
 
 .agent-status__step {
@@ -2153,15 +2231,11 @@ async function sendChat() {
 }
 
 .agent-dashboard--main {
-  grid-template-columns: minmax(0, 1.32fr) minmax(300px, 0.78fr);
+  grid-template-columns: 1fr;
 }
 
 .agent-status--main {
   height: 100%;
-}
-
-.agent-status--sidebar {
-  gap: 0.8rem;
 }
 
 .agent-sidebar-panel {
@@ -2202,10 +2276,6 @@ async function sendChat() {
   background: rgba(255, 255, 255, 0.03);
 }
 
-.agent-card--sidebar-focus {
-  padding: 0.9rem;
-}
-
 .agent-focus__hero {
   display: grid;
   gap: 0.2rem;
@@ -2229,11 +2299,6 @@ async function sendChat() {
   margin-bottom: 0.95rem;
 }
 
-.agent-focus__metrics--sidebar {
-  grid-template-columns: 1fr;
-  margin-bottom: 0;
-}
-
 .agent-focus__metric {
   display: grid;
   gap: 0.22rem;
@@ -2253,18 +2318,6 @@ async function sendChat() {
   font-size: 0.98rem;
 }
 
-.agent-focus__reason {
-  margin: 0 0 0.95rem;
-  color: var(--text-secondary);
-  line-height: 1.7;
-}
-
-.agent-current__hint {
-  margin: 0 0 0.85rem;
-  color: var(--text-secondary);
-  line-height: 1.6;
-}
-
 .agent-empty-hint {
   margin: 0;
   padding: 0.85rem 0.95rem;
@@ -2275,31 +2328,15 @@ async function sendChat() {
   border: 1px dashed rgba(255, 255, 255, 0.08);
 }
 
-.agent-progress--current {
-  margin-bottom: 0.35rem;
-}
-
 .agent-progress--compact {
   margin-bottom: 0.2rem;
 }
 
-.agent-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 0.75rem;
-}
-
-.agent-header h3 {
-  margin: 0;
-  font-size: 0.94rem;
-}
-
 .status-badge {
-  padding: 0.32rem 0.64rem;
+  padding: 0.24rem 0.58rem;
   border-radius: 999px;
-  font-size: 0.74rem;
-  font-weight: 700;
+  font-size: var(--text-note);
+  font-weight: var(--font-weight-semibold);
 }
 
 .status-badge.running {
@@ -2396,14 +2433,22 @@ async function sendChat() {
   font-size: 1rem;
 }
 
-.workflow-graph {
+.workflow-board {
+  position: relative;
   display: grid;
-  gap: 0.95rem;
+  gap: 1rem;
+  padding-left: 0.2rem;
 }
 
-.workflow-graph--grid {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.9rem 1.25rem;
+.workflow-board__spine {
+  position: absolute;
+  left: 1.1rem;
+  top: 0.35rem;
+  bottom: 0.35rem;
+  width: 2px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgba(221, 185, 124, 0.58), rgba(255, 255, 255, 0.06));
+  opacity: 0.45;
 }
 
 .workflow-stage-legend {
@@ -2435,21 +2480,82 @@ async function sendChat() {
 .workflow-stage {
   position: relative;
   display: grid;
-  gap: 0.8rem;
-  padding: 0.95rem 0.95rem 0.95rem 1.15rem;
-  border-radius: 1rem;
-  background: rgba(255, 255, 255, 0.015);
-  border: 1px solid rgba(255, 255, 255, 0.05);
+  grid-template-columns: 2.25rem minmax(0, 1fr);
+  gap: 0.95rem;
+  padding: 0.25rem 0 0.25rem 0;
 }
 
-.workflow-stage::before {
-  content: '';
+.workflow-stage__rail {
+  position: relative;
+  display: flex;
+  justify-content: center;
+}
+
+.workflow-stage__rail-dot {
+  position: relative;
+  z-index: 2;
+  margin-top: 1rem;
+  width: 0.95rem;
+  height: 0.95rem;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.22);
+  border: 2px solid rgba(255, 255, 255, 0.28);
+  box-shadow: 0 0 0 8px rgba(255, 255, 255, 0.015);
+}
+
+.workflow-stage__rail-line {
   position: absolute;
-  left: 1rem;
-  top: 3.35rem;
-  bottom: 1rem;
-  width: 1px;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0.02));
+  top: 2rem;
+  bottom: -1rem;
+  width: 2px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.03));
+}
+
+.workflow-stage__rail-line--active {
+  background: linear-gradient(180deg, rgba(221, 185, 124, 0.6), rgba(221, 185, 124, 0.08));
+}
+
+.workflow-stage__body {
+  display: grid;
+  gap: 0.9rem;
+  padding: 1rem 1rem 1rem 1.05rem;
+  border-radius: 1.1rem;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.022), rgba(255, 255, 255, 0.012)),
+    rgba(8, 11, 17, 0.42);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.03);
+}
+
+.workflow-stage--active .workflow-stage__body {
+  border-color: rgba(221, 185, 124, 0.22);
+  box-shadow: 0 0 0 1px rgba(221, 185, 124, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+
+.workflow-stage--completed .workflow-stage__body {
+  border-color: rgba(125, 193, 156, 0.16);
+}
+
+.workflow-stage--failed .workflow-stage__body,
+.workflow-stage--rollback .workflow-stage__body {
+  border-color: rgba(201, 149, 153, 0.2);
+}
+
+.workflow-stage--paused .workflow-stage__body {
+  border-color: rgba(208, 192, 161, 0.22);
+}
+
+.workflow-stage--running .workflow-stage__rail-dot,
+.workflow-stage--active .workflow-stage__rail-dot {
+  background: rgba(221, 185, 124, 0.9);
+  border-color: rgba(255, 235, 198, 0.75);
+  box-shadow: 0 0 0 8px rgba(221, 185, 124, 0.14);
+}
+
+.workflow-stage--completed .workflow-stage__rail-dot {
+  background: rgba(125, 193, 156, 0.9);
+  border-color: rgba(201, 242, 221, 0.7);
 }
 
 .workflow-stage__header {
@@ -2457,6 +2563,15 @@ async function sendChat() {
   justify-content: space-between;
   gap: 0.8rem;
   align-items: flex-start;
+}
+
+.workflow-stage__eyebrow {
+  display: inline-flex;
+  margin-bottom: 0.35rem;
+  color: var(--text-tertiary);
+  font-size: 0.74rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
 }
 
 .workflow-stage__header strong {
@@ -2475,25 +2590,50 @@ async function sendChat() {
   font-size: 0.8rem;
 }
 
+.workflow-stage__summary {
+  display: grid;
+  justify-items: end;
+  gap: 0.18rem;
+  min-width: 88px;
+}
+
+.workflow-stage__summary strong {
+  color: var(--text-primary);
+  font-size: 1.05rem;
+}
+
 .workflow-stage__nodes {
   display: grid;
   gap: 0.7rem;
 }
 
+.workflow-stage__nodes--board {
+  gap: 0.85rem;
+}
+
 .workflow-node {
   position: relative;
   display: grid;
-  gap: 0.6rem;
-  padding: 0.95rem 0.95rem 0.85rem 1rem;
-  margin-left: 1rem;
+  gap: 0.75rem;
+  padding: 1rem 1rem 0.95rem 1rem;
+  margin-left: 0;
   border-radius: 1rem;
   border: 1px solid rgba(255, 255, 255, 0.06);
-  background: rgba(255, 255, 255, 0.015);
+  background:
+    radial-gradient(circle at top left, rgba(255, 255, 255, 0.06), transparent 42%),
+    rgba(255, 255, 255, 0.015);
+  overflow: hidden;
 }
 
-.workflow-node--grid {
-  margin-left: 0;
-  min-height: 210px;
+.workflow-node::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
 }
 
 .workflow-node--current {
@@ -2505,8 +2645,17 @@ async function sendChat() {
   background: rgba(221, 185, 124, 0.08);
 }
 
+.workflow-node--running::before,
+.workflow-node--current::before {
+  background: rgba(221, 185, 124, 0.92);
+}
+
 .workflow-node--completed {
   border-color: rgba(125, 193, 156, 0.2);
+}
+
+.workflow-node--completed::before {
+  background: rgba(125, 193, 156, 0.86);
 }
 
 .workflow-node--failed,
@@ -2514,8 +2663,46 @@ async function sendChat() {
   border-color: rgba(201, 149, 153, 0.2);
 }
 
+.workflow-node--failed::before,
+.workflow-node--rollback::before {
+  background: rgba(201, 149, 153, 0.78);
+}
+
 .workflow-node--paused {
   border-color: rgba(208, 192, 161, 0.2);
+}
+
+.workflow-node--paused::before {
+  background: rgba(208, 192, 161, 0.82);
+}
+
+.workflow-node__anchor {
+  position: absolute;
+  left: -0.7rem;
+  top: 1.25rem;
+  width: 0.65rem;
+  height: 0.65rem;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.28);
+  border: 2px solid rgba(10, 14, 21, 0.9);
+  z-index: 2;
+}
+
+.workflow-node__halo {
+  position: absolute;
+  right: -2rem;
+  top: -2rem;
+  width: 7rem;
+  height: 7rem;
+  border-radius: 999px;
+  background: radial-gradient(circle, rgba(221, 185, 124, 0.12), transparent 68%);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.workflow-node--current .workflow-node__halo,
+.workflow-node--running .workflow-node__halo {
+  opacity: 1;
 }
 
 .workflow-node__top {
@@ -2573,35 +2760,37 @@ async function sendChat() {
   font-size: 0.82rem;
 }
 
+.workflow-node__route {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.8rem;
+  padding-top: 0.15rem;
+  border-top: 1px dashed rgba(255, 255, 255, 0.07);
+}
+
+.workflow-node__route-label {
+  color: var(--text-tertiary);
+  font-size: 0.78rem;
+}
+
 .workflow-node__connector {
-  position: absolute;
-  left: -1.18rem;
-  bottom: -1.08rem;
-  width: 1.5rem;
-  height: 1.5rem;
+  width: 1.75rem;
+  height: 1.75rem;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.03);
   color: rgba(255, 255, 255, 0.28);
   font-size: 0.95rem;
 }
 
-.workflow-node__flow--grid {
-  position: absolute;
-  right: -1rem;
-  top: 50%;
-  transform: translateY(-50%);
-}
-
-.workflow-node__connector--grid {
-  position: static;
-  width: auto;
-  height: auto;
-  font-size: 1.05rem;
-}
-
 .workflow-node__connector--active {
   color: var(--color-primary);
+  border-color: rgba(221, 185, 124, 0.28);
+  background: rgba(221, 185, 124, 0.1);
 }
 
 .agent-history,
@@ -2680,11 +2869,14 @@ async function sendChat() {
 
 /* Outline */
 .outline-content {
+  min-width: 0;
   gap: 1rem;
 }
 
 .outline-content--main {
   padding-top: 0.5rem;
+  width: 100%;
+  max-width: min(74ch, 100%);
 }
 
 .outline-content--sidebar {
@@ -2719,6 +2911,32 @@ async function sendChat() {
 
 .outline-text--markdown {
   white-space: normal;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.outline-text--markdown :deep(pre) {
+  max-width: 100%;
+  overflow-x: auto;
+  white-space: pre;
+  box-sizing: border-box;
+}
+
+.outline-text--markdown :deep(code) {
+  max-width: 100%;
+  box-sizing: border-box;
+  word-break: break-word;
+}
+
+.outline-text--markdown :deep(img),
+.outline-text--markdown :deep(table) {
+  max-width: 100%;
+}
+
+.outline-text--markdown :deep(table) {
+  display: block;
+  overflow-x: auto;
 }
 
 .outline-text--markdown :deep(h1),
@@ -2768,117 +2986,6 @@ async function sendChat() {
 }
 
 /* Outline TOC (sidebar) */
-.outline-toc {
-  display: grid;
-  gap: 1rem;
-}
-
-.outline-toc h2 {
-  margin: 0 0 0.5rem;
-}
-
-.outline-toc__stats {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 0.75rem;
-  margin-bottom: 0.5rem;
-}
-
-.outline-stat {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  padding: 0.85rem 0.5rem;
-  background: rgba(255, 255, 255, 0.03);
-  border-radius: 0.85rem;
-  border: 1px solid rgba(255, 255, 255, 0.06);
-}
-
-.outline-stat__value {
-  font-size: 1.4rem;
-  font-weight: 700;
-  color: var(--text-primary);
-  line-height: 1.2;
-}
-
-.outline-stat__label {
-  font-size: 0.75rem;
-  color: var(--text-tertiary);
-  margin-top: 0.25rem;
-}
-
-.outline-toc__nav {
-  display: grid;
-  gap: 0.65rem;
-}
-
-.outline-toc__nav h3 {
-  margin: 0 0 0.5rem;
-  font-size: 0.85rem;
-  color: var(--text-secondary);
-}
-
-.outline-toc__item {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  padding: 0.75rem 0.85rem;
-  background: rgba(255, 255, 255, 0.02);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 0.9rem;
-  cursor: pointer;
-  transition: all 0.2s;
-}
-
-.outline-toc__item:hover {
-  background: rgba(255, 255, 255, 0.05);
-  border-color: var(--color-primary);
-}
-
-.outline-toc__icon {
-  font-size: 1.1rem;
-  flex-shrink: 0;
-}
-
-.outline-toc__preview {
-  flex: 1;
-  min-width: 0;
-}
-
-.outline-toc__preview strong {
-  display: block;
-  font-size: 0.92rem;
-  margin-bottom: 0.25rem;
-}
-
-.outline-toc__preview p {
-  margin: 0;
-  font-size: 0.8rem;
-  color: var(--text-tertiary);
-  line-height: 1.5;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.outline-toc__arrow {
-  color: var(--text-muted);
-  font-size: 0.85rem;
-  transition: transform 0.2s;
-}
-
-.outline-toc__item:hover .outline-toc__arrow {
-  transform: translateX(3px);
-  color: var(--color-primary);
-}
-
-.outline-toc__hint {
-  margin: 0;
-  font-size: 0.78rem;
-  color: var(--text-muted);
-  text-align: center;
-}
-
 /* Characters */
 .characters-list {
   display: flex;
@@ -3230,6 +3337,7 @@ async function sendChat() {
   height: 80vh;
   display: flex;
   flex-direction: column;
+  background: rgba(24, 26, 31, 0.98);
 }
 
 .chat-panel {
@@ -3242,37 +3350,48 @@ async function sendChat() {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 0.9rem 1.2rem;
+  padding: 0.85rem 1rem;
   border-bottom: 1px solid var(--border-light);
 }
 
 .chat-header h2 {
   margin: 0;
-  font-size: 1.08rem;
+  font-size: var(--heading-section);
+  font-weight: var(--font-weight-semibold);
 }
 
 .btn-close {
-  background: transparent;
-  border: none;
-  font-size: 1.5rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 999px;
   cursor: pointer;
   color: var(--text-secondary);
+  transition: background var(--transition-base), color var(--transition-base);
+}
+
+.btn-close:hover {
+  color: var(--text-primary);
+  background: rgba(255, 255, 255, 0.04);
 }
 
 .chat-messages {
   flex: 1;
   overflow-y: auto;
-  padding: 0.9rem;
+  padding: 0.9rem 1rem;
   display: flex;
   flex-direction: column;
-  gap: 0.8rem;
+  gap: 0.7rem;
 }
 
 .message {
   max-width: 72%;
-  padding: 0.65rem 0.9rem;
+  padding: 0.62rem 0.86rem;
   border-radius: 0.95rem;
-  line-height: 1.7;
+  line-height: 1.72;
+  font-size: var(--text-ui);
 }
 
 .message.user {
@@ -3286,28 +3405,36 @@ async function sendChat() {
   align-self: flex-start;
   background: rgba(255, 255, 255, 0.03);
   color: var(--text-primary);
+  border: 1px solid rgba(255, 255, 255, 0.04);
 }
 
 .chat-input {
-  padding: 0.85rem;
+  padding: 0.85rem 1rem;
   border-top: 1px solid var(--border-light);
   display: flex;
-  gap: 0.45rem;
+  gap: 0.55rem;
 }
 
 .chat-input textarea {
   flex: 1;
   resize: none;
   font-family: inherit;
+  min-height: 88px;
 }
 
 .btn-send {
-  padding: 0.78rem 1.1rem;
-  background: var(--accent-gold);
+  padding: 0.72rem 1rem;
+  background: var(--color-primary);
   color: #111418;
-  border-radius: 999px;
+  border-radius: 0.85rem;
   cursor: pointer;
-  font-weight: 700;
+  font-weight: var(--font-weight-semibold);
+  transition: opacity var(--transition-fast), transform var(--transition-fast), background var(--transition-base);
+}
+
+.btn-send:hover:not(:disabled) {
+  transform: translateY(-1px);
+  background: var(--primary-hover);
 }
 
 .btn-send:disabled {
@@ -3386,14 +3513,29 @@ async function sendChat() {
     grid-template-columns: 1fr 1fr;
   }
 
-  .workflow-graph--grid {
+  .workflow-board {
+    padding-left: 0;
+  }
+
+  .workflow-board__spine,
+  .workflow-stage__rail-line {
+    display: none;
+  }
+
+  .workflow-stage {
     grid-template-columns: 1fr;
   }
 
-  .workflow-node__flow--grid {
-    position: static;
-    transform: none;
-    justify-self: center;
+  .workflow-stage__rail {
+    display: none;
+  }
+
+  .workflow-stage__body {
+    padding-left: 0.9rem;
+  }
+
+  .workflow-stage__summary {
+    justify-items: start;
   }
 
   .header-actions,
@@ -3401,6 +3543,17 @@ async function sendChat() {
   .outline-meta,
   .chapter-info {
     flex-wrap: wrap;
+  }
+
+  .outline-content--main {
+    max-width: 100%;
+  }
+}
+
+@media (max-width: 640px) {
+  .workflow-overview__stats,
+  .agent-focus__metrics {
+    grid-template-columns: 1fr;
   }
 }
 .workflow-alert__header {
