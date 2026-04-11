@@ -1,4 +1,5 @@
 import type { Database } from 'bun:sqlite'
+import type { ChapterWordCountRange } from './chapterWordCount.js'
 
 export class WorkflowArtifactRepository {
   constructor(private readonly db: Database) {}
@@ -147,7 +148,7 @@ export class WorkflowArtifactRepository {
     }
   }
 
-  replaceChapters(projectId: number, currentVolumeNumber: number, payload: Record<string, any>): void {
+  replaceChapters(projectId: number, currentVolumeNumber: number, payload: Record<string, any>, chapterWordCountRange?: ChapterWordCountRange): void {
     const volumeRow = this.db.prepare(`
       SELECT id FROM volumes WHERE project_id = ? AND volume_number = ? LIMIT 1
     `).get(projectId, currentVolumeNumber) as { id: number } | undefined
@@ -194,8 +195,14 @@ export class WorkflowArtifactRepository {
       const record = this.asRecord(chapter)
       const chapterNumber = Number(record?.chapter_number || record?.chapterNumber || 0) || 1
       const wordCount = Number(record?.word_count || record?.wordCount || defaultWordCount) || defaultWordCount
-      const minWordCount = Math.max(1, Math.floor(wordCount * 0.9))
-      const maxWordCount = Math.max(minWordCount, Math.ceil(wordCount * 1.1))
+      const explicitMinWordCount = this.toNullableNumber(record?.chapter_word_count_min ?? record?.chapterWordCountMin)
+      const explicitMaxWordCount = this.toNullableNumber(record?.chapter_word_count_max ?? record?.chapterWordCountMax)
+      const minWordCount = explicitMinWordCount
+        ?? chapterWordCountRange?.min
+        ?? Math.max(1, Math.floor(wordCount * 0.9))
+      const maxWordCount = explicitMaxWordCount
+        ?? chapterWordCountRange?.max
+        ?? Math.max(minWordCount, Math.ceil(wordCount * 1.1))
       const existingChapter = existingByNumber.get(chapterNumber)
 
       seenChapterNumbers.add(chapterNumber)

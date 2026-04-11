@@ -79,7 +79,9 @@ export class StepCoordinator {
 
       lastOutput = agentResult.output;
       const validation = this.validator.validate(step, lastOutput, {
-        plannedVolumes: input.plannedVolumes as number
+        plannedVolumes: input.plannedVolumes as number,
+        chapterWordCountMin: input.chapterWordCountMin as number,
+        chapterWordCountMax: input.chapterWordCountMax as number,
       });
 
       lastValidation = validation;

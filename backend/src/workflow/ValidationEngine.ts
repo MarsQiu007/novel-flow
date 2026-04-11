@@ -27,6 +27,8 @@ const VALIDATION_RULES = {
  */
 export interface ValidationContext {
   plannedVolumes?: number;
+  chapterWordCountMin?: number;
+  chapterWordCountMax?: number;
   [key: string]: unknown;
 }
 
@@ -198,8 +200,10 @@ export class ValidationEngine {
    * - Word count must be between 2800-4500
    * - Must include dialogue
    */
-  validateChapter(chapter: Chapter | null | undefined): ValidationResult {
+  validateChapter(chapter: Chapter | null | undefined, context?: ValidationContext): ValidationResult {
     const issues: string[] = [];
+    const minChapterWords = context?.chapterWordCountMin || VALIDATION_RULES.MIN_CHAPTER_WORDS
+    const maxChapterWords = context?.chapterWordCountMax || VALIDATION_RULES.MAX_CHAPTER_WORDS
 
     // Null check
     if (!chapter) {
@@ -212,8 +216,8 @@ export class ValidationEngine {
     }
 
     // Check word count in range
-    if (!chapter.wordCount || chapter.wordCount < VALIDATION_RULES.MIN_CHAPTER_WORDS || chapter.wordCount > VALIDATION_RULES.MAX_CHAPTER_WORDS) {
-      issues.push(`Chapter word count must be ${VALIDATION_RULES.MIN_CHAPTER_WORDS}-${VALIDATION_RULES.MAX_CHAPTER_WORDS}`);
+    if (!chapter.wordCount || chapter.wordCount < minChapterWords || chapter.wordCount > maxChapterWords) {
+      issues.push(`Chapter word count must be ${minChapterWords}-${maxChapterWords}`);
     }
 
     // Check dialogue exists
@@ -254,7 +258,7 @@ export class ValidationEngine {
       case WorkflowStep.CHAPTER_PLANNING:
       case WorkflowStep.CHAPTER_CONTENT_GENERATION:
       case WorkflowStep.CHAPTER_TEXT_GENERATION:
-        return this.validateChapter(output as Chapter);
+        return this.validateChapter(output as Chapter, context);
 
       default:
         // Optimization steps

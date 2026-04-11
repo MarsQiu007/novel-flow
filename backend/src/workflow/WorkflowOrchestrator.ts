@@ -20,6 +20,10 @@ import {
   type WorkflowStatusPayload,
   getWorkflowNode,
 } from './runtime.js'
+import {
+  clampChapterWordCount,
+  resolveChapterWordCountRange,
+} from './chapterWordCount.js'
 
 type WorkflowRunResult = {
   success: boolean
@@ -54,6 +58,7 @@ export class WorkflowOrchestrator {
       throw new Error('当前项目已存在工作流实例，请使用恢复或修补接口继续')
     }
 
+    const chapterWordCountRange = resolveChapterWordCountRange(input)
     const definition = this.definitionRepository.getActiveDefinition()
     this.instanceRepository.ensureTables()
     const workflowContext: WorkflowRuntimeContext = {
@@ -63,6 +68,8 @@ export class WorkflowOrchestrator {
         genre: input.genre,
         targetWordCount: input.targetWordCount,
         chapterCount: input.chapterCount,
+        chapterWordCountMin: chapterWordCountRange.min,
+        chapterWordCountMax: chapterWordCountRange.max,
         outputDirectory: input.outputDirectory,
       },
       totalVolumes: Math.max(1, Math.ceil(input.targetWordCount / 300000)),
@@ -364,6 +371,7 @@ export class WorkflowOrchestrator {
   ): Promise<void> {
     const payload = this.asRecord(output)
     if (!payload) return
+    const chapterWordCountRange = resolveChapterWordCountRange(input)
 
     if (nodeId === 'A') {
       this.artifactRepository.upsertOutline(
@@ -387,7 +395,7 @@ export class WorkflowOrchestrator {
 
     if (nodeId === 'E') {
       const volumeNumber = Math.max(1, instance.workflowContext.currentVolumeNumber - 1)
-      this.artifactRepository.replaceChapters(input.projectId, volumeNumber, payload)
+      this.artifactRepository.replaceChapters(input.projectId, volumeNumber, payload, chapterWordCountRange)
       return
     }
 
@@ -473,8 +481,11 @@ export class WorkflowOrchestrator {
       genre: input.genre,
       targetWordCount: input.targetWordCount,
       chapterCount: input.chapterCount,
+      chapterWordCountMin: input.chapterWordCountMin,
+      chapterWordCountMax: input.chapterWordCountMax,
       outputDirectory: input.outputDirectory,
     }
+    const chapterWordCountRange = resolveChapterWordCountRange(input)
 
     const outlineCheckpoint = this.instanceRepository.getLatestStableCheckpointForNode(instance.id, 'A')
     const characterCheckpoint = this.instanceRepository.getLatestStableCheckpointForNode(instance.id, 'C')
@@ -514,12 +525,17 @@ export class WorkflowOrchestrator {
     if (nodeId === 'H') {
       const chapterNumber = Math.max(1, instance.workflowContext.currentChapterNumber)
       const selectedChapter = this.getChapterForNumber(chapterArtifact?.chapters, chapterNumber)
-      const averageChapterTarget = Math.max(3000, Math.ceil(input.targetWordCount / Math.max(1, input.chapterCount)))
+      const averageChapterTarget = clampChapterWordCount(
+        Math.ceil(input.targetWordCount / Math.max(1, input.chapterCount)),
+        chapterWordCountRange,
+      )
       const requestedChapterTarget = typeof selectedChapter?.word_count === 'number'
-        ? selectedChapter.word_count
+        ? clampChapterWordCount(selectedChapter.word_count, chapterWordCountRange)
         : averageChapterTarget
       base.chapterOutline = this.formatChapterOutline(selectedChapter)
-      base.targetWordCount = Math.min(requestedChapterTarget, averageChapterTarget)
+      base.targetWordCount = requestedChapterTarget
+      base.chapterWordCountMin = chapterWordCountRange.min
+      base.chapterWordCountMax = chapterWordCountRange.max
       base.characters = this.collectCharacters(characterArtifact)
       base.worldSetting = typeof outlineArtifact?.world_setting === 'string' ? outlineArtifact.world_setting : ''
 
@@ -572,6 +588,8 @@ export class WorkflowOrchestrator {
       genre: context.initialInput.genre,
       targetWordCount: context.initialInput.targetWordCount,
       chapterCount: context.initialInput.chapterCount,
+      chapterWordCountMin: context.initialInput.chapterWordCountMin,
+      chapterWordCountMax: context.initialInput.chapterWordCountMax,
       outputDirectory: context.initialInput.outputDirectory,
     }
   }
