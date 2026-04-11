@@ -50,6 +50,34 @@
               <span class="hint">建议 100 万字以上，便于长线规划。</span>
             </div>
           </div>
+
+          <div class="form-grid form-grid--compact">
+            <div class="form-group">
+              <label for="chapterWordCountMin">单章最少字数</label>
+              <input
+                id="chapterWordCountMin"
+                v-model.number="form.chapterWordCountMin"
+                type="number"
+                min="1000"
+                step="100"
+                required
+              />
+              <span class="hint">用于约束章节规划与正文生成的下限。</span>
+            </div>
+
+            <div class="form-group">
+              <label for="chapterWordCountMax">单章最多字数</label>
+              <input
+                id="chapterWordCountMax"
+                v-model.number="form.chapterWordCountMax"
+                type="number"
+                min="1000"
+                step="100"
+                required
+              />
+              <span class="hint">系统会尽量把每章控制在这个区间内。</span>
+            </div>
+          </div>
         </div>
 
         <div class="form-group">
@@ -116,6 +144,8 @@ const form = reactive({
   name: '',
   genre: '玄幻',
   targetWordCount: 1200000,
+  chapterWordCountMin: 2800,
+  chapterWordCountMax: 4500,
   userInput: '',
   outputDirectory: '',
   exportFormat: 'markdown',
@@ -143,6 +173,11 @@ async function handleSubmit() {
   isSubmitting.value = true
 
   try {
+    if (form.chapterWordCountMin > form.chapterWordCountMax) {
+      alert('单章最少字数不能大于单章最多字数')
+      return
+    }
+
     agentStore.resetAgents()
     const project = await projectStore.createProject(form)
     router.push(`/project/${project.id}`)
