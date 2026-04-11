@@ -1,10 +1,15 @@
 <template>
   <div v-if="visible" class="modal-overlay" @click.self="handleCancel">
-    <div class="modal-content">
-      <h2>添加新模型配置</h2>
+    <div class="modal-content model-dialog">
+      <div class="model-dialog__header">
+        <div>
+          <p class="model-dialog__eyebrow">模型管理</p>
+          <h2>添加模型配置</h2>
+          <p class="model-dialog__summary">填写名称、服务商和接口信息，保存后即可在设置页统一绑定。</p>
+        </div>
+      </div>
 
       <form @submit.prevent="handleSubmit" class="model-form">
-        <!-- 模型名称 -->
         <div class="form-group">
           <label for="modelName">
             模型名称 <span class="required">*</span>
@@ -17,18 +22,16 @@
             required
             autocomplete="off"
             spellcheck="false"
-            placeholder="例如：qwen-max, glm-5, gpt-4"
-            class="input-field"
+            placeholder="例如：qwen-max、glm-5、gpt-4"
             @blur="validateField('model_name')"
           />
           <span v-if="errors.model_name" class="error-hint">{{ errors.model_name }}</span>
-          <span v-else class="hint">模型的唯一标识名称，不可重复</span>
+          <span v-else class="hint">模型的唯一标识名称，不可重复。</span>
         </div>
 
-        <!-- Provider -->
         <div class="form-group">
           <label for="modelProvider">
-            Provider <span class="required">*</span>
+            服务商 <span class="required">*</span>
           </label>
           <input
             id="modelProvider"
@@ -37,18 +40,16 @@
             required
             autocomplete="off"
             spellcheck="false"
-            placeholder="例如：alibaba, anthropic, openai"
-            class="input-field"
+            placeholder="例如：alibaba、anthropic、openai"
             @blur="validateField('model_provider')"
           />
           <span v-if="errors.model_provider" class="error-hint">{{ errors.model_provider }}</span>
-          <span v-else class="hint">模型提供商名称</span>
+          <span v-else class="hint">用于标记模型来源，方便后续筛选。</span>
         </div>
 
-        <!-- API Endpoint -->
         <div class="form-group">
           <label for="apiEndpoint">
-            API Endpoint <span class="required">*</span>
+            接口地址 <span class="required">*</span>
           </label>
           <input
             id="apiEndpoint"
@@ -58,14 +59,12 @@
             autocomplete="off"
             spellcheck="false"
             placeholder="https://api.example.com/v1"
-            class="input-field"
             @blur="validateField('api_endpoint')"
           />
           <span v-if="errors.api_endpoint" class="error-hint">{{ errors.api_endpoint }}</span>
-          <span v-else class="hint">API基础URL地址（OpenAI兼容格式）</span>
+          <span v-else class="hint">填写 OpenAI 兼容接口地址。</span>
         </div>
 
-        <!-- API Key -->
         <div class="form-group">
           <label for="apiKey">
             API Key <span class="required">*</span>
@@ -78,7 +77,6 @@
               required
               autocomplete="new-password"
               placeholder="sk-..."
-              class="input-field"
               @blur="validateField('api_key')"
             />
             <button
@@ -87,17 +85,16 @@
               @click="showApiKey = !showApiKey"
               tabindex="-1"
             >
-              {{ showApiKey ? '🙈' : '👁️' }}
+              {{ showApiKey ? '隐藏' : '显示' }}
             </button>
           </div>
           <span v-if="errors.api_key" class="error-hint">{{ errors.api_key }}</span>
-          <span v-else class="hint">API访问密钥（将安全存储）</span>
+          <span v-else class="hint">密钥将保存到模型配置中，请确认来源可信。</span>
         </div>
 
-        <!-- Max Context Tokens -->
         <div class="form-group">
           <label for="maxTokens">
-            Max Context Tokens <span class="required">*</span>
+            上下文长度 <span class="required">*</span>
           </label>
           <input
             id="maxTokens"
@@ -107,17 +104,15 @@
             min="1000"
             step="1000"
             placeholder="32000"
-            class="input-field"
             @blur="validateField('max_context_tokens')"
           />
           <span v-if="errors.max_context_tokens" class="error-hint">{{ errors.max_context_tokens }}</span>
-          <span v-else class="hint">模型支持的最大上下文长度（建议：32000-128000）</span>
+          <span v-else class="hint">建议填写模型支持的最大上下文长度，例如 32000 或 128000。</span>
         </div>
 
-        <!-- Cost (Optional) -->
         <div class="form-group">
           <label for="costPerToken">
-            Cost per 1K Tokens <span class="optional">(可选)</span>
+            每千 Tokens 成本 <span class="optional">（可选）</span>
           </label>
           <input
             id="costPerToken"
@@ -126,17 +121,13 @@
             min="0"
             step="0.001"
             placeholder="0.01"
-            class="input-field"
           />
-          <span class="hint">每1000 tokens的成本（用于成本估算）</span>
+          <span class="hint">仅用于成本估算，不影响实际请求。</span>
         </div>
 
-        <!-- 操作按钮 -->
         <div class="form-actions">
-          <button type="button" @click="handleCancel" class="btn-secondary">
-            取消
-          </button>
-          <button type="submit" class="btn-primary" :disabled="!isFormValid || isSubmitting">
+          <button type="button" @click="handleCancel" class="btn btn-secondary">取消</button>
+          <button type="submit" class="btn btn-primary" :disabled="!isFormValid || isSubmitting">
             <span v-if="isSubmitting">添加中...</span>
             <span v-else>添加模型</span>
           </button>
@@ -180,12 +171,11 @@ const formData = ref<ModelFormData>({
   api_endpoint: '',
   api_key: '',
   max_context_tokens: 32000,
-  cost_per_1k_tokens: 0
+  cost_per_1k_tokens: 0,
 })
 
 const errors = ref<Record<string, string>>({})
 
-// 重置表单
 function resetForm() {
   formData.value = {
     model_name: '',
@@ -193,13 +183,12 @@ function resetForm() {
     api_endpoint: '',
     api_key: '',
     max_context_tokens: 32000,
-    cost_per_1k_tokens: 0
+    cost_per_1k_tokens: 0,
   }
   errors.value = {}
   showApiKey.value = false
 }
 
-// 监听visible变化，重置表单并聚焦第一个输入框
 watch(() => props.visible, (newVal) => {
   if (newVal) {
     resetForm()
@@ -209,7 +198,6 @@ watch(() => props.visible, (newVal) => {
   }
 })
 
-// 字段验证
 function validateField(field: string): boolean {
   switch (field) {
     case 'model_name':
@@ -222,7 +210,7 @@ function validateField(field: string): boolean {
 
     case 'model_provider':
       if (!formData.value.model_provider.trim()) {
-        errors.value.model_provider = '请输入Provider'
+        errors.value.model_provider = '请输入服务商'
         return false
       }
       delete errors.value.model_provider
@@ -230,7 +218,7 @@ function validateField(field: string): boolean {
 
     case 'api_endpoint':
       if (!formData.value.api_endpoint.trim()) {
-        errors.value.api_endpoint = '请输入API Endpoint'
+        errors.value.api_endpoint = '请输入接口地址'
         return false
       }
       try {
@@ -238,13 +226,13 @@ function validateField(field: string): boolean {
         delete errors.value.api_endpoint
         return true
       } catch {
-        errors.value.api_endpoint = 'URL格式不正确'
+        errors.value.api_endpoint = 'URL 格式不正确'
         return false
       }
 
     case 'api_key':
       if (!formData.value.api_key.trim()) {
-        errors.value.api_key = '请输入API Key'
+        errors.value.api_key = '请输入 API Key'
         return false
       }
       delete errors.value.api_key
@@ -252,7 +240,7 @@ function validateField(field: string): boolean {
 
     case 'max_context_tokens':
       if (formData.value.max_context_tokens < 1000) {
-        errors.value.max_context_tokens = '必须 >= 1000'
+        errors.value.max_context_tokens = '必须大于等于 1000'
         return false
       }
       delete errors.value.max_context_tokens
@@ -263,7 +251,6 @@ function validateField(field: string): boolean {
   }
 }
 
-// 表单整体验证
 const isFormValid = computed(() => {
   return (
     formData.value.model_name.trim() !== '' &&
@@ -275,11 +262,9 @@ const isFormValid = computed(() => {
   )
 })
 
-// 提交表单
 async function handleSubmit() {
-  // 验证所有字段
   const fields = ['model_name', 'model_provider', 'api_endpoint', 'api_key', 'max_context_tokens']
-  const allValid = fields.every(field => validateField(field))
+  const allValid = fields.every((field) => validateField(field))
 
   if (!allValid) {
     return
@@ -294,7 +279,6 @@ async function handleSubmit() {
   }
 }
 
-// 取消
 function handleCancel() {
   resetForm()
   emit('cancel')
@@ -302,112 +286,55 @@ function handleCancel() {
 </script>
 
 <style scoped>
-.modal-overlay {
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  background: rgba(0, 0, 0, 0.5);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 1000;
-  backdrop-filter: blur(4px);
+.model-dialog {
+  width: min(620px, 92vw);
+  max-height: 86vh;
+  padding: 1.15rem;
+  overflow-y: auto;
 }
 
-.modal-content {
-  background: linear-gradient(180deg, rgba(23, 31, 59, 0.98), rgba(10, 15, 29, 0.98));
-  border-radius: 1.5rem;
-  padding: 1.6rem;
-  max-width: 600px;
-  width: 90%;
-  max-height: 85vh;
-  overflow-y: auto;
-  box-shadow: var(--shadow-lg);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+.model-dialog__header {
+  display: grid;
+  gap: 0.3rem;
+  padding-bottom: 0.95rem;
+  border-bottom: 1px solid var(--border-light);
+}
+
+.model-dialog__eyebrow {
+  color: var(--text-muted);
+  font-size: 0.74rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
 }
 
 h2 {
-  margin: 0 0 1.5rem 0;
+  margin: 0;
   color: var(--text-primary);
-  font-family: var(--font-display);
-  font-size: 1.32rem;
+  font-size: var(--heading-section);
+  font-weight: var(--font-weight-semibold);
+}
+
+.model-dialog__summary {
+  color: var(--text-secondary);
+  font-size: var(--text-ui);
+  line-height: 1.7;
 }
 
 .model-form {
-  display: flex;
-  flex-direction: column;
+  display: grid;
   gap: 1rem;
-}
-
-.form-group {
-  display: flex;
-  flex-direction: column;
-  gap: 0.4rem;
-}
-
-label {
-  font-weight: 600;
-  color: var(--text-primary);
-  font-size: 0.95rem;
+  padding-top: 1rem;
 }
 
 .required {
-  color: #e74c3c;
+  color: var(--color-error);
   margin-left: 0.25rem;
 }
 
 .optional {
   color: var(--text-muted);
-  font-size: 0.85rem;
+  font-size: var(--text-note);
   margin-left: 0.25rem;
-}
-
-.input-field {
-  width: 100%;
-  padding: 0.75rem;
-  border: 1px solid var(--border-light);
-  border-radius: 1rem;
-  font-size: 1rem;
-  transition: all 0.2s ease;
-  background: var(--bg-input);
-  color: var(--text-primary);
-  caret-color: var(--accent-gold);
-}
-
-.input-field:focus {
-  outline: none;
-  border-color: var(--border-focus);
-  background: rgba(10, 15, 31, 0.92);
-  color: var(--text-primary);
-  caret-color: var(--accent-gold);
-  box-shadow: 0 0 0 4px rgba(245, 171, 53, 0.12);
-}
-
-.input-field:hover:not(:focus) {
-  border-color: var(--border-medium);
-}
-
-.input-field::placeholder {
-  color: var(--text-placeholder);
-}
-
-/* 确保输入文字清晰可见 */
-.input-field::-webkit-input-placeholder {
-  color: #bbb;
-}
-
-.input-field::-moz-placeholder {
-  color: #bbb;
-}
-
-.input-field:-ms-input-placeholder {
-  color: #bbb;
-}
-
-.input-field::-ms-input-placeholder {
-  color: #bbb;
 }
 
 .password-input-wrapper {
@@ -416,110 +343,56 @@ label {
   align-items: center;
 }
 
-.password-input-wrapper .input-field {
-  padding-right: 3rem;
+.password-input-wrapper input {
+  padding-right: 4rem;
 }
 
 .toggle-password {
   position: absolute;
-  right: 0.75rem;
-  background: none;
-  border: none;
+  right: 0.85rem;
+  color: var(--text-secondary);
+  font-size: var(--text-note);
   cursor: pointer;
-  font-size: 1.25rem;
-  padding: 0;
-  opacity: 0.6;
-  transition: opacity 0.2s;
+  letter-spacing: 0.04em;
 }
 
 .toggle-password:hover {
-  opacity: 1;
+  color: var(--text-primary);
 }
 
-.hint {
-  font-size: 0.85rem;
-  color: var(--text-muted);
-  margin-top: 0.25rem;
+.hint,
+.error-hint {
+  font-size: var(--text-note);
 }
 
 .error-hint {
-  font-size: 0.85rem;
   color: var(--color-error);
-  margin-top: 0.25rem;
-  font-weight: 500;
 }
 
 .form-actions {
   display: flex;
-  gap: 0.75rem;
+  gap: 0.65rem;
   justify-content: flex-end;
-  margin-top: 1.2rem;
-  padding-top: 1.2rem;
+  margin-top: 0.2rem;
+  padding-top: 1rem;
   border-top: 1px solid var(--border-light);
 }
 
-.btn-secondary,
-.btn-primary {
-  padding: 0.75rem 2rem;
-  border-radius: 999px;
-  font-size: 1rem;
-  font-weight: 500;
-  cursor: pointer;
-  transition: all 0.2s ease;
-  border: none;
-}
-
-.btn-secondary {
-  background: rgba(255, 255, 255, 0.06);
-  color: var(--text-primary);
-  border: 1px solid var(--border-light);
-}
-
-.btn-secondary:hover {
-  background: rgba(255, 255, 255, 0.1);
-  border-color: var(--border-medium);
-}
-
-.btn-primary {
-  background: linear-gradient(135deg, #ffd277 0%, var(--accent-gold) 48%, #ff8f5a 100%);
-  color: #16110b;
-  font-weight: 600;
-}
-
-.btn-primary:hover:not(:disabled) {
-  background: linear-gradient(135deg, #ffdf98 0%, var(--accent-gold) 48%, #ff9964 100%);
-  transform: translateY(-1px);
-  box-shadow: 0 20px 40px rgba(245, 171, 53, 0.22);
-}
-
-.btn-primary:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-  background: rgba(255, 255, 255, 0.16);
-  color: var(--text-muted);
-}
-
-.btn-primary:disabled:hover {
-  transform: none;
-  box-shadow: none;
-}
-
-/* 滚动条样式 */
-.modal-content::-webkit-scrollbar {
+.model-dialog::-webkit-scrollbar {
   width: 8px;
 }
 
-.modal-content::-webkit-scrollbar-track {
-  background: #f1f1f1;
+.model-dialog::-webkit-scrollbar-track {
+  background: rgba(255, 255, 255, 0.04);
   border-radius: 4px;
 }
 
-.modal-content::-webkit-scrollbar-thumb {
-  background: #ccc;
+.model-dialog::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.14);
   border-radius: 4px;
 }
 
-.modal-content::-webkit-scrollbar-thumb:hover {
-  background: #bbb;
+.model-dialog::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.22);
 }
 </style>

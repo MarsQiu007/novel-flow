@@ -1,79 +1,78 @@
 <template>
   <div class="directory-browser">
     <div class="browser-header">
-      <button @click="goHome" class="btn-home" :disabled="currentPath === homePath">
-        🏠 Home
-      </button>
-      <button @click="goUp" class="btn-up" :disabled="!parentPath">
-        ⬆️ Up
-      </button>
-      <button @click="showCreateDialog" class="btn-create">
-        📁 New Folder
-      </button>
+      <div class="browser-header__actions">
+        <button @click="goHome" class="btn btn-secondary btn-sm" :disabled="currentPath === homePath">主目录</button>
+        <button @click="goUp" class="btn btn-secondary btn-sm" :disabled="!parentPath">上一级</button>
+        <button @click="showCreateDialog" class="btn btn-primary btn-sm">新建文件夹</button>
+      </div>
       <div class="current-path">{{ currentPath }}</div>
     </div>
 
     <div class="browser-content">
-      <div v-if="isLoading" class="loading">Loading...</div>
+      <div v-if="isLoading" class="loading">目录加载中...</div>
 
       <div v-else-if="error" class="error">{{ error }}</div>
 
       <div v-else class="directories-list">
-        <div
+        <button
           v-for="dir in directories"
           :key="dir.path"
+          type="button"
           class="directory-item"
           :class="{ disabled: !dir.isAccessible, selected: dir.path === selectedPath }"
           @click="selectDirectory(dir)"
         >
           <span class="icon">📁</span>
           <span class="name">{{ dir.name }}</span>
-          <span v-if="!dir.isAccessible" class="lock">🔒</span>
-        </div>
+          <span v-if="!dir.isAccessible" class="lock">只读</span>
+        </button>
 
-        <div v-if="directories.length === 0" class="empty">
-          No accessible directories found
-        </div>
+        <div v-if="directories.length === 0" class="empty">当前目录下没有可访问的子目录。</div>
       </div>
     </div>
 
     <div class="browser-footer">
       <div class="selected-path">
-        <label>Selected: </label>
+        <label for="selectedPath">当前路径</label>
         <input
+          id="selectedPath"
           v-model="selectedPath"
           type="text"
-          placeholder="Click a directory above or type path manually"
+          placeholder="点击上方目录，或手动输入路径"
           class="path-input"
         />
       </div>
       <div class="actions">
-        <button @click="validatePath" class="btn-validate">Validate</button>
-        <button @click="confirmSelection" class="btn-confirm" :disabled="!selectedPath">
-          Select
-        </button>
+        <button @click="validatePath" class="btn btn-secondary btn-sm">检查路径</button>
+        <button @click="confirmSelection" class="btn btn-primary btn-sm" :disabled="!selectedPath">使用此目录</button>
       </div>
     </div>
 
-    <!-- Create Directory Dialog -->
-    <div v-if="showCreate" class="create-dialog-overlay" @click.self="cancelCreate">
-      <div class="create-dialog">
-        <h3>Create New Folder</h3>
+    <div v-if="showCreate" class="dialog-overlay" @click.self="cancelCreate">
+      <div class="create-dialog directory-create-dialog">
+        <div class="directory-create-dialog__header">
+          <div>
+            <p class="directory-create-dialog__eyebrow">目录管理</p>
+            <h3>新建文件夹</h3>
+          </div>
+        </div>
         <div class="create-form">
-          <label>Folder Name:</label>
+          <label for="newDirectoryName">文件夹名称</label>
           <input
+            id="newDirectoryName"
             v-model="newDirName"
             type="text"
-            placeholder="Enter folder name..."
+            placeholder="输入文件夹名称"
             @keyup.enter="createDirectory"
             ref="createInput"
           />
-          <p class="create-hint">Will be created in: {{ currentPath }}</p>
+          <p class="create-hint">将在 {{ currentPath }} 中创建。</p>
         </div>
         <div class="create-actions">
-          <button @click="cancelCreate" class="btn-cancel">Cancel</button>
-          <button @click="createDirectory" class="btn-create-confirm" :disabled="!newDirName || isCreating">
-            {{ isCreating ? 'Creating...' : 'Create' }}
+          <button @click="cancelCreate" class="btn btn-secondary">取消</button>
+          <button @click="createDirectory" class="btn btn-primary" :disabled="!newDirName || isCreating">
+            {{ isCreating ? '创建中...' : '创建' }}
           </button>
         </div>
       </div>
@@ -107,16 +106,13 @@ const selectedPath = ref('')
 const isLoading = ref(false)
 const error = ref<string | null>(null)
 
-// Create directory state
 const showCreate = ref(false)
 const newDirName = ref('')
 const isCreating = ref(false)
 const createInput = ref<HTMLInputElement | null>(null)
 
 onMounted(async () => {
-  // Initialize with current output directory or home
   selectedPath.value = settingsStore.output.defaultDirectory || ''
-  // Pass undefined explicitly, browseDirectory will handle it
   await browseDirectory(undefined)
 })
 
@@ -132,7 +128,6 @@ async function browseDirectory(path?: string) {
     homePath.value = data.homePath
     directories.value = data.directories
 
-    // Auto-select current path if browsing
     if (!selectedPath.value) {
       selectedPath.value = currentPath.value
     }
@@ -159,7 +154,6 @@ function selectDirectory(dir: Directory) {
     return
   }
 
-  // Navigate into directory
   browseDirectory(dir.path)
   selectedPath.value = dir.path
 }
@@ -175,12 +169,12 @@ async function validatePath() {
     const result = await api.post('/api/filesystem/validate', { path: selectedPath.value })
 
     if (result.valid && result.writable) {
-      alert(`✅ Path is valid and writable!${result.exists ? '' : '\nNote: Directory will be created on first use.'}`)
+      alert(`✅ 路径可用且可写${result.exists ? '' : '，首次使用时会自动创建目录。'}`)
     } else {
-      alert(`❌ Path validation failed:\n${result.error || 'Not writable'}`)
+      alert(`❌ 路径校验失败：${result.error || '目录不可写'}`)
     }
   } catch (err) {
-    alert(`❌ Validation error: ${err instanceof Error ? err.message : 'Unknown error'}`)
+    alert(`❌ 校验失败：${err instanceof Error ? err.message : '未知错误'}`)
   } finally {
     isLoading.value = false
   }
@@ -190,11 +184,9 @@ function confirmSelection() {
   emit('select', selectedPath.value)
 }
 
-// Create directory functions
 function showCreateDialog() {
   showCreate.value = true
   newDirName.value = ''
-  // Focus input after dialog appears
   nextTick(() => {
     createInput.value?.focus()
   })
@@ -215,23 +207,20 @@ async function createDirectory() {
   try {
     const result = await api.post('/api/filesystem/create', {
       parentPath: currentPath.value,
-      dirName: newDirName.value
+      dirName: newDirName.value,
     })
 
     if (result.success) {
-      // Refresh directory list
       await browseDirectory(currentPath.value)
-      // Auto-select the newly created directory
       selectedPath.value = result.path
-      // Close dialog
       showCreate.value = false
       newDirName.value = ''
     } else {
-      alert(`Failed to create folder: ${result.error || 'Unknown error'}`)
+      alert(`创建失败：${result.error || '未知错误'}`)
     }
   } catch (err) {
-    const errorMsg = err instanceof Error ? err.message : 'Unknown error'
-    alert(`❌ Error creating folder: ${errorMsg}`)
+    const errorMsg = err instanceof Error ? err.message : '未知错误'
+    alert(`❌ 创建目录失败：${errorMsg}`)
   } finally {
     isCreating.value = false
   }
@@ -240,177 +229,114 @@ async function createDirectory() {
 
 <style scoped>
 .directory-browser {
+  display: grid;
+  gap: 0.95rem;
   background: transparent;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 1.3rem;
-  padding: 1.2rem;
 }
 
 .browser-header {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.browser-header__actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.5rem;
-  align-items: center;
-  margin-bottom: 0.85rem;
-  padding-bottom: 0.6rem;
-  border-bottom: 1px solid var(--border-light);
-}
-
-.btn-home,
-.btn-up,
-.btn-create {
-  padding: 0.42rem 0.85rem;
-  border: 1px solid var(--border-light);
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.05);
-  color: var(--text-primary);
-  cursor: pointer;
-  transition: all 0.2s;
-  font-size: 0.86rem;
-}
-
-.btn-home:hover:not(:disabled),
-.btn-up:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.12);
-  border-color: var(--border-medium);
-}
-
-.btn-create {
-  background: var(--accent-gold);
-  color: #111418;
-  border-color: transparent;
-}
-
-.btn-create:hover {
-  background: #e5edf7;
-}
-
-.btn-home:disabled,
-.btn-up:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
 }
 
 .current-path {
-  flex: 1;
-  padding: 0.5rem 0.75rem;
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 1rem;
-  font-size: 0.9rem;
+  padding: 0.7rem 0.85rem;
+  background: rgba(255, 255, 255, 0.02);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: 0.95rem;
+  font-size: var(--text-ui);
   color: var(--text-secondary);
   overflow: hidden;
   text-overflow: ellipsis;
-  font-family: monospace;
+  font-family: var(--font-mono);
 }
 
 .browser-content {
-  min-height: 250px;
+  min-height: 260px;
   max-height: 400px;
   overflow-y: auto;
-  padding: 0.65rem;
-  background: rgba(255, 255, 255, 0.03);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 1rem;
-}
-
-.loading,
-.error,
-.empty {
-  text-align: center;
-  padding: 2rem;
-  color: var(--text-muted);
-}
-
-.error {
-  color: var(--color-error);
-  background: rgba(255, 126, 132, 0.1);
+  padding: 0.75rem;
+  background: rgba(255, 255, 255, 0.015);
+  border: 1px solid rgba(255, 255, 255, 0.06);
   border-radius: 1rem;
 }
 
 .directories-list {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
+  display: grid;
+  gap: 0.35rem;
 }
 
 .directory-item {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
-  padding: 0.52rem;
-  border-radius: 1rem;
+  gap: 0.55rem;
+  width: 100%;
+  padding: 0.68rem 0.72rem;
+  border-radius: 0.95rem;
   cursor: pointer;
-  transition: all 0.2s;
-  background: rgba(255, 255, 255, 0.05);
+  transition: border-color var(--transition-base), background var(--transition-base), transform var(--transition-fast);
+  background: rgba(255, 255, 255, 0.03);
   border: 1px solid transparent;
+  color: inherit;
+  text-align: left;
 }
 
 .directory-item:hover:not(.disabled) {
-  background: rgba(255, 255, 255, 0.09);
-  border-color: rgba(255, 255, 255, 0.14);
+  transform: translateY(-1px);
+  background: rgba(255, 255, 255, 0.05);
+  border-color: rgba(216, 200, 178, 0.16);
 }
 
 .directory-item.selected {
-  background: rgba(255, 255, 255, 0.04);
-  color: var(--text-primary);
-  border-color: rgba(255, 255, 255, 0.12);
+  background: rgba(216, 200, 178, 0.08);
+  border-color: rgba(216, 200, 178, 0.22);
 }
 
 .directory-item.disabled {
   opacity: 0.5;
   cursor: not-allowed;
-  background: rgba(255, 255, 255, 0.03);
 }
 
 .icon {
-  font-size: 1.1rem;
+  font-size: 1rem;
 }
 
 .name {
   flex: 1;
-  font-size: 0.95rem;
+  font-size: var(--text-ui);
 }
 
 .lock {
-  font-size: 0.85rem;
+  color: var(--text-muted);
+  font-size: var(--text-note);
 }
 
 .browser-footer {
-  margin-top: 1rem;
-  padding-top: 1rem;
+  display: grid;
+  gap: 0.8rem;
+  padding-top: 0.95rem;
   border-top: 1px solid var(--border-light);
 }
 
 .selected-path {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  margin-bottom: 0.6rem;
+  display: grid;
+  gap: 0.45rem;
 }
 
 .selected-path label {
-  font-weight: 600;
   color: var(--text-primary);
-  font-size: 0.95rem;
+  font-size: var(--text-ui);
+  font-weight: var(--font-weight-semibold);
 }
 
 .path-input {
-  flex: 1;
-  padding: 0.52rem 0.7rem;
-  border: 1px solid var(--border-light);
-  border-radius: 1rem;
-  font-size: 0.95rem;
-  background: var(--bg-input);
-  color: var(--text-primary);
-  caret-color: var(--accent-gold);
-  font-family: monospace;
-}
-
-.path-input:focus {
-  outline: none;
-  border-color: var(--border-focus);
-  color: var(--text-primary);
-  caret-color: var(--accent-gold);
+  font-family: var(--font-mono);
 }
 
 .actions {
@@ -419,141 +345,58 @@ async function createDirectory() {
   justify-content: flex-end;
 }
 
-.btn-validate,
-.btn-confirm {
-  padding: 0.52rem 1rem;
-  border-radius: 999px;
-  font-size: 0.88rem;
-  cursor: pointer;
-  transition: all 0.2s;
+.directory-create-dialog {
+  width: min(440px, 92vw);
+  padding: 1.1rem;
 }
 
-.btn-validate {
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid var(--border-light);
-  color: var(--text-primary);
+.directory-create-dialog__header {
+  padding-bottom: 0.85rem;
+  border-bottom: 1px solid var(--border-light);
 }
 
-.btn-validate:hover {
-  border-color: var(--border-medium);
-  color: var(--text-primary);
+.directory-create-dialog__eyebrow {
+  color: var(--text-muted);
+  font-size: 0.74rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
 }
 
-.btn-confirm {
-  background: var(--accent-gold);
-  border: none;
-  color: #111418;
-}
-
-.btn-confirm:hover:not(:disabled) {
-  background: #e5edf7;
-}
-
-.btn-confirm:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-/* Create Directory Dialog */
-.create-dialog-overlay {
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  background: rgba(0, 0, 0, 0.5);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 1001;
-}
-
-.create-dialog {
-  background: rgba(20, 24, 29, 0.98);
-  border-radius: 1.5rem;
-  padding: 1.5rem;
-  min-width: 400px;
-  max-width: 90%;
-  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.2);
-}
-
-.create-dialog h3 {
-  margin: 0 0 1.1rem 0;
-  color: var(--text-primary);
-  font-size: 1.1rem;
+.directory-create-dialog h3 {
+  margin: 0.25rem 0 0;
+  font-size: var(--heading-section);
+  font-weight: var(--font-weight-semibold);
 }
 
 .create-form {
-  margin-bottom: 1.1rem;
+  display: grid;
+  gap: 0.45rem;
+  padding-top: 1rem;
 }
 
 .create-form label {
-  display: block;
-  margin-bottom: 0.5rem;
-  font-weight: 600;
   color: var(--text-primary);
-}
-
-.create-form input {
-  width: 100%;
-  padding: 0.62rem 0.75rem;
-  border: 1px solid var(--border-light);
-  border-radius: 1rem;
-  font-size: 1rem;
-  background: var(--bg-input);
-  color: var(--text-primary);
-  caret-color: var(--accent-gold);
-}
-
-.create-form input:focus {
-  outline: none;
-  border-color: var(--border-focus);
+  font-size: var(--text-ui);
+  font-weight: var(--font-weight-semibold);
 }
 
 .create-hint {
-  margin-top: 0.5rem;
-  font-size: 0.85rem;
   color: var(--text-muted);
-  font-family: monospace;
+  font-size: var(--text-note);
+  font-family: var(--font-mono);
 }
 
 .create-actions {
   display: flex;
-  gap: 0.6rem;
   justify-content: flex-end;
+  gap: 0.6rem;
+  padding-top: 1rem;
 }
 
-.btn-cancel,
-.btn-create-confirm {
-  padding: 0.52rem 1.15rem;
-  border-radius: 999px;
-  font-size: 0.88rem;
-  cursor: pointer;
-  transition: all 0.2s;
-}
-
-.btn-cancel {
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid var(--border-light);
-  color: var(--text-primary);
-}
-
-.btn-cancel:hover {
-  border-color: var(--border-medium);
-}
-
-.btn-create-confirm {
-  background: var(--accent-gold);
-  border: none;
-  color: #111418;
-}
-
-.btn-create-confirm:hover:not(:disabled) {
-  background: #e5edf7;
-}
-
-.btn-create-confirm:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
+@media (max-width: 720px) {
+  .actions,
+  .create-actions {
+    flex-direction: column;
+  }
 }
 </style>

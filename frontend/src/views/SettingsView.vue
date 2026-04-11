@@ -1,12 +1,12 @@
 <template>
   <div class="settings page-shell">
-    <section class="settings-hero editor-surface">
+    <section class="settings-hero card editor-surface">
       <div>
         <button @click="goBack" class="btn btn-text settings-hero__back">← 返回</button>
-        <p class="settings-hero__eyebrow">System lab</p>
-        <h2>把模型、导出与目录策略统一设定成一套可复用规则。</h2>
+        <p class="settings-hero__eyebrow">全局设置</p>
+        <h2>把默认规则统一好。</h2>
         <p>
-          这里决定项目启动后的默认模型映射、目录习惯和测试方式。设置清楚之后，整个创作流程会稳定很多。
+          模型映射、导出格式和目录策略会直接影响每个项目的起点。
         </p>
       </div>
 
@@ -35,7 +35,7 @@
         <div class="settings-panel__header">
           <div>
             <h3>模型配置</h3>
-            <p>为不同阶段绑定合适的模型，避免每次新建项目都重新选择。</p>
+            <p>按阶段绑定默认模型。</p>
           </div>
         </div>
 
@@ -52,7 +52,7 @@
             <div class="settings-grid">
               <div v-for="item in group.items" :key="item.agentType" class="form-group settings-group__field">
                 <label :for="item.agentType">{{ item.label }}</label>
-                <select :id="item.agentType" v-model="settingsStore.models[item.agentType]">
+                <select :id="item.agentType" v-model="settingsStore.models[item.agentType].modelName">
                   <option v-for="model in settingsStore.availableModels" :key="model.id" :value="model.model_name">
                     {{ model.model_name }} ({{ model.model_provider }})
                   </option>
@@ -95,7 +95,7 @@
         <div class="settings-panel__header">
           <div>
             <h3>模型管理</h3>
-            <p>维护所有可用模型配置，并随时做单独连通测试。</p>
+            <p>维护可用模型，并按需单独测试。</p>
           </div>
           <button @click="showAddModelDialog" class="btn btn-secondary">+ 添加新模型</button>
         </div>
@@ -119,7 +119,7 @@
         <div class="settings-panel__header">
           <div>
             <h3>导出设置</h3>
-            <p>统一项目默认输出格式与目录策略。</p>
+            <p>统一默认格式与输出目录。</p>
           </div>
         </div>
 
@@ -284,6 +284,7 @@ async function testSelectedModels() {
   testResults.value = []
 
   const selectedModels = Object.values(settingsStore.models)
+    .map((profile) => profile.modelName)
     .filter((modelName, index, allModels) => Boolean(modelName) && allModels.indexOf(modelName) === index)
 
   if (selectedModels.length === 0) {
@@ -344,7 +345,7 @@ function goBack() {
 .settings-hero {
   display: grid;
   grid-template-columns: minmax(0, 1.2fr) minmax(220px, 0.7fr);
-  gap: 0.85rem;
+  gap: 1rem;
   align-items: end;
 }
 
@@ -355,23 +356,23 @@ function goBack() {
 .settings-hero__eyebrow {
   color: var(--text-muted);
   font-size: 0.74rem;
-  letter-spacing: 0.14em;
+  letter-spacing: 0.12em;
   text-transform: uppercase;
-  margin-bottom: 0.55rem;
+  margin-bottom: 0.35rem;
 }
 
 .settings-hero h2 {
   margin: 0;
-  font-family: var(--font-display);
-  font-size: clamp(1.8rem, 3.4vw, 2.5rem);
-  line-height: 1;
+  font-size: var(--heading-page);
+  font-weight: var(--font-weight-semibold);
+  line-height: 1.25;
 }
 
 .settings-hero p:last-child {
-  margin-top: 0.45rem;
+  margin-top: 0.35rem;
   color: var(--text-secondary);
   max-width: 58ch;
-  font-size: 0.95rem;
+  font-size: var(--text-ui);
 }
 
 .settings-hero__meta {
@@ -380,10 +381,10 @@ function goBack() {
 }
 
 .settings-hero__meta div {
-  padding: 0.85rem 0.95rem;
-  border-radius: 1rem;
-  background: transparent;
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  padding: 0.8rem 0.9rem;
+  border-radius: 0.95rem;
+  background: rgba(255, 255, 255, 0.02);
+  border: 1px solid rgba(255, 255, 255, 0.05);
 }
 
 .settings-hero__meta span {
@@ -394,19 +395,19 @@ function goBack() {
 }
 
 .settings-hero__meta strong {
-  font-size: 1.1rem;
+  font-size: var(--heading-card);
 }
 
 .settings-content {
   display: grid;
   gap: 1rem;
-  max-width: 780px;
+  width: min(860px, 100%);
 }
 
 .settings-panel {
   display: grid;
-  gap: 1rem;
-  padding: 1.2rem 1.25rem;
+  gap: 0.95rem;
+  padding: 1.05rem 1.1rem;
 }
 
 .settings-panel__header {
@@ -418,14 +419,14 @@ function goBack() {
 
 .settings-panel__header h3 {
   margin: 0;
-  font-family: var(--font-display);
-  font-size: 1.3rem;
+  font-size: var(--heading-section);
+  font-weight: var(--font-weight-semibold);
 }
 
 .settings-panel__header p {
   margin-top: 0.22rem;
   color: var(--text-secondary);
-  font-size: 0.93rem;
+  font-size: var(--text-ui);
 }
 
 .settings-grid {
@@ -466,19 +467,19 @@ function goBack() {
 
 .settings-group__header h4 {
   margin: 0;
-  font-family: var(--font-display);
-  font-size: 1.08rem;
+  font-size: var(--heading-card);
+  font-weight: var(--font-weight-semibold);
 }
 
 .settings-group__header p {
   margin: 0;
   color: var(--text-secondary);
-  font-size: 0.92rem;
+  font-size: var(--text-ui);
   max-width: 58ch;
 }
 
 .settings-group__field {
-  padding: 0.9rem;
+  padding: 0.85rem;
   border-radius: 0.95rem;
   background: rgba(255, 255, 255, 0.015);
   border: 1px solid rgba(255, 255, 255, 0.05);
@@ -525,7 +526,7 @@ function goBack() {
 .model-item {
   display: grid;
   gap: 0.35rem;
-  padding: 0.88rem 0.95rem;
+  padding: 0.82rem 0;
   border-radius: 0.95rem;
   background: transparent;
   border: none;
