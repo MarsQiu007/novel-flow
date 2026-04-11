@@ -79,8 +79,8 @@ describe('WorkflowEngine', () => {
   function createProject(projectId: number) {
     const stmt = db.prepare(
       `INSERT INTO novel_projects
-       (id, name, genre, target_word_count_min, target_word_count_max, target_word_count_optimal, user_input, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+       (id, name, genre, target_word_count_min, target_word_count_max, target_word_count_optimal, chapter_word_count_min, chapter_word_count_max, user_input, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     );
     stmt.run(
       projectId,
@@ -89,6 +89,8 @@ describe('WorkflowEngine', () => {
       190000,
       210000,
       200000,
+      2800,
+      4500,
       'A test fantasy novel',
       Date.now(),
       Date.now()

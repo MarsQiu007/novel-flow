@@ -15,6 +15,8 @@ describe('WorkflowArtifactRepository', () => {
         genre TEXT NOT NULL,
         target_word_count_min INTEGER NOT NULL,
         target_word_count_max INTEGER NOT NULL,
+        chapter_word_count_min INTEGER NOT NULL DEFAULT 2800,
+        chapter_word_count_max INTEGER NOT NULL DEFAULT 4500,
         actual_word_count INTEGER NOT NULL,
         status TEXT NOT NULL,
         created_at INTEGER NOT NULL,
@@ -183,6 +185,7 @@ describe('WorkflowArtifactRepository', () => {
 
   describe('saveChapterContent', () => {
     test('saves chapter content and updates word count', () => {
+      db.exec(`INSERT INTO novel_projects (id, name, genre, target_word_count_min, target_word_count_max, chapter_word_count_min, chapter_word_count_max, actual_word_count, status, created_at, updated_at) VALUES (1, '测试项目', '玄幻', 100000, 120000, 2800, 4500, 0, 'in_progress', ${Date.now()}, ${Date.now()})`)
       db.exec(`INSERT INTO volumes (project_id, volume_number, name, target_word_count_min, target_word_count_max, actual_word_count, chapter_count, structure_opening, structure_development, structure_twist, structure_climax, status, created_at) VALUES (1, 1, '第一卷', 100000, 120000, 0, 15, 1, 1, 1, 1, 'planned', ${Date.now()})`)
       const volume = db.prepare('SELECT id FROM volumes WHERE project_id = 1').get() as any
       db.exec(`INSERT INTO chapters (volume_id, chapter_number, name, target_word_count_min, target_word_count_max, actual_word_count, phase, position_in_phase, must_have_hook, must_have_dialogue, must_have_action, status, created_at) VALUES (${volume.id}, 1, '第一章', 3000, 4000, 0, 'opening', 1, 1, 1, 0, 'planned', ${Date.now()})`)
@@ -204,6 +207,29 @@ describe('WorkflowArtifactRepository', () => {
       const updatedChapter = db.prepare('SELECT * FROM chapters WHERE id = ?').get(chapter.id) as any
       expect(updatedChapter.status).toBe('completed')
       expect(updatedChapter.actual_word_count).toBe(18)
+    })
+  })
+
+  describe('replaceChapters', () => {
+    test('uses project-level chapter word count range when chapter range is not explicit', () => {
+      db.exec(`INSERT INTO volumes (project_id, volume_number, name, target_word_count_min, target_word_count_max, actual_word_count, chapter_count, structure_opening, structure_development, structure_twist, structure_climax, status, created_at) VALUES (1, 1, '第一卷', 100000, 120000, 0, 2, 1, 1, 1, 1, 'planned', ${Date.now()})`)
+
+      repo.replaceChapters(1, 1, {
+        total_word_count: 8000,
+        chapters: [
+          { chapter_number: 1, title: '第一章', word_count: 1000 },
+          { chapter_number: 2, title: '第二章', word_count: 7000 },
+        ],
+      }, {
+        min: 2800,
+        max: 4500,
+      })
+
+      const chapters = db.prepare('SELECT chapter_number, target_word_count_min, target_word_count_max FROM chapters ORDER BY chapter_number ASC').all() as Array<{ chapter_number: number; target_word_count_min: number; target_word_count_max: number }>
+      expect(chapters).toEqual([
+        { chapter_number: 1, target_word_count_min: 2800, target_word_count_max: 4500 },
+        { chapter_number: 2, target_word_count_min: 2800, target_word_count_max: 4500 },
+      ])
     })
   })
 })

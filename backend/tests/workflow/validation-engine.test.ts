@@ -4,6 +4,17 @@ import { describe, it, expect } from 'vitest';
 import { ValidationEngine } from '../../src/workflow/ValidationEngine.js';
 import { WorkflowStep } from '../../src/workflow/types.js';
 
+function createValidProtagonist() {
+  return {
+    name: 'John',
+    age: 25,
+    personality: 'Brave',
+    background: 'Unknown',
+    abilities: ['Magic'],
+    growthGoal: 'Become stronger'
+  };
+}
+
 describe('ValidationEngine', () => {
   const engine = new ValidationEngine();
 
@@ -51,7 +62,9 @@ describe('ValidationEngine', () => {
         mainPlot: 'A'.repeat(600),
         worldSetting: {
           era: 'Modern',
-          geography: 'Urban'
+          geography: 'Urban',
+          society: '',
+          powerSystem: ''
           // missing society and powerSystem
         },
         volumeCount: 4
@@ -105,12 +118,7 @@ describe('ValidationEngine', () => {
     it('should pass valid characters', () => {
       const characters = {
         protagonist: {
-          name: 'John',
-          age: 25,
-          personality: 'Brave',
-          background: 'Unknown',
-          abilities: 'Magic',
-          growthGoal: 'Become stronger'
+          ...createValidProtagonist()
         },
         coreCharacters: [{ name: 'Alice' }, { name: 'Bob' }, { name: 'Charlie' }],
         relationships: [
@@ -131,6 +139,7 @@ describe('ValidationEngine', () => {
 
     it('should fail when protagonist is missing', () => {
       const characters = {
+        protagonist: null,
         coreCharacters: [{ name: 'Alice' }, { name: 'Bob' }, { name: 'Charlie' }],
         relationships: new Array(5).fill({ from: 'A', to: 'B', type: 'friend' })
       };
@@ -146,7 +155,8 @@ describe('ValidationEngine', () => {
       const characters = {
         protagonist: {
           name: 'John',
-          age: 25
+          age: 25,
+          abilities: undefined
           // missing other required fields
         },
         coreCharacters: [{ name: 'Alice' }, { name: 'Bob' }, { name: 'Charlie' }],
@@ -165,12 +175,7 @@ describe('ValidationEngine', () => {
     it('should fail when not enough core characters', () => {
       const characters = {
         protagonist: {
-          name: 'John',
-          age: 25,
-          personality: 'Brave',
-          background: 'Unknown',
-          abilities: 'Magic',
-          growthGoal: 'Become stronger'
+          ...createValidProtagonist()
         },
         coreCharacters: [{ name: 'Alice' }, { name: 'Bob' }],
         relationships: new Array(5).fill({ from: 'A', to: 'B', type: 'friend' })
@@ -185,12 +190,7 @@ describe('ValidationEngine', () => {
     it('should fail when not enough relationships', () => {
       const characters = {
         protagonist: {
-          name: 'John',
-          age: 25,
-          personality: 'Brave',
-          background: 'Unknown',
-          abilities: 'Magic',
-          growthGoal: 'Become stronger'
+          ...createValidProtagonist()
         },
         coreCharacters: [{ name: 'Alice' }, { name: 'Bob' }, { name: 'Charlie' }],
         relationships: [
@@ -208,12 +208,7 @@ describe('ValidationEngine', () => {
     it('should give higher quality score for more characters and relationships', () => {
       const characters = {
         protagonist: {
-          name: 'John',
-          age: 25,
-          personality: 'Brave',
-          background: 'Unknown',
-          abilities: 'Magic',
-          growthGoal: 'Become stronger'
+          ...createValidProtagonist()
         },
         coreCharacters: [
           { name: 'Alice' },
@@ -284,7 +279,7 @@ describe('ValidationEngine', () => {
       const volume = {
         structure: { hasCompleteArc: true },
         chapterCount: 15,
-        wordCount: { min: 50000 }, // missing max and optimal
+        wordCount: undefined,
         hasTurningPoint: true,
         hasClimax: true
       };
@@ -380,6 +375,38 @@ describe('ValidationEngine', () => {
       expect(result.issues).toContain('Chapter word count must be 2800-4500');
     });
 
+    it('should validate chapter against dynamic configured range', () => {
+      const chapter = {
+        coreEvent: 'A'.repeat(150),
+        wordCount: 2200,
+        hasDialogue: true
+      };
+
+      const result = engine.validateChapter(chapter, {
+        chapterWordCountMin: 2000,
+        chapterWordCountMax: 2600,
+      });
+
+      expect(result.passed).toBe(true);
+      expect(result.issues).toHaveLength(0);
+    });
+
+    it('should report dynamic range in validation issues', () => {
+      const chapter = {
+        coreEvent: 'A'.repeat(150),
+        wordCount: 1800,
+        hasDialogue: true
+      };
+
+      const result = engine.validateChapter(chapter, {
+        chapterWordCountMin: 2000,
+        chapterWordCountMax: 2600,
+      });
+
+      expect(result.passed).toBe(false);
+      expect(result.issues).toContain('Chapter word count must be 2000-2600');
+    });
+
     it('should fail when dialogue is missing', () => {
       const chapter = {
         coreEvent: 'A'.repeat(150),
@@ -415,12 +442,7 @@ describe('ValidationEngine', () => {
     it('should route to validateCharacters for CHARACTER_DESIGN step', () => {
       const output = {
         protagonist: {
-          name: 'John',
-          age: 25,
-          personality: 'Brave',
-          background: 'Unknown',
-          abilities: 'Magic',
-          growthGoal: 'Become stronger'
+          ...createValidProtagonist()
         },
         coreCharacters: [{ name: 'Alice' }, { name: 'Bob' }, { name: 'Charlie' }],
         relationships: new Array(5).fill({ from: 'A', to: 'B', type: 'friend' })
