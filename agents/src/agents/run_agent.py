@@ -121,6 +121,14 @@ async def execute_agent(input_data: Dict[str, Any]) -> Dict[str, Any]:
         if model_config:
             agent.set_model_config(model_config)
 
+        agent.set_runtime_context(
+            agent_profile=input_data.get("agentProfile"),
+            memory_snapshot=input_data.get("memorySnapshot"),
+            style_profile=input_data.get("styleProfile"),
+            verification_profile=input_data.get("verificationProfile"),
+            allowed_skills=input_data.get("allowedSkills"),
+        )
+
         # Convert camelCase to snake_case for Python agents
         # This handles field name differences between TypeScript and Python
         python_input = convert_camel_to_snake(input_data)
@@ -134,7 +142,7 @@ async def execute_agent(input_data: Dict[str, Any]) -> Dict[str, Any]:
             "result": result.data,
             "qualityScore": result.quality_score or 75,
             "error": result.error,
-            "metadata": result.metadata,
+            "metadata": result.metadata or agent.build_execution_metadata(),
             "tokenUsage": result.token_usage or 0,
         }
 

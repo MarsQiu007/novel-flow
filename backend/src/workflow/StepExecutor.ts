@@ -5,7 +5,11 @@ import { accessSync, constants } from 'fs';
 import { WorkflowStep } from './types.js';
 import { AgentCallResult } from '../models/Workflow.js';
 import { Database } from 'bun:sqlite';
-import { normalizeAgentModelConfig } from './agentModelConfig.js';
+import {
+  normalizeAgentModelConfig,
+  type AgentStyleProfile,
+  type AgentVerificationProfile,
+} from './agentModelConfig.js';
 import { createPythonStreamParser } from './pythonStreamProtocol.js';
 
 const OBFUSCATION_PREFIX = 'obf:';
@@ -157,15 +161,23 @@ export class StepExecutor {
         ...input,
         agentType,
         step,
-        modelConfig // Pass model config to Python agent
+        modelConfig,
+        agentProfile: modelConfig.agentProfile,
+        allowedSkills: modelConfig.allowedSkills,
+        styleProfile: modelConfig.styleProfile,
+        verificationProfile: modelConfig.verificationProfile,
+        memorySnapshot: this.getMemorySnapshot(Number(input.projectId), agentType),
       });
 
       const result: AgentCallResult = {
         success: true,
         output: this.transformAgentOutput(step, output.result),
         qualityScore: output.qualityScore || 75,
-        tokenUsage: output.tokenUsage || 0
+        tokenUsage: output.tokenUsage || 0,
+        metadata: output.metadata,
       };
+
+      this.persistAgentRuntimeState(Number(input.projectId), agentType, output.metadata, result.output, result.qualityScore, modelConfig.modelName, result.tokenUsage)
 
       // Cache the result
       StepExecutor.cache.set(cacheKey, result);
@@ -280,6 +292,10 @@ export class StepExecutor {
     apiEndpoint: string;
     apiKey: string;
     maxTokens: number;
+    allowedSkills: string[];
+    styleProfile: AgentStyleProfile;
+    verificationProfile: AgentVerificationProfile;
+    agentProfile: Record<string, unknown>;
   } {
     // Get model name from global settings
     const settingsRow = this.db.prepare('SELECT value FROM settings WHERE key = ?').get('models') as any;
@@ -288,7 +304,7 @@ export class StepExecutor {
     if (settingsRow) {
       try {
         const modelsConfig = normalizeAgentModelConfig(JSON.parse(settingsRow.value));
-        modelName = modelsConfig[agentType as keyof typeof modelsConfig] || '';
+        modelName = modelsConfig[agentType as keyof typeof modelsConfig]?.modelName || '';
       } catch (error) {
         console.error('[StepExecutor] Error parsing models config:', error);
       }
@@ -316,13 +332,27 @@ export class StepExecutor {
       LIMIT 1
     `).get(modelName) as any;
 
+    const runtimeProfile = normalizeAgentModelConfig(JSON.parse(settingsRow?.value || '{}'))[agentType as keyof ReturnType<typeof normalizeAgentModelConfig>];
+
     if (modelRow) {
       return {
         modelId: modelRow.id,
         modelName: modelRow.model_name,
         apiEndpoint: modelRow.api_endpoint,
         apiKey: deobfuscateApiKey(modelRow.api_key_ref),
-        maxTokens: modelRow.max_context_tokens
+        maxTokens: modelRow.max_context_tokens,
+        allowedSkills: runtimeProfile?.allowedSkills || [],
+        styleProfile: runtimeProfile?.styleProfile || {},
+        verificationProfile: runtimeProfile?.verificationProfile || {},
+        agentProfile: {
+          name: agentType,
+          preferredModel: modelRow.model_name,
+          skills: runtimeProfile?.allowedSkills || [],
+          memoryProfile: runtimeProfile?.memoryProfile || {},
+          styleProfile: runtimeProfile?.styleProfile || {},
+          verificationProfile: runtimeProfile?.verificationProfile || {},
+          improvementProfile: runtimeProfile?.improvementProfile || {},
+        }
       };
     }
 
@@ -330,6 +360,81 @@ export class StepExecutor {
     throw new Error(
       `[StepExecutor] Model '${modelName}' not found in available_models table. ` +
       `Please add the model configuration in Settings UI.`
+    );
+  }
+
+  private getMemorySnapshot(projectId: number, agentType: string): Record<string, unknown> {
+    if (!projectId) {
+      return {};
+    }
+
+    const row = this.db.prepare(`
+      SELECT output_data
+      FROM agent_memories
+      WHERE project_id = ? AND agent_type = ?
+      LIMIT 1
+    `).get(projectId, agentType) as { output_data?: string } | null;
+
+    if (!row?.output_data) {
+      return {};
+    }
+
+    try {
+      return JSON.parse(row.output_data) as Record<string, unknown>;
+    } catch {
+      return {};
+    }
+  }
+
+  private persistAgentRuntimeState(
+    projectId: number,
+    agentType: string,
+    metadata: Record<string, unknown> | undefined,
+    output: unknown,
+    qualityScore: number,
+    selectedModel: string,
+    tokenUsage: number,
+  ): void {
+    if (!projectId) {
+      return;
+    }
+
+    const now = Date.now();
+    const memorySnapshot = metadata?.memorySnapshot;
+
+    if (memorySnapshot && typeof memorySnapshot === 'object') {
+      this.db.prepare(`
+        INSERT INTO agent_memories (project_id, agent_type, output_data, updated_at)
+        VALUES (?, ?, ?, ?)
+        ON CONFLICT(project_id, agent_type) DO UPDATE SET
+          output_data = excluded.output_data,
+          updated_at = excluded.updated_at
+      `).run(projectId, agentType, JSON.stringify(memorySnapshot), now);
+    }
+
+    this.db.prepare(`
+      INSERT INTO agent_outputs (
+        project_id,
+        agent_type,
+        output_type,
+        output_data,
+        validation_result,
+        retry_count,
+        quality_score,
+        selected_model,
+        token_usage,
+        generation_timestamp
+      ) VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?, ?)
+    `).run(
+      projectId,
+      agentType,
+      'runtime_execution',
+      JSON.stringify({ output, metadata: metadata || {} }),
+      JSON.stringify(metadata?.qualityBreakdown || {}),
+      qualityScore,
+      selectedModel,
+      tokenUsage,
+      now,
     );
   }
 

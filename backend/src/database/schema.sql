@@ -383,3 +383,14 @@ CREATE TABLE IF NOT EXISTS settings (
   value TEXT NOT NULL,
   updated_at INTEGER NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS agent_memories (
+  project_id INTEGER NOT NULL,
+  agent_type TEXT NOT NULL,
+  output_data TEXT NOT NULL,
+  updated_at INTEGER NOT NULL,
+  PRIMARY KEY (project_id, agent_type),
+  FOREIGN KEY (project_id) REFERENCES novel_projects(id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_agent_memories_project ON agent_memories(project_id);

@@ -16,6 +16,19 @@ function runMigrations(db: Database): void {
     db.exec(`ALTER TABLE novel_projects ADD COLUMN output_directory TEXT NOT NULL DEFAULT './novels'`);
     console.log('[Database] Migration complete: output_directory column added');
   }
+
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS agent_memories (
+      project_id INTEGER NOT NULL,
+      agent_type TEXT NOT NULL,
+      output_data TEXT NOT NULL,
+      updated_at INTEGER NOT NULL,
+      PRIMARY KEY (project_id, agent_type),
+      FOREIGN KEY (project_id) REFERENCES novel_projects(id) ON DELETE CASCADE
+    )
+  `)
+
+  db.exec('CREATE INDEX IF NOT EXISTS idx_agent_memories_project ON agent_memories(project_id)')
 }
 
 /**

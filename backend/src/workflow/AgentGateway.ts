@@ -3,7 +3,11 @@ import { existsSync } from 'fs'
 import { Database } from 'bun:sqlite'
 import type { WorkflowNodeId, WorkflowNodeDefinition } from './runtime.js'
 import type { AgentCallResult } from '../models/Workflow.js'
-import { normalizeAgentModelConfig } from './agentModelConfig.js'
+import {
+  normalizeAgentModelConfig,
+  type AgentStyleProfile,
+  type AgentVerificationProfile,
+} from './agentModelConfig.js'
 import { createPythonStreamParser, type PythonStreamChunkEvent } from './pythonStreamProtocol.js'
 
 type PythonAgentResponse = {
@@ -12,6 +16,7 @@ type PythonAgentResponse = {
   qualityScore?: number
   tokenUsage?: number
   error?: string
+  metadata?: Record<string, unknown>
 }
 
 const OBFUSCATION_PREFIX = 'obf:'
@@ -84,12 +89,18 @@ export class AgentGateway {
     const agentType = this.getAgentName(nodeId)
     const agentScript = this.getAgentScriptPath()
     const modelConfig = this.getModelConfigForAgent(agentType)
+    const memorySnapshot = this.getMemorySnapshot(Number(input.projectId), agentType)
 
     const response = await this.callPythonAgent(agentScript, {
       ...input,
       agentType,
       nodeId,
       modelConfig,
+      agentProfile: modelConfig.agentProfile,
+      allowedSkills: modelConfig.allowedSkills,
+      styleProfile: modelConfig.styleProfile,
+      verificationProfile: modelConfig.verificationProfile,
+      memorySnapshot,
       streamMeta: {
         streamType: nodeId === 'H' ? 'chapter_content' : 'agent_output',
         projectId: input.projectId,
@@ -105,6 +116,7 @@ export class AgentGateway {
       qualityScore: response.qualityScore ?? 0,
       tokenUsage: response.tokenUsage ?? 0,
       error: response.error,
+      metadata: response.metadata,
     }
   }
 
@@ -119,6 +131,10 @@ export class AgentGateway {
     apiEndpoint: string;
     apiKey: string;
     maxTokens: number;
+    allowedSkills: string[];
+    styleProfile: AgentStyleProfile;
+    verificationProfile: AgentVerificationProfile;
+    agentProfile: Record<string, unknown>;
   } {
     const settingsRow = this.db.prepare('SELECT value FROM settings WHERE key = ?').get('models') as any
 
@@ -126,7 +142,7 @@ export class AgentGateway {
     if (settingsRow) {
       try {
         const modelsConfig = normalizeAgentModelConfig(JSON.parse(settingsRow.value))
-        modelName = modelsConfig[agentType as keyof typeof modelsConfig] || ''
+        modelName = modelsConfig[agentType as keyof typeof modelsConfig]?.modelName || ''
       } catch {
         modelName = ''
       }
@@ -145,12 +161,49 @@ export class AgentGateway {
       throw new Error(`Model '${modelName}' not found in available_models table.`)
     }
 
+    const runtimeProfile = normalizeAgentModelConfig(JSON.parse(settingsRow?.value || '{}'))[agentType as keyof ReturnType<typeof normalizeAgentModelConfig>]
+
     return {
       modelId: modelRow.id,
       modelName: modelRow.model_name,
       apiEndpoint: modelRow.api_endpoint,
       apiKey: deobfuscateApiKey(modelRow.api_key_ref),
       maxTokens: modelRow.max_context_tokens,
+      allowedSkills: runtimeProfile?.allowedSkills || [],
+      styleProfile: runtimeProfile?.styleProfile || {},
+      verificationProfile: runtimeProfile?.verificationProfile || {},
+      agentProfile: {
+        name: agentType,
+        preferredModel: modelRow.model_name,
+        skills: runtimeProfile?.allowedSkills || [],
+        memoryProfile: runtimeProfile?.memoryProfile || {},
+        styleProfile: runtimeProfile?.styleProfile || {},
+        verificationProfile: runtimeProfile?.verificationProfile || {},
+        improvementProfile: runtimeProfile?.improvementProfile || {},
+      },
+    }
+  }
+
+  private getMemorySnapshot(projectId: number, agentType: string): Record<string, unknown> {
+    if (!projectId) {
+      return {}
+    }
+
+    const row = this.db.prepare(`
+      SELECT output_data
+      FROM agent_memories
+      WHERE project_id = ? AND agent_type = ?
+      LIMIT 1
+    `).get(projectId, agentType) as { output_data?: string } | null
+
+    if (!row?.output_data) {
+      return {}
+    }
+
+    try {
+      return JSON.parse(row.output_data) as Record<string, unknown>
+    } catch {
+      return {}
     }
   }
 

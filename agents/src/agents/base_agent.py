@@ -1,10 +1,19 @@
 """Base Agent class for all novel creation agents"""
 
 from abc import ABC, abstractmethod
-from typing import Any, Callable, Dict, Optional
+from copy import deepcopy
+from datetime import datetime, timezone
+from typing import Any, Callable, Dict, List, Optional
 from pydantic import BaseModel
 from langchain_openai import ChatOpenAI
 import os
+
+from memory import (
+    append_improvement_note,
+    append_memory_event,
+    normalize_memory_snapshot,
+    summarize_memory,
+)
 
 
 def sanitize_proxy_environment() -> None:
@@ -66,6 +75,13 @@ class BaseAgent(ABC):
         self.iteration_count = 0
         self.model_config = None  # Will be set via input_data
         self.stream_callback: Optional[Callable[[str], None]] = None
+        self.agent_profile: Dict[str, Any] = self.build_default_agent_profile()
+        self.style_profile: Dict[str, Any] = {}
+        self.verification_profile: Dict[str, Any] = {}
+        self.allowed_skills: List[str] = []
+        self.memory_snapshot: Dict[str, Any] = normalize_memory_snapshot(
+            self.name, None
+        )
 
     @abstractmethod
     async def execute(self, input_data: Dict[str, Any]) -> AgentOutput:
@@ -121,6 +137,35 @@ class BaseAgent(ABC):
         if config.get("modelName"):
             self.model = config["modelName"]
 
+    def set_runtime_context(
+        self,
+        agent_profile: Optional[Dict[str, Any]] = None,
+        memory_snapshot: Optional[Dict[str, Any]] = None,
+        style_profile: Optional[Dict[str, Any]] = None,
+        verification_profile: Optional[Dict[str, Any]] = None,
+        allowed_skills: Optional[List[str]] = None,
+    ):
+        """注入运行期配置，让 agent 可以访问能力、记忆和风格信息。"""
+        if agent_profile:
+            self.agent_profile = self.merge_agent_profile(agent_profile)
+
+        if memory_snapshot is not None:
+            self.load_memory(memory_snapshot)
+
+        self.style_profile = (
+            deepcopy(style_profile) if isinstance(style_profile, dict) else {}
+        )
+        self.verification_profile = (
+            deepcopy(verification_profile)
+            if isinstance(verification_profile, dict)
+            else {}
+        )
+
+        if isinstance(allowed_skills, list):
+            self.allowed_skills = [str(skill) for skill in allowed_skills if skill]
+        else:
+            self.allowed_skills = []
+
     def get_model_config(self) -> Dict[str, Any]:
         """Get model configuration for API calls"""
         # Use dynamic config if available, otherwise fallback to env vars
@@ -137,6 +182,140 @@ class BaseAgent(ABC):
         base_url = os.getenv("ALIBABA_BAILIAN_OPENAI_ENDPOINT")
 
         return {"api_key": api_key, "base_url": base_url, "model": self.model}
+
+    def build_default_agent_profile(self) -> Dict[str, Any]:
+        """默认能力画像，供后续执行链与前端展示。"""
+        return {
+            "name": self.name,
+            "role": self.role,
+            "goal": self.goal,
+            "enabled": True,
+            "maxIterations": self.max_iterations,
+            "preferredModel": self.model,
+            "skills": [],
+            "memoryProfile": {
+                "type": "layered",
+                "maxWorkingItems": 12,
+                "maxEpisodes": 40,
+            },
+            "styleProfile": {},
+            "verificationProfile": {},
+            "improvementProfile": {
+                "enabled": True,
+                "strategy": "reflection-lite",
+            },
+        }
+
+    def merge_agent_profile(self, profile: Dict[str, Any]) -> Dict[str, Any]:
+        """将外部 profile 合并到默认 profile。"""
+        merged = deepcopy(self.build_default_agent_profile())
+        for key, value in profile.items():
+            if isinstance(value, dict) and isinstance(merged.get(key), dict):
+                merged[key] = {**merged[key], **deepcopy(value)}
+            else:
+                merged[key] = deepcopy(value)
+        return merged
+
+    def get_agent_profile(self) -> Dict[str, Any]:
+        """返回当前 agent profile。"""
+        return deepcopy(self.agent_profile)
+
+    def load_memory(self, snapshot: Optional[Dict[str, Any]]):
+        """加载记忆快照。"""
+        self.memory_snapshot = normalize_memory_snapshot(self.name, snapshot)
+
+    def snapshot_memory(self) -> Dict[str, Any]:
+        """导出记忆快照。"""
+        snapshot = deepcopy(self.memory_snapshot)
+        snapshot["last_updated"] = self.current_timestamp()
+        return snapshot
+
+    def get_memory_summary(self) -> Dict[str, Any]:
+        """导出轻量记忆摘要。"""
+        return summarize_memory(self.memory_snapshot)
+
+    def remember(self, event_type: str, payload: Dict[str, Any]):
+        """记录一次运行事件到 episodic memory。"""
+        append_memory_event(
+            self.memory_snapshot,
+            {
+                "type": event_type,
+                "payload": deepcopy(payload),
+                "timestamp": self.current_timestamp(),
+            },
+        )
+        self.memory_snapshot["last_updated"] = self.current_timestamp()
+
+    def set_working_memory(self, key: str, value: Any):
+        """更新 working memory。"""
+        working_memory = self.memory_snapshot.setdefault("working_memory", {})
+        if isinstance(working_memory, dict):
+            working_memory[key] = deepcopy(value)
+        self.memory_snapshot["last_updated"] = self.current_timestamp()
+
+    def note_improvement(self, title: str, detail: str, score: Optional[float] = None):
+        """记录轻量自我改进笔记。"""
+        improvement_note: Dict[str, Any] = {
+            "title": title,
+            "detail": detail,
+            "timestamp": self.current_timestamp(),
+        }
+        if score is not None:
+            improvement_note["score"] = score
+
+        append_improvement_note(self.memory_snapshot, improvement_note)
+        self.memory_snapshot["last_updated"] = self.current_timestamp()
+
+    def get_enabled_skills(self) -> List[str]:
+        """返回可用技能列表。"""
+        profile_skills = self.agent_profile.get("skills")
+        if isinstance(profile_skills, list) and profile_skills:
+            return [str(skill) for skill in profile_skills if skill]
+        return list(self.allowed_skills)
+
+    def call_skill(
+        self, skill_name: str, payload: Optional[Dict[str, Any]] = None
+    ) -> Dict[str, Any]:
+        """当前阶段的轻量技能调用占位，记录调用意图供后续工具链接入。"""
+        enabled_skills = self.get_enabled_skills()
+        if skill_name not in enabled_skills:
+            raise ValueError(f"Skill not enabled for {self.name}: {skill_name}")
+
+        result = {
+            "skill": skill_name,
+            "status": "registered",
+            "payload": deepcopy(payload) if isinstance(payload, dict) else {},
+        }
+        self.remember("skill_call", result)
+        return result
+
+    def build_execution_metadata(
+        self,
+        extra_metadata: Optional[Dict[str, Any]] = None,
+        quality_breakdown: Optional[Dict[str, Any]] = None,
+    ) -> Dict[str, Any]:
+        """统一构建执行元数据，避免每个 agent 重复拼装。"""
+        metadata: Dict[str, Any] = {
+            "agentProfile": self.get_agent_profile(),
+            "enabledSkills": self.get_enabled_skills(),
+            "memory": self.get_memory_summary(),
+            "memorySnapshot": self.snapshot_memory(),
+            "styleProfile": deepcopy(self.style_profile),
+            "verificationProfile": deepcopy(self.verification_profile),
+            "iterationCount": self.iteration_count,
+        }
+
+        if quality_breakdown:
+            metadata["qualityBreakdown"] = deepcopy(quality_breakdown)
+
+        if extra_metadata:
+            metadata.update(deepcopy(extra_metadata))
+
+        return metadata
+
+    def current_timestamp(self) -> str:
+        """返回统一时间戳。"""
+        return datetime.now(timezone.utc).isoformat()
 
     def set_stream_callback(self, callback: Optional[Callable[[str], None]]):
         """Set callback for streaming incremental output."""
