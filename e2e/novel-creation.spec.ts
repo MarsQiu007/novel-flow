@@ -31,6 +31,8 @@ test('complete novel creation workflow', async ({ page }) => {
   await page.fill('#name', '测试玄幻小说');
   await page.selectOption('#genre', '玄幻');
   await page.fill('#targetWordCount', '90000'); // 9万字（简化测试）
+  await page.fill('#chapterWordCountMin', '3000');
+  await page.fill('#chapterWordCountMax', '4200');
   await page.fill('#userInput', '这是一个关于修仙者逆天改命的玄幻故事。主角从凡人起步，历经磨难，最终成就大道。');
 
   // Step 4: Submit project creation
@@ -144,6 +146,8 @@ test('complete novel creation workflow', async ({ page }) => {
   expect(projectData.name).toBe('测试玄幻小说');
   expect(projectData.genre).toBe('玄幻');
   expect(projectData.targetWordCountOptimal).toBe(90000);
+  expect(projectData.chapterWordCountMin).toBe(3000);
+  expect(projectData.chapterWordCountMax).toBe(4200);
 
   console.log('Project verified in database:', projectData.name);
 
@@ -173,6 +177,8 @@ test('WebSocket connection and real-time updates', async ({ page }) => {
   await page.fill('#name', 'WebSocket测试项目');
   await page.selectOption('#genre', '玄幻');
   await page.fill('#targetWordCount', '30000');
+  await page.fill('#chapterWordCountMin', '2800');
+  await page.fill('#chapterWordCountMax', '4500');
   await page.fill('#userInput', '测试WebSocket实时更新功能');
 
   await page.click('button[type="submit"]');
@@ -187,7 +193,7 @@ test('WebSocket connection and real-time updates', async ({ page }) => {
 
   // Capture initial agent state
   const initialAgents = await page.locator('.agent-card').all();
-  const initialStates = [];
+  const initialStates: Array<string | null> = [];
 
   for (const agent of initialAgents) {
     const statusBadge = await agent.locator('.status-badge').textContent();
@@ -238,6 +244,8 @@ test('form validation and error handling', async ({ page }) => {
   await page.fill('#name', '测试小说');
   await page.selectOption('#genre', '玄幻');
   await page.fill('#targetWordCount', '1000'); // Below minimum
+  await page.fill('#chapterWordCountMin', '2800');
+  await page.fill('#chapterWordCountMax', '4500');
   await page.fill('#userInput', '测试输入');
 
   // Try to submit
@@ -249,6 +257,17 @@ test('form validation and error handling', async ({ page }) => {
 
   // Test 3: Valid input
   await page.fill('#targetWordCount', '30000');
+  await page.fill('#chapterWordCountMin', '5000');
+  await page.fill('#chapterWordCountMax', '3000');
+  page.once('dialog', async dialog => {
+    expect(dialog.message()).toBe('单章最少字数不能大于单章最多字数')
+    await dialog.accept()
+  })
+  await page.click('button[type="submit"]');
+  await expect(page).toHaveURL(/\/project\/new/);
+
+  await page.fill('#chapterWordCountMin', '2800');
+  await page.fill('#chapterWordCountMax', '4500');
   await page.click('button[type="submit"]');
 
   // Should navigate to project detail

@@ -16,6 +16,8 @@ export async function fillProjectForm(page: Page, overrides: {
   name?: string
   genre?: string
   wordCount?: string
+  chapterMinWordCount?: string
+  chapterMaxWordCount?: string
   userInput?: string
 } = {}) {
   await page.click('text=开始创作')
@@ -24,6 +26,8 @@ export async function fillProjectForm(page: Page, overrides: {
   await page.fill('#name', overrides.name ?? '测试小说')
   await page.selectOption('#genre', overrides.genre ?? '玄幻')
   await page.fill('#targetWordCount', overrides.wordCount ?? '30000')
+  await page.fill('#chapterWordCountMin', overrides.chapterMinWordCount ?? '2800')
+  await page.fill('#chapterWordCountMax', overrides.chapterMaxWordCount ?? '4500')
   await page.fill('#userInput', overrides.userInput ?? '这是一个测试故事。')
 }
 
@@ -49,6 +53,8 @@ export async function createProjectViaUI(page: Page, overrides: {
   name?: string
   genre?: string
   wordCount?: string
+  chapterMinWordCount?: string
+  chapterMaxWordCount?: string
   userInput?: string
 } = {}): Promise<string> {
   await goHome(page)
