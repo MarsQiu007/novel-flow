@@ -224,6 +224,27 @@ export function createDefaultRuntimeProfile(modelName = ''): AgentRuntimeProfile
   }
 }
 
+function cloneRuntimeProfile(profile: AgentRuntimeProfile): AgentRuntimeProfile {
+  return {
+    modelName: profile.modelName,
+    allowedSkills: [...profile.allowedSkills],
+    memoryProfile: { ...profile.memoryProfile },
+    styleProfile: {
+      ...profile.styleProfile,
+      tags: [...profile.styleProfile.tags],
+    },
+    verificationProfile: { ...profile.verificationProfile },
+    improvementProfile: { ...profile.improvementProfile },
+  }
+}
+
+function cloneModelConfig(config: ModelConfig): ModelConfig {
+  return configurableAgentTypes.reduce((result, agentType) => {
+    result[agentType] = cloneRuntimeProfile(config[agentType])
+    return result
+  }, {} as ModelConfig)
+}
+
 export function createDefaultModelConfig(): ModelConfig {
   return {
     OutlineAgent: createDefaultRuntimeProfile('qwen-long'),
@@ -244,7 +265,7 @@ export function createDefaultModelConfig(): ModelConfig {
 }
 
 export function normalizeRuntimeProfile(raw: unknown, fallback = createDefaultRuntimeProfile()): AgentRuntimeProfile {
-  const normalized = structuredClone(fallback)
+  const normalized = cloneRuntimeProfile(fallback)
 
   if (typeof raw === 'string') {
     normalized.modelName = raw
@@ -319,7 +340,7 @@ export function normalizeModelConfig(
   raw: unknown,
   fallback: ModelConfig = createDefaultModelConfig(),
 ): ModelConfig {
-  const normalized = structuredClone(fallback)
+  const normalized = cloneModelConfig(fallback)
 
   if (!raw || typeof raw !== 'object') {
     return normalized
