@@ -41,6 +41,32 @@ function createTestDatabase(): Database {
     )
   `);
 
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS agent_memories (
+      project_id INTEGER NOT NULL,
+      agent_type TEXT NOT NULL,
+      output_data TEXT NOT NULL,
+      updated_at INTEGER NOT NULL DEFAULT 0,
+      PRIMARY KEY (project_id, agent_type)
+    )
+  `);
+
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS agent_outputs (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      project_id INTEGER NOT NULL,
+      agent_type TEXT NOT NULL,
+      output_type TEXT NOT NULL,
+      output_data TEXT NOT NULL,
+      validation_result TEXT NOT NULL,
+      retry_count INTEGER NOT NULL DEFAULT 0,
+      quality_score INTEGER NOT NULL DEFAULT 0,
+      selected_model TEXT NOT NULL,
+      token_usage INTEGER NOT NULL DEFAULT 0,
+      generation_timestamp INTEGER NOT NULL DEFAULT 0
+    )
+  `);
+
   const modelsConfig = JSON.stringify({
     OutlineAgent: 'test-model',
     FactionDesignAgent: 'test-model',
@@ -386,6 +412,77 @@ describe('StepExecutor', () => {
       );
 
       expect(result.tokenUsage).toBe(0);
+    });
+
+    it('should emit completion metrics and reuse cache for equivalent inputs', async () => {
+      const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
+      StepExecutor.clearCache();
+
+      const mockProcess = {
+        stdout: {
+          on: vi.fn((event, callback) => {
+            if (event === 'data') {
+              callback(JSON.stringify({
+                result: { test: 'output' },
+                qualityScore: 82,
+                tokenUsage: 12,
+              }));
+            }
+          })
+        },
+        stderr: {
+          on: vi.fn()
+        },
+        on: vi.fn((event, callback) => {
+          if (event === 'close') {
+            callback(0);
+          }
+        }),
+        stdin: {
+          write: vi.fn(),
+          end: vi.fn()
+        }
+      };
+
+      (spawn as any).mockReturnValue(mockProcess);
+
+      const first = await executor.executeAgent(
+        WorkflowStep.OUTLINE_GENERATION,
+        {
+          userInput: 'Test',
+          projectId: 1,
+          nested: { beta: 2, alpha: 1 }
+        }
+      );
+
+      const second = await executor.executeAgent(
+        WorkflowStep.OUTLINE_GENERATION,
+        {
+          nested: { alpha: 1, beta: 2 },
+          projectId: 1,
+          userInput: 'Test'
+        }
+      );
+
+      expect(spawn).toHaveBeenCalledTimes(1);
+      expect(second).toEqual(first);
+      expect(logSpy).toHaveBeenCalledWith(
+        '[StepExecutor] Agent execution completed',
+        expect.objectContaining({
+          agentType: 'OutlineAgent',
+          step: WorkflowStep.OUTLINE_GENERATION,
+          cacheHit: false,
+          durationMs: expect.any(Number)
+        })
+      );
+      expect(logSpy).toHaveBeenCalledWith(
+        '[StepExecutor] Agent execution cache hit',
+        expect.objectContaining({
+          agentType: 'OutlineAgent',
+          step: WorkflowStep.OUTLINE_GENERATION,
+          cacheHit: true,
+        })
+      );
     });
   });
 });

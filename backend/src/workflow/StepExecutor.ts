@@ -6,11 +6,13 @@ import { WorkflowStep } from './types.js';
 import { AgentCallResult } from '../models/Workflow.js';
 import { Database } from 'bun:sqlite';
 import {
-  normalizeAgentModelConfig,
+  getNormalizedAgentModelConfig,
   type AgentStyleProfile,
   type AgentVerificationProfile,
 } from './agentModelConfig.js';
 import { createPythonStreamParser } from './pythonStreamProtocol.js';
+import { resolveAgentModelConfig } from './agentModelResolver.js';
+import { resolveAgentTimeoutMs } from './agentTimeout.js';
 
 const OBFUSCATION_PREFIX = 'obf:';
 
@@ -80,6 +82,37 @@ export function validateAgentRuntime(currentWorkingDirectory: string = process.c
   return { valid: true, runtime };
 }
 
+function stableSerialize(value: unknown): string {
+  if (value === null || typeof value !== 'object') {
+    return JSON.stringify(value)
+  }
+
+  if (Array.isArray(value)) {
+    return `[${value.map((item) => stableSerialize(item)).join(',')}]`
+  }
+
+  const record = value as Record<string, unknown>
+  const keys = Object.keys(record).sort()
+  return `{${keys.map((key) => `${JSON.stringify(key)}:${stableSerialize(record[key])}`).join(',')}}`
+}
+
+function hashString(value: string): string {
+  let hash = 2166136261
+  for (let index = 0; index < value.length; index++) {
+    hash ^= value.charCodeAt(index)
+    hash = Math.imul(hash, 16777619)
+  }
+  return (hash >>> 0).toString(16)
+}
+
+export function createAgentCacheKey(step: WorkflowStep, input: Record<string, unknown>): string {
+  return `${step}:${hashString(stableSerialize(input))}`
+}
+
+function logExecutionMetric(event: string, payload: Record<string, unknown>): void {
+  console.log(`[StepExecutor] ${event}`, payload)
+}
+
 export class StepExecutor {
   private db: Database;
   private static cache = new Map<string, any>();
@@ -129,13 +162,19 @@ export class StepExecutor {
 
   async executeAgent(step: WorkflowStep, input: Record<string, unknown>): Promise<AgentCallResult> {
     const agentType = this.getAgentType(step);
+    const startedAt = Date.now()
 
     // Create cache key from step and input
-    const cacheKey = `${step}:${JSON.stringify(input)}`;
+    const cacheKey = createAgentCacheKey(step, input);
 
     // Check cache for existing result
     if (StepExecutor.cache.has(cacheKey)) {
-      console.log(`[StepExecutor] Cache hit for step ${step}, agent ${agentType}`);
+      logExecutionMetric('Agent execution cache hit', {
+        agentType,
+        step,
+        cacheHit: true,
+        cacheKey,
+      })
       return StepExecutor.cache.get(cacheKey);
     }
 
@@ -181,7 +220,14 @@ export class StepExecutor {
 
       // Cache the result
       StepExecutor.cache.set(cacheKey, result);
-      console.log(`[StepExecutor] Cached result for step ${step}, agent ${agentType}`);
+      logExecutionMetric('Agent execution completed', {
+        agentType,
+        step,
+        cacheHit: false,
+        cacheKey,
+        durationMs: Date.now() - startedAt,
+        success: true,
+      })
 
       return result;
     } catch (error: unknown) {
@@ -297,70 +343,25 @@ export class StepExecutor {
     verificationProfile: AgentVerificationProfile;
     agentProfile: Record<string, unknown>;
   } {
-    // Get model name from global settings
-    const settingsRow = this.db.prepare('SELECT value FROM settings WHERE key = ?').get('models') as any;
-
-    let modelName = '';
-    if (settingsRow) {
-      try {
-        const modelsConfig = normalizeAgentModelConfig(JSON.parse(settingsRow.value));
-        modelName = modelsConfig[agentType as keyof typeof modelsConfig]?.modelName || '';
-      } catch (error) {
-        console.error('[StepExecutor] Error parsing models config:', error);
+    try {
+      return resolveAgentModelConfig(this.db, agentType)
+    } catch (error) {
+      if (error instanceof Error && error.message.startsWith('Model not configured for')) {
+        throw new Error(
+          `[StepExecutor] Model not configured for ${agentType}. ` +
+          `Please configure the model in Settings UI before starting workflow. ` +
+          `Missing field: ${agentType}`
+        )
       }
+
+      if (error instanceof Error && error.message.includes('not found in available_models table')) {
+        throw new Error(
+          `[StepExecutor] ${error.message} Please add the model configuration in Settings UI.`
+        )
+      }
+
+      throw error
     }
-
-    // Validate model name is configured
-    if (!modelName) {
-      throw new Error(
-        `[StepExecutor] Model not configured for ${agentType}. ` +
-        `Please configure the model in Settings UI before starting workflow. ` +
-        `Missing field: ${agentType}`
-      );
-    }
-
-    // Get full model configuration from available_models table
-    const modelRow = this.db.prepare(`
-      SELECT
-        id,
-        model_name,
-        api_endpoint,
-        api_key_ref,
-        max_context_tokens
-      FROM available_models
-      WHERE model_name = ?
-      LIMIT 1
-    `).get(modelName) as any;
-
-    const runtimeProfile = normalizeAgentModelConfig(JSON.parse(settingsRow?.value || '{}'))[agentType as keyof ReturnType<typeof normalizeAgentModelConfig>];
-
-    if (modelRow) {
-      return {
-        modelId: modelRow.id,
-        modelName: modelRow.model_name,
-        apiEndpoint: modelRow.api_endpoint,
-        apiKey: deobfuscateApiKey(modelRow.api_key_ref),
-        maxTokens: modelRow.max_context_tokens,
-        allowedSkills: runtimeProfile?.allowedSkills || [],
-        styleProfile: runtimeProfile?.styleProfile || {},
-        verificationProfile: runtimeProfile?.verificationProfile || {},
-        agentProfile: {
-          name: agentType,
-          preferredModel: modelRow.model_name,
-          skills: runtimeProfile?.allowedSkills || [],
-          memoryProfile: runtimeProfile?.memoryProfile || {},
-          styleProfile: runtimeProfile?.styleProfile || {},
-          verificationProfile: runtimeProfile?.verificationProfile || {},
-          improvementProfile: runtimeProfile?.improvementProfile || {},
-        }
-      };
-    }
-
-    // Model not found in database
-    throw new Error(
-      `[StepExecutor] Model '${modelName}' not found in available_models table. ` +
-      `Please add the model configuration in Settings UI.`
-    );
   }
 
   private getMemorySnapshot(projectId: number, agentType: string): Record<string, unknown> {
@@ -440,7 +441,7 @@ export class StepExecutor {
 
   private async callPythonAgent(scriptPath: string, input: Record<string, unknown>): Promise<any> {
     return new Promise((resolve, reject) => {
-      const timeoutMs = parseInt(process.env.AGENT_TIMEOUT_MS || '120000', 10);
+      const timeoutMs = resolveAgentTimeoutMs();
 
       const runtime = resolveAgentRuntime();
 

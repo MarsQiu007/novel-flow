@@ -53,6 +53,8 @@ export interface AgentRuntimeProfile {
 
 export type AgentModelConfig = Record<ConfigurableAgentType, AgentRuntimeProfile>
 
+const normalizedConfigCache = new Map<string, AgentModelConfig>()
+
 const LEGACY_MODEL_GROUPS: Record<string, ConfigurableAgentType[]> = {
   outlineModel: ['OutlineAgent'],
   characterModel: ['CharacterAgent', 'CharacterRefreshAgent'],
@@ -146,6 +148,31 @@ export function normalizeAgentModelConfig(raw: unknown): AgentModelConfig {
   }
 
   return normalized
+}
+
+export function getNormalizedAgentModelConfig(raw: string | null | undefined): AgentModelConfig {
+  const cacheKey = raw ?? ''
+  const cached = normalizedConfigCache.get(cacheKey)
+  if (cached) {
+    return cached
+  }
+
+  let parsed: unknown = {}
+  if (raw) {
+    try {
+      parsed = JSON.parse(raw)
+    } catch {
+      parsed = {}
+    }
+  }
+
+  const normalized = normalizeAgentModelConfig(parsed)
+  normalizedConfigCache.set(cacheKey, normalized)
+  return normalized
+}
+
+export function clearNormalizedAgentModelConfigCache(): void {
+  normalizedConfigCache.clear()
 }
 
 export function normalizeRuntimeProfile(raw: unknown): AgentRuntimeProfile {

@@ -4,11 +4,12 @@ import { Database } from 'bun:sqlite'
 import type { WorkflowNodeId, WorkflowNodeDefinition } from './runtime.js'
 import type { AgentCallResult } from '../models/Workflow.js'
 import {
-  normalizeAgentModelConfig,
   type AgentStyleProfile,
   type AgentVerificationProfile,
 } from './agentModelConfig.js'
 import { createPythonStreamParser, type PythonStreamChunkEvent } from './pythonStreamProtocol.js'
+import { resolveAgentModelConfig } from './agentModelResolver.js'
+import { resolveAgentTimeoutMs } from './agentTimeout.js'
 
 type PythonAgentResponse = {
   success: boolean
@@ -136,52 +137,7 @@ export class AgentGateway {
     verificationProfile: AgentVerificationProfile;
     agentProfile: Record<string, unknown>;
   } {
-    const settingsRow = this.db.prepare('SELECT value FROM settings WHERE key = ?').get('models') as any
-
-    let modelName = ''
-    if (settingsRow) {
-      try {
-        const modelsConfig = normalizeAgentModelConfig(JSON.parse(settingsRow.value))
-        modelName = modelsConfig[agentType as keyof typeof modelsConfig]?.modelName || ''
-      } catch {
-        modelName = ''
-      }
-    }
-
-    if (!modelName) {
-      throw new Error(`Model not configured for ${agentType}. Missing field: ${agentType}`)
-    }
-
-    const modelRow = this.db.prepare(`
-      SELECT id, model_name, api_endpoint, api_key_ref, max_context_tokens
-      FROM available_models WHERE model_name = ? LIMIT 1
-    `).get(modelName) as any
-
-    if (!modelRow) {
-      throw new Error(`Model '${modelName}' not found in available_models table.`)
-    }
-
-    const runtimeProfile = normalizeAgentModelConfig(JSON.parse(settingsRow?.value || '{}'))[agentType as keyof ReturnType<typeof normalizeAgentModelConfig>]
-
-    return {
-      modelId: modelRow.id,
-      modelName: modelRow.model_name,
-      apiEndpoint: modelRow.api_endpoint,
-      apiKey: deobfuscateApiKey(modelRow.api_key_ref),
-      maxTokens: modelRow.max_context_tokens,
-      allowedSkills: runtimeProfile?.allowedSkills || [],
-      styleProfile: runtimeProfile?.styleProfile || {},
-      verificationProfile: runtimeProfile?.verificationProfile || {},
-      agentProfile: {
-        name: agentType,
-        preferredModel: modelRow.model_name,
-        skills: runtimeProfile?.allowedSkills || [],
-        memoryProfile: runtimeProfile?.memoryProfile || {},
-        styleProfile: runtimeProfile?.styleProfile || {},
-        verificationProfile: runtimeProfile?.verificationProfile || {},
-        improvementProfile: runtimeProfile?.improvementProfile || {},
-      },
-    }
+    return resolveAgentModelConfig(this.db, agentType)
   }
 
   private getMemorySnapshot(projectId: number, agentType: string): Record<string, unknown> {
@@ -209,7 +165,7 @@ export class AgentGateway {
 
   private async callPythonAgent(scriptPath: string, input: Record<string, unknown>): Promise<PythonAgentResponse> {
     return new Promise((resolve, reject) => {
-      const timeoutMs = parseInt(process.env.AGENT_TIMEOUT_MS || '120000', 10)
+      const timeoutMs = resolveAgentTimeoutMs()
       const projectRoot = process.cwd().replace('/backend', '')
       const pythonCmd = resolvePythonCommand(projectRoot)
       const env = {

@@ -16,6 +16,9 @@ from memory import (
 )
 
 
+DEFAULT_AGENT_LLM_TIMEOUT_SECONDS = 20 * 60
+
+
 def sanitize_proxy_environment() -> None:
     """清理会导致 httpx / ChatOpenAI 校验失败的代理变量。"""
     proxy_keys = (
@@ -360,7 +363,9 @@ class BaseAgent(ABC):
         default_output_tokens = int(os.getenv("AGENT_MAX_OUTPUT_TOKENS", "8192"))
         llm_max_tokens = max_tokens or min(model_max_tokens, default_output_tokens)
         llm_timeout = request_timeout or int(
-            os.getenv("AGENT_LLM_TIMEOUT_SECONDS", "100")
+            os.getenv(
+                "AGENT_LLM_TIMEOUT_SECONDS", str(DEFAULT_AGENT_LLM_TIMEOUT_SECONDS)
+            )
         )
 
         extra_body = dict(config.get("extra_body") or {})
