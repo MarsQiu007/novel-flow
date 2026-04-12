@@ -21,7 +21,9 @@ export interface ResolvedAgentModelConfig {
 export function resolveAgentModelConfig(db: Database, agentType: string): ResolvedAgentModelConfig {
   const settingsRow = db.prepare('SELECT value FROM settings WHERE key = ?').get('models') as { value?: string } | null
   const modelsConfig = getNormalizedAgentModelConfig(settingsRow?.value)
+  const fallbackAgentType = agentType === 'ChapterStateExtractor' ? 'ChapterOutlineAgent' : agentType
   const runtimeProfile = modelsConfig[agentType as keyof typeof modelsConfig]
+    ?? modelsConfig[fallbackAgentType as keyof typeof modelsConfig]
   const modelName = runtimeProfile?.modelName || ''
 
   if (!modelName) {

@@ -17,6 +17,12 @@ async def test_execute_agent_outputs_token_usage_from_agent_result(monkeypatch):
         def set_stream_callback(self, callback):
             self.stream_callback = callback
 
+        def set_runtime_context(self, **kwargs):
+            self.runtime_context = kwargs
+
+        def build_execution_metadata(self):
+            return {}
+
         async def execute(self, input_data):
             return AgentOutput(
                 success=True,

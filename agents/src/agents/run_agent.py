@@ -47,6 +47,7 @@ from agents.outline_agent import OutlineAgent
 from agents.character_agent import CharacterAgent
 from agents.volume_outline_agent import VolumeOutlineAgent
 from agents.chapter_outline_agent import ChapterOutlineAgent
+from agents.chapter_state_extractor import ChapterStateExtractor
 from agents.content_generation_agent import ContentGenerationAgent
 from agents.faction_design_agent import FactionDesignAgent
 from agents.world_refresh_agent import WorldRefreshAgent
@@ -66,6 +67,7 @@ def get_agent(agent_type: str):
         "CharacterAgent": CharacterAgent,
         "VolumeOutlineAgent": VolumeOutlineAgent,
         "ChapterOutlineAgent": ChapterOutlineAgent,
+        "ChapterStateExtractor": ChapterStateExtractor,
         "ContentGenerationAgent": ContentGenerationAgent,
         "WorldRefreshAgent": WorldRefreshAgent,
         "CharacterRefreshAgent": CharacterRefreshAgent,

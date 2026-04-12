@@ -7,6 +7,7 @@ from .content_generation_agent import ContentGenerationAgent
 from .quality_supervisor_agent import QualitySupervisorAgent
 from .volume_outline_agent import VolumeOutlineAgent
 from .chapter_outline_agent import ChapterOutlineAgent
+from .chapter_state_extractor import ChapterStateExtractor
 from .plot_optimization_agent import PlotOptimizationAgent
 from .style_consistency_agent import StyleConsistencyAgent
 from .character_consistency_agent import CharacterConsistencyAgent
@@ -21,6 +22,7 @@ __all__ = [
     "QualitySupervisorAgent",
     "VolumeOutlineAgent",
     "ChapterOutlineAgent",
+    "ChapterStateExtractor",
     "PlotOptimizationAgent",
     "StyleConsistencyAgent",
     "CharacterConsistencyAgent",

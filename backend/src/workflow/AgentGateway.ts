@@ -88,6 +88,14 @@ export class AgentGateway {
 
   async execute(nodeId: WorkflowNodeId, input: Record<string, unknown>): Promise<AgentCallResult> {
     const agentType = this.getAgentName(nodeId)
+    return this.executeAgentType(agentType, {
+      ...input,
+      nodeId,
+      streamType: nodeId === 'H' ? 'chapter_content' : 'agent_output',
+    })
+  }
+
+  async executeAgentType(agentType: string, input: Record<string, unknown>): Promise<AgentCallResult> {
     const agentScript = this.getAgentScriptPath()
     const modelConfig = this.getModelConfigForAgent(agentType)
     const memorySnapshot = this.getMemorySnapshot(Number(input.projectId), agentType)
@@ -95,7 +103,6 @@ export class AgentGateway {
     const response = await this.callPythonAgent(agentScript, {
       ...input,
       agentType,
-      nodeId,
       modelConfig,
       agentProfile: modelConfig.agentProfile,
       allowedSkills: modelConfig.allowedSkills,
@@ -103,7 +110,7 @@ export class AgentGateway {
       verificationProfile: modelConfig.verificationProfile,
       memorySnapshot,
       streamMeta: {
-        streamType: nodeId === 'H' ? 'chapter_content' : 'agent_output',
+        streamType: input.streamType ?? 'agent_output',
         projectId: input.projectId,
         chapterId: input.chapterId,
         volumeNumber: input.volumeNumber,
