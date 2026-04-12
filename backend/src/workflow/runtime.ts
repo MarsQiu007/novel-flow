@@ -136,6 +136,12 @@ export interface WorkflowStatusPayload {
   currentStep: number
   status: 'pending' | 'running' | 'paused' | 'failed' | 'completed' | 'rollback'
   progress: number
+  currentVolumeNumber?: number
+  currentChapterNumber?: number
+  currentVolumeChapterTarget?: number
+  totalVolumes?: number
+  totalChaptersGenerated?: number
+  totalChaptersTarget?: number
   reason?: string
   checkpointId?: number | null
   rollbackTarget?: WorkflowNodeId

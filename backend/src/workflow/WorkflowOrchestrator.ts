@@ -24,6 +24,11 @@ import {
   clampChapterWordCount,
   resolveChapterWordCountRange,
 } from './chapterWordCount.js'
+import {
+  normalizeChapterRecords,
+  summarizePreviousChapterText,
+} from './chapterNormalization.js'
+import { evaluateRecentChapterSimilarity } from './chapterSimilarity.js'
 
 type WorkflowRunResult = {
   success: boolean
@@ -31,6 +36,12 @@ type WorkflowRunResult = {
 }
 
 export class WorkflowOrchestrator {
+  private static readonly MIN_CHAPTERS_PER_VOLUME = 3
+  private static readonly CHAPTER_TEXT_SIMILARITY_THRESHOLD = 0.58
+  private static readonly CHAPTER_GOAL_CARD_SIMILARITY_THRESHOLD = 0.72
+  private static readonly CHAPTER_OPENING_SIMILARITY_THRESHOLD = 0.4
+  private static readonly CHAPTER_WORD_COUNT_TOLERANCE = 0
+  private static readonly RECENT_CHAPTER_SIMILARITY_LIMIT = 3
   private static readonly runningProjectIds = new Set<number>()
   private readonly broadcaster: WorkflowBroadcaster
   private readonly agentGateway: AgentGateway
@@ -48,6 +59,29 @@ export class WorkflowOrchestrator {
     this.artifactRepository = new WorkflowArtifactRepository(db)
   }
 
+  private async extractChapterState(stepInput: Record<string, unknown>, output: unknown): Promise<Record<string, unknown> | null> {
+    const payload = this.asRecord(output)
+    const chapterText = typeof payload?.chapter_text === 'string' ? payload.chapter_text : null
+    if (!chapterText) {
+      return null
+    }
+
+    const extractionResult = await this.agentGateway.executeAgentType('ChapterStateExtractor', {
+      projectId: stepInput.projectId,
+      chapterId: stepInput.chapterId,
+      volumeNumber: stepInput.volumeNumber,
+      chapterNumber: stepInput.chapterNumber,
+      chapterText,
+      chapter_text: chapterText,
+    })
+
+    if (!extractionResult.success) {
+      return null
+    }
+
+    return this.asRecord(extractionResult.output)
+  }
+
   start(input: CreateNovelInput): WorkflowRunResult {
     const existingInstance = this.instanceRepository.getInstanceByProjectId(input.projectId)
     if (existingInstance) {
@@ -61,6 +95,8 @@ export class WorkflowOrchestrator {
     const chapterWordCountRange = resolveChapterWordCountRange(input)
     const definition = this.definitionRepository.getActiveDefinition()
     this.instanceRepository.ensureTables()
+    const initialVolumeCount = this.resolveInitialVolumeCount(input.targetWordCount, input.chapterCount)
+    const initialChaptersPerVolume = Math.max(1, Math.ceil(input.chapterCount / initialVolumeCount))
     const workflowContext: WorkflowRuntimeContext = {
       initialInput: {
         projectId: input.projectId,
@@ -72,13 +108,13 @@ export class WorkflowOrchestrator {
         chapterWordCountMax: chapterWordCountRange.max,
         outputDirectory: input.outputDirectory,
       },
-      totalVolumes: Math.max(1, Math.ceil(input.targetWordCount / 300000)),
-      chaptersPerVolume: Math.max(1, Math.ceil(input.chapterCount / Math.max(1, Math.ceil(input.targetWordCount / 300000)))),
+      totalVolumes: initialVolumeCount,
+      chaptersPerVolume: initialChaptersPerVolume,
       totalChaptersTarget: input.chapterCount,
       totalChaptersGenerated: 0,
       currentVolumeNumber: 1,
       currentChapterNumber: 1,
-      currentVolumeChapterTarget: Math.max(1, Math.ceil(input.chapterCount / Math.max(1, Math.ceil(input.targetWordCount / 300000)))),
+      currentVolumeChapterTarget: initialChaptersPerVolume,
     }
     const instance = this.instanceRepository.createInstance(input.projectId, definition.id, definition.version, definition.entryNodeId, workflowContext)
     this.instanceRepository.updateProjectStatus(input.projectId, 'in_progress')
@@ -214,7 +250,7 @@ export class WorkflowOrchestrator {
       }
 
       const judgeDecision: JudgeDecision = node.judgeEnabled
-        ? this.judgeGateway.evaluate(currentNodeId, agentResult.output, node.rollbackTargets)
+        ? this.evaluateNodeDecision(instance, currentNodeId, agentResult.output, node.rollbackTargets)
         : this.createPassDecision('节点无需审核')
 
       await this.persistRun(instance, currentNodeId, stepInput, agentResult.output, judgeDecision)
@@ -249,18 +285,33 @@ export class WorkflowOrchestrator {
     }
 
     if (judgeDecision.decision === 'pass') {
-      await this.persistArtifacts(input, instance, currentNodeId, output)
+      let finalOutput = output
+      if (currentNodeId === 'D') {
+        finalOutput = this.normalizeVolumePlanOutput(output, input)
+      }
+      if (currentNodeId === 'H') {
+        const extractedState = await this.extractChapterState(stepInput, output)
+        if (extractedState) {
+          const outputRecord = this.asRecord(output) ?? {}
+          finalOutput = {
+            ...outputRecord,
+            chapter_state: extractedState.chapter_state ?? extractedState.chapterState ?? extractedState,
+          }
+        }
+      }
+
+      await this.persistArtifacts(input, instance, currentNodeId, finalOutput)
 
       const checkpoint = this.instanceRepository.createCheckpoint(instance.id, {
         nodeId: currentNodeId,
         stable: true,
-        artifact: output,
+        artifact: finalOutput,
         inputSnapshot: stepInput,
         contextSnapshot: this.buildContextSnapshot(currentNodeId, input, instance),
         createdAt: Date.now()
       })
 
-      const nextContext = this.advanceWorkflowContext(instance, currentNodeId)
+      const nextContext = this.advanceWorkflowContext(instance, currentNodeId, finalOutput)
       const nextNodeId = this.getNextNode(definition, currentNodeId, nextContext)
       const updatedStatus = this.isWorkflowCompleted(definition, currentNodeId, nextContext)
         ? 'completed'
@@ -363,6 +414,182 @@ export class WorkflowOrchestrator {
     `).run(instanceId, 'node_completed', JSON.stringify({ nodeId, judgeDecision, checkpointId }), Date.now())
   }
 
+  private evaluateNodeDecision(
+    instance: WorkflowInstance,
+    nodeId: WorkflowNodeId,
+    output: unknown,
+    allowedRollbackTargets: WorkflowNodeId[],
+  ): JudgeDecision {
+    const baseDecision = this.judgeGateway.evaluate(nodeId, output, allowedRollbackTargets)
+    if (nodeId !== 'H') {
+      return baseDecision
+    }
+
+    const retryDecisions = [
+      this.evaluateChapterWordCountDecision(instance.workflowContext, output),
+      this.evaluateChapterSimilarityDecision(instance.projectId, instance.workflowContext, output),
+    ].filter((decision): decision is JudgeDecision => decision !== null)
+
+    if (retryDecisions.length === 0) {
+      return baseDecision
+    }
+
+    const [firstRetryDecision, ...remainingRetryDecisions] = retryDecisions
+    const mergedRetryDecision = remainingRetryDecisions.reduce<JudgeDecision>((acc, decision) => ({
+      decision: 'retry',
+      reason: [acc.reason, decision.reason].filter(Boolean).join('；'),
+      issues: [...(acc.issues ?? []), ...(decision.issues ?? [])],
+      revisionNotes: [acc.revisionNotes, decision.revisionNotes].filter(Boolean).join(' '),
+    }), firstRetryDecision)
+
+    if (baseDecision.decision === 'pass') {
+      return mergedRetryDecision
+    }
+
+    return {
+      ...baseDecision,
+      issues: [...(baseDecision.issues ?? []), ...(mergedRetryDecision.issues ?? [])],
+      reason: `${baseDecision.reason}；${mergedRetryDecision.reason}`,
+    }
+  }
+
+  private evaluateChapterWordCountDecision(
+    workflowContext: WorkflowRuntimeContext,
+    output: unknown,
+  ): JudgeDecision | null {
+    const payload = this.asRecord(output)
+    const text = typeof payload?.chapter_text === 'string' ? payload.chapter_text : ''
+    const generatedWordCount = Number(payload?.word_count || payload?.wordCount || this.countGeneratedWords(text))
+    const minWordCount = workflowContext.initialInput.chapterWordCountMin
+    const maxWordCount = workflowContext.initialInput.chapterWordCountMax
+
+    if (!Number.isFinite(generatedWordCount) || generatedWordCount <= 0) {
+      return {
+        decision: 'retry',
+        reason: '正文未生成有效字数，需要重新生成',
+        issues: ['chapter_word_count_missing'],
+        revisionNotes: '请输出完整正文，并确保正文内容不是空文本。',
+      }
+    }
+
+    if (typeof minWordCount === 'number' && generatedWordCount < minWordCount - WorkflowOrchestrator.CHAPTER_WORD_COUNT_TOLERANCE) {
+      return {
+        decision: 'retry',
+        reason: `正文长度不足（${generatedWordCount}/${minWordCount}）`,
+        issues: [`chapter_word_count_too_short:${generatedWordCount}`],
+        revisionNotes: `请扩展场景、冲突推进和结果展开，至少达到 ${minWordCount} 字。`,
+      }
+    }
+
+    if (typeof maxWordCount === 'number' && generatedWordCount > maxWordCount + WorkflowOrchestrator.CHAPTER_WORD_COUNT_TOLERANCE) {
+      return {
+        decision: 'retry',
+        reason: `正文长度超出上限（${generatedWordCount}/${maxWordCount}）`,
+        issues: [`chapter_word_count_too_long:${generatedWordCount}`],
+        revisionNotes: `请压缩冗余描写，确保正文不超过 ${maxWordCount} 字。`,
+      }
+    }
+
+    return null
+  }
+
+  private evaluateChapterSimilarityDecision(
+    projectId: number,
+    workflowContext: WorkflowRuntimeContext,
+    output: unknown,
+  ): JudgeDecision | null {
+    const payload = this.asRecord(output)
+    const chapterText = typeof payload?.chapter_text === 'string' ? payload.chapter_text.trim() : ''
+    if (!chapterText) {
+      return null
+    }
+
+    const currentGoalCard = this.instanceRepository.db.prepare(`
+      SELECT c.summary, c.key_events_json
+      FROM chapters c
+      JOIN volumes v ON v.id = c.volume_id
+      WHERE v.project_id = ? AND v.volume_number = ? AND c.chapter_number = ?
+      LIMIT 1
+    `).get(
+      projectId,
+      workflowContext.currentVolumeNumber,
+      workflowContext.currentChapterNumber,
+    ) as { summary: string | null; key_events_json: string | null } | undefined
+
+    const recentRows = this.instanceRepository.db.prepare(`
+      SELECT cc.chapter_text, c.summary, c.key_events_json
+      FROM chapter_contents cc
+      JOIN chapters c ON c.id = cc.chapter_id
+      JOIN volumes v ON v.id = c.volume_id
+      WHERE v.project_id = ?
+        AND (v.volume_number < ? OR (v.volume_number = ? AND c.chapter_number < ?))
+      ORDER BY v.volume_number DESC, c.chapter_number DESC, cc.id DESC
+      LIMIT ${WorkflowOrchestrator.RECENT_CHAPTER_SIMILARITY_LIMIT}
+    `).all(
+      projectId,
+      workflowContext.currentVolumeNumber,
+      workflowContext.currentVolumeNumber,
+      workflowContext.currentChapterNumber,
+    ) as Array<{ chapter_text: string; summary: string | null; key_events_json: string | null }>
+
+    if (recentRows.length === 0) {
+      return null
+    }
+
+    const textSimilarity = evaluateRecentChapterSimilarity(chapterText, recentRows.map((row) => row.chapter_text))
+    const openingSimilarity = evaluateRecentChapterSimilarity(
+      this.extractChapterOpening(chapterText),
+      recentRows.map((row) => this.extractChapterOpening(row.chapter_text)),
+    )
+    const currentGoalCardText = this.buildGoalCardText(currentGoalCard?.summary ?? null, currentGoalCard?.key_events_json ?? null)
+    const goalCardReferences = recentRows
+      .map((row) => this.buildGoalCardText(row.summary, row.key_events_json))
+      .filter((value): value is string => value.length > 0)
+    const goalCardSimilarity = currentGoalCardText && goalCardReferences.length > 0
+      ? evaluateRecentChapterSimilarity(currentGoalCardText, goalCardReferences)
+      : null
+
+    const textTooSimilar = textSimilarity.maxSimilarity >= WorkflowOrchestrator.CHAPTER_TEXT_SIMILARITY_THRESHOLD
+    const openingTooSimilar = openingSimilarity.maxSimilarity >= WorkflowOrchestrator.CHAPTER_OPENING_SIMILARITY_THRESHOLD
+    const goalCardTooSimilar = (goalCardSimilarity?.maxSimilarity ?? 0) >= WorkflowOrchestrator.CHAPTER_GOAL_CARD_SIMILARITY_THRESHOLD
+
+    if (!textTooSimilar && !goalCardTooSimilar && !openingTooSimilar) {
+      return null
+    }
+
+    const issues: string[] = []
+    const reasons: string[] = []
+    const revisionNotes: string[] = []
+
+    if (textTooSimilar) {
+      const percent = Math.round(textSimilarity.maxSimilarity * 100)
+      issues.push(`chapter_similarity_too_high:${percent}`)
+      reasons.push(`正文与最近章节相似度过高（${percent}%）`)
+      revisionNotes.push('请改写本章的场景切入、冲突推进方式和表达措辞，避免重复最近章节。')
+    }
+
+    if (openingTooSimilar) {
+      const percent = Math.round(openingSimilarity.maxSimilarity * 100)
+      issues.push(`chapter_opening_similarity_too_high:${percent}`)
+      reasons.push(`章节开篇与最近章节过于接近（${percent}%）`)
+      revisionNotes.push('请更换本章开场策略，禁止沿用最近章节的首段节奏、镜头语言和起手句式。')
+    }
+
+    if (goalCardTooSimilar) {
+      const percent = Math.round((goalCardSimilarity?.maxSimilarity ?? 0) * 100)
+      issues.push(`chapter_goal_card_similarity_too_high:${percent}`)
+      reasons.push(`章节目标卡与最近章节重复度过高（${percent}%）`)
+      revisionNotes.push('请调整本章摘要与关键事件，避免和最近章节重复同一种推进目标或事件组合。')
+    }
+
+    return {
+      decision: 'retry',
+      reason: `${reasons.join('；')}，需要重写以拉开差异`,
+      issues,
+      revisionNotes: revisionNotes.join(' '),
+    }
+  }
+
   private async persistArtifacts(
     input: CreateNovelInput,
     instance: WorkflowInstance,
@@ -394,16 +621,22 @@ export class WorkflowOrchestrator {
     }
 
     if (nodeId === 'E') {
-      const volumeNumber = Math.max(1, instance.workflowContext.currentVolumeNumber - 1)
+      const volumeNumber = Math.max(1, instance.workflowContext.currentVolumeNumber)
       this.artifactRepository.replaceChapters(input.projectId, volumeNumber, payload, chapterWordCountRange)
       return
     }
 
     if (nodeId === 'H') {
-      const volumeNumber = Math.max(1, instance.workflowContext.currentVolumeNumber - 1)
+      const volumeNumber = Math.max(1, instance.workflowContext.currentVolumeNumber)
       const chapterNumber = Math.max(1, instance.workflowContext.currentChapterNumber)
       const chapterId = this.getChapterId(input.projectId, volumeNumber, chapterNumber)
       this.artifactRepository.saveChapterContent(
+        input.projectId,
+        volumeNumber,
+        chapterNumber,
+        payload,
+      )
+      this.artifactRepository.saveChapterState(
         input.projectId,
         volumeNumber,
         chapterNumber,
@@ -460,6 +693,12 @@ export class WorkflowOrchestrator {
       currentStep: this.calculateStep(nodeId),
       status,
       progress,
+      currentVolumeNumber: instance.workflowContext.currentVolumeNumber,
+      currentChapterNumber: instance.workflowContext.currentChapterNumber,
+      currentVolumeChapterTarget: instance.workflowContext.currentVolumeChapterTarget,
+      totalVolumes: instance.workflowContext.totalVolumes,
+      totalChaptersGenerated: instance.workflowContext.totalChaptersGenerated,
+      totalChaptersTarget: instance.workflowContext.totalChaptersTarget,
       reason,
       checkpointId: checkpointId ?? instance.currentCheckpointId,
       rollbackTarget,
@@ -508,11 +747,21 @@ export class WorkflowOrchestrator {
     }
 
     if (nodeId === 'E') {
-      const volumeNumber = Math.max(1, instance.workflowContext.currentVolumeNumber - 1)
+      const volumeNumber = Math.max(1, instance.workflowContext.currentVolumeNumber)
       const selectedVolume = this.getVolumeForNumber(volumeArtifact?.volumes, volumeNumber)
+      const remainingChapters = Math.max(
+        1,
+        instance.workflowContext.totalChaptersTarget - instance.workflowContext.totalChaptersGenerated,
+      )
+      const plannedChapterTarget = Math.max(
+        1,
+        Math.min(instance.workflowContext.chaptersPerVolume, remainingChapters),
+      )
       base.volumeNumber = volumeNumber
       base.wordCount = selectedVolume?.word_count ?? Math.ceil(input.targetWordCount / Math.max(1, instance.workflowContext.totalVolumes))
       base.volumeOutline = selectedVolume ?? volumeArtifact?.volumes?.[0] ?? volumeArtifact ?? null
+      base.chapterCount = plannedChapterTarget
+      base.remainingChapterCount = remainingChapters
     }
 
     if (nodeId === 'E' || nodeId === 'F' || nodeId === 'G' || nodeId === 'H') {
@@ -523,6 +772,7 @@ export class WorkflowOrchestrator {
     }
 
     if (nodeId === 'H') {
+      const volumeNumber = Math.max(1, instance.workflowContext.currentVolumeNumber)
       const chapterNumber = Math.max(1, instance.workflowContext.currentChapterNumber)
       const selectedChapter = this.getChapterForNumber(chapterArtifact?.chapters, chapterNumber)
       const averageChapterTarget = clampChapterWordCount(
@@ -532,17 +782,27 @@ export class WorkflowOrchestrator {
       const requestedChapterTarget = typeof selectedChapter?.word_count === 'number'
         ? clampChapterWordCount(selectedChapter.word_count, chapterWordCountRange)
         : averageChapterTarget
+      const recentOpeningExamples = this.getRecentChapterOpenings(input.projectId, volumeNumber, chapterNumber)
       base.chapterOutline = this.formatChapterOutline(selectedChapter)
       base.targetWordCount = requestedChapterTarget
       base.chapterWordCountMin = chapterWordCountRange.min
       base.chapterWordCountMax = chapterWordCountRange.max
+      base.openingStyle = typeof selectedChapter?.opening_style === 'string'
+        ? selectedChapter.opening_style
+        : this.resolveOpeningStyleFallback(chapterNumber)
+      base.recentOpenings = recentOpeningExamples
       base.characters = this.collectCharacters(characterArtifact)
       base.worldSetting = typeof outlineArtifact?.world_setting === 'string' ? outlineArtifact.world_setting : ''
+      base.volumeNumber = volumeNumber
+      base.chapterNumber = chapterNumber
 
       const previousChapterCheckpoint = this.instanceRepository.getLatestStableCheckpointForNode(instance.id, 'H')
       const previousChapterArtifact = this.asRecord(previousChapterCheckpoint?.artifact)
       if (typeof previousChapterArtifact?.chapter_text === 'string') {
-        base.previousContext = previousChapterArtifact.chapter_text.slice(-1200)
+        base.previousContext = summarizePreviousChapterText(previousChapterArtifact.chapter_text)
+      }
+      if (previousChapterArtifact?.chapter_state && typeof previousChapterArtifact.chapter_state === 'object') {
+        base.previousChapterState = previousChapterArtifact.chapter_state
       }
     }
 
@@ -681,10 +941,11 @@ export class WorkflowOrchestrator {
   }
 
   private getChapterForNumber(chapters: unknown, chapterNumber: number): Record<string, any> | null {
-    if (!Array.isArray(chapters)) return null
-    const exact = chapters.find((item) => this.asRecord(item)?.chapter_number === chapterNumber)
+    const normalizedChapters = normalizeChapterRecords(chapters)
+    if (normalizedChapters.length === 0) return null
+    const exact = normalizedChapters.find((item) => this.asRecord(item)?.chapter_number === chapterNumber)
     if (exact) return this.asRecord(exact)
-    return this.asRecord(chapters[chapterNumber - 1])
+    return this.asRecord(normalizedChapters[chapterNumber - 1])
   }
 
   private formatChapterOutline(chapter: Record<string, any> | null): string {
@@ -694,8 +955,108 @@ export class WorkflowOrchestrator {
     const summary = typeof chapter.summary === 'string' ? chapter.summary : '待补充摘要'
     const events = Array.isArray(chapter.key_events) ? chapter.key_events.join('；') : '待补充关键事件'
     const wordCount = typeof chapter.word_count === 'number' ? chapter.word_count : '待定'
+    const openingStyle = typeof chapter.opening_style === 'string' ? chapter.opening_style : this.resolveOpeningStyleFallback(Number(chapter.chapter_number || 1))
 
-    return `标题：${title}\n摘要：${summary}\n关键事件：${events}\n建议字数：${wordCount}`
+    return `标题：${title}\n摘要：${summary}\n关键事件：${events}\n开篇策略：${openingStyle}\n建议字数：${wordCount}`
+  }
+
+  private buildGoalCardText(summary: string | null, keyEventsJson: string | null): string {
+    const normalizedSummary = typeof summary === 'string' ? summary.trim() : ''
+    const keyEvents = this.parseKeyEventsJson(keyEventsJson)
+
+    return [
+      normalizedSummary ? `摘要：${normalizedSummary}` : '',
+      keyEvents.length > 0 ? `关键事件：${keyEvents.join('；')}` : '',
+    ].filter(Boolean).join('\n')
+  }
+
+  private resolveInitialVolumeCount(targetWordCount: number, chapterCount: number): number {
+    const heuristicVolumeCount = Math.max(1, Math.ceil(targetWordCount / 300000))
+    const chapterBoundedVolumeCount = Math.max(1, Math.floor(chapterCount / WorkflowOrchestrator.MIN_CHAPTERS_PER_VOLUME))
+    return Math.min(heuristicVolumeCount, chapterBoundedVolumeCount || 1)
+  }
+
+  private normalizeVolumePlanOutput(output: unknown, input: CreateNovelInput): unknown {
+    const payload = this.asRecord(output)
+    if (!payload) {
+      return output
+    }
+
+    const allowedVolumeCount = this.resolveInitialVolumeCount(input.targetWordCount, input.chapterCount)
+    const rawVolumes = Array.isArray(payload.volumes) ? payload.volumes : []
+    const normalizedVolumes = (rawVolumes.length > 0 ? rawVolumes : [payload])
+      .slice(0, allowedVolumeCount)
+      .map((item, index) => {
+        const record = this.asRecord(item) ?? {}
+        return {
+          ...record,
+          volume_number: index + 1,
+          title: record.title || record.name || `第${index + 1}卷`,
+        }
+      })
+
+    return {
+      ...payload,
+      volume_count: normalizedVolumes.length,
+      volumes: normalizedVolumes,
+      total_word_count: input.targetWordCount,
+    }
+  }
+
+  private countGeneratedWords(text: string): number {
+    const chineseChars = (text.match(/[\u4e00-\u9fff]/g) || []).length
+    const englishWords = (text.match(/[a-zA-Z]+/g) || []).length
+    return chineseChars + englishWords
+  }
+
+  private extractChapterOpening(text: string): string {
+    const normalized = text.trim()
+    if (!normalized) {
+      return ''
+    }
+
+    return normalized.slice(0, 220)
+  }
+
+  private getRecentChapterOpenings(projectId: number, volumeNumber: number, chapterNumber: number): string[] {
+    const rows = this.instanceRepository.db.prepare(`
+      SELECT cc.chapter_text
+      FROM chapter_contents cc
+      JOIN chapters c ON c.id = cc.chapter_id
+      JOIN volumes v ON v.id = c.volume_id
+      WHERE v.project_id = ?
+        AND (v.volume_number < ? OR (v.volume_number = ? AND c.chapter_number < ?))
+      ORDER BY v.volume_number DESC, c.chapter_number DESC, cc.id DESC
+      LIMIT 3
+    `).all(projectId, volumeNumber, volumeNumber, chapterNumber) as Array<{ chapter_text: string }>
+
+    return rows
+      .map((row) => this.extractChapterOpening(row.chapter_text || ''))
+      .filter((item) => item.length > 0)
+  }
+
+  private resolveOpeningStyleFallback(chapterNumber: number): string {
+    const styles = ['action_hook', 'dialogue_hook', 'mood_image', 'mystery_reveal', 'aftermath_hook']
+    return styles[(Math.max(chapterNumber, 1) - 1) % styles.length]
+  }
+
+  private parseKeyEventsJson(raw: string | null): string[] {
+    if (typeof raw !== 'string' || raw.trim().length === 0) {
+      return []
+    }
+
+    try {
+      const parsed = JSON.parse(raw)
+      if (!Array.isArray(parsed)) {
+        return []
+      }
+
+      return parsed
+        .map((item) => String(item ?? '').trim())
+        .filter((item) => item.length > 0)
+    } catch {
+      return []
+    }
   }
 
   private collectCharacters(characterArtifact: Record<string, any> | null): Array<Record<string, any>> {
@@ -720,25 +1081,63 @@ export class WorkflowOrchestrator {
 
   private buildContextSnapshot(nodeId: WorkflowNodeId, _input: CreateNovelInput, instance: WorkflowInstance) {
     const context: { chapterNumber?: number; volumeNumber?: number; cycleName?: string } = {}
-    if (nodeId === 'D') context.volumeNumber = 1
+    if (nodeId === 'D') {
+      context.volumeNumber = Math.max(1, instance.workflowContext.currentVolumeNumber)
+      context.chapterNumber = 1
+      context.cycleName = 'volume'
+    }
     if (nodeId === 'E' || nodeId === 'F' || nodeId === 'G' || nodeId === 'H') {
-      context.volumeNumber = Math.max(1, instance.currentLoopStack.find((item) => item.loopId === 'volume_loop')?.iteration || 1)
-      context.chapterNumber = Math.max(1, instance.currentLoopStack.find((item) => item.loopId === 'chapter_loop')?.iteration || 1)
+      context.volumeNumber = Math.max(1, instance.workflowContext.currentVolumeNumber)
+      context.chapterNumber = Math.max(1, instance.workflowContext.currentChapterNumber)
+      context.cycleName = 'chapter'
     }
     return context
   }
 
-  private advanceWorkflowContext(instance: WorkflowInstance, nodeId: WorkflowNodeId) {
+  private advanceWorkflowContext(instance: WorkflowInstance, nodeId: WorkflowNodeId, output?: unknown) {
     const next = { ...instance.workflowContext }
+    const payload = this.asRecord(output)
 
     if (nodeId === 'D') {
-      next.currentVolumeNumber += 1
+      const plannedVolumes = Number(payload?.volume_count || (Array.isArray(payload?.volumes) ? payload.volumes.length : 0))
+      if (Number.isFinite(plannedVolumes) && plannedVolumes > 0) {
+        next.totalVolumes = plannedVolumes
+        next.chaptersPerVolume = Math.max(1, Math.ceil(next.totalChaptersTarget / plannedVolumes))
+        next.currentVolumeNumber = Math.min(next.currentVolumeNumber, plannedVolumes)
+      }
       next.currentChapterNumber = 1
+      next.currentVolumeChapterTarget = Math.max(1, next.chaptersPerVolume)
+    }
+
+    if (nodeId === 'E') {
+      const chapterCount = Number(payload?.chapter_count || (Array.isArray(payload?.chapters) ? payload.chapters.length : 0))
+      if (Number.isFinite(chapterCount) && chapterCount > 0) {
+        next.currentVolumeChapterTarget = chapterCount
+      }
     }
 
     if (nodeId === 'H') {
       next.totalChaptersGenerated += 1
-      next.currentChapterNumber += 1
+      const volumeTarget = Math.max(1, next.currentVolumeChapterTarget)
+      const hasMoreChapters = next.totalChaptersGenerated < next.totalChaptersTarget
+      const finishedCurrentVolume = next.currentChapterNumber >= volumeTarget
+
+      if (finishedCurrentVolume && hasMoreChapters) {
+        if (next.currentVolumeNumber < next.totalVolumes) {
+          next.currentVolumeNumber = Math.min(Math.max(1, next.totalVolumes), next.currentVolumeNumber + 1)
+          next.currentChapterNumber = 1
+          next.currentVolumeChapterTarget = Math.max(1, next.chaptersPerVolume)
+        } else {
+          next.currentChapterNumber += 1
+          next.currentVolumeChapterTarget = Math.max(
+            next.currentVolumeChapterTarget,
+            next.chaptersPerVolume,
+            next.currentChapterNumber,
+          )
+        }
+      } else if (hasMoreChapters) {
+        next.currentChapterNumber += 1
+      }
     }
 
     return next
@@ -755,7 +1154,9 @@ export class WorkflowOrchestrator {
     if (context.totalChaptersGenerated >= context.totalChaptersTarget) {
       return 'H'
     }
-    return context.currentChapterNumber > context.currentVolumeChapterTarget ? 'D' : 'E'
+
+    const startingNewVolume = context.currentChapterNumber === 1 && context.totalChaptersGenerated > 0 && context.currentVolumeNumber > 1
+    return startingNewVolume ? 'D' : 'E'
   }
 
   private isWorkflowCompleted(_definition: WorkflowDefinition, nodeId: WorkflowNodeId, context: WorkflowInstance['workflowContext']): boolean {
