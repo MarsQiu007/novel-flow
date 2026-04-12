@@ -68,6 +68,31 @@
 
 ## 三、流程编排器设计
 
+### 3.0 当前落地版循环语义
+
+```mermaid
+flowchart TD
+  A[OutlineAgent] --> B[FactionDesignAgent]
+  B --> C[CharacterAgent]
+  C --> D[VolumeOutlineAgent]
+  D --> E[ChapterOutlineAgent\n规划当前卷]
+  E --> F[WorldRefreshAgent]
+  F --> G[CharacterRefreshAgent]
+  G --> H[ContentGenerationAgent\n生成当前章正文]
+  H --> I{当前卷章节写完?}
+  I -- 否 --> E
+  I -- 是 --> J{总章节达标?}
+  J -- 否 --> D
+  J -- 是 --> K[Completed]
+```
+
+当前实现采用以下运行时约束：
+
+- `currentVolumeNumber` / `currentChapterNumber` 永远指向当前写入目标
+- 卷切换在正文完成后显式发生，不依赖偏移推导
+- 章节规划产物在落库前必须做编号规范化
+- 正文节点读取结构化前情摘要，而不是原文截断片段
+
 ### 3.1 工作流步骤定义
 
 ```typescript
