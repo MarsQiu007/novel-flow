@@ -1,5 +1,6 @@
 import type { Database } from 'bun:sqlite'
 import type { ChapterWordCountRange } from './chapterWordCount.js'
+import { normalizeChapterRecords } from './chapterNormalization.js'
 
 export class WorkflowArtifactRepository {
   constructor(private readonly db: Database) {}
@@ -172,20 +173,20 @@ export class WorkflowArtifactRepository {
 
     const insert = this.db.prepare(`
       INSERT INTO chapters (
-        volume_id, chapter_number, name, target_word_count_min, target_word_count_max,
+        volume_id, chapter_number, name, summary, opening_style, key_events_json, target_word_count_min, target_word_count_max,
         actual_word_count, phase, position_in_phase, must_have_hook, must_have_dialogue,
         must_have_action, status, created_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `)
     const update = this.db.prepare(`
       UPDATE chapters
-      SET name = ?, target_word_count_min = ?, target_word_count_max = ?,
+      SET name = ?, summary = ?, opening_style = ?, key_events_json = ?, target_word_count_min = ?, target_word_count_max = ?,
           phase = ?, position_in_phase = ?, must_have_hook = ?, must_have_dialogue = ?,
           must_have_action = ?
       WHERE id = ?
     `)
 
-    const chapters = Array.isArray(payload.chapters) ? payload.chapters : []
+    const chapters = normalizeChapterRecords(payload.chapters)
     const chapterCount = Math.max(1, chapters.length)
     const totalWordCount = Number(payload.total_word_count || payload.totalWordCount || 0) || 0
     const defaultWordCount = chapterCount > 0 ? Math.max(1, Math.floor(totalWordCount / chapterCount)) : totalWordCount
@@ -197,6 +198,9 @@ export class WorkflowArtifactRepository {
       const wordCount = Number(record?.word_count || record?.wordCount || defaultWordCount) || defaultWordCount
       const explicitMinWordCount = this.toNullableNumber(record?.chapter_word_count_min ?? record?.chapterWordCountMin)
       const explicitMaxWordCount = this.toNullableNumber(record?.chapter_word_count_max ?? record?.chapterWordCountMax)
+      const summary = this.toNullableText(record?.summary)
+      const openingStyle = this.toNullableText(record?.opening_style ?? record?.openingStyle)
+      const keyEventsJson = this.serializeKeyEvents(record?.key_events ?? record?.keyEvents)
       const minWordCount = explicitMinWordCount
         ?? chapterWordCountRange?.min
         ?? Math.max(1, Math.floor(wordCount * 0.9))
@@ -210,6 +214,9 @@ export class WorkflowArtifactRepository {
       if (existingChapter) {
         update.run(
           String(record?.title || record?.name || `第${chapterNumber}章`),
+          summary,
+          openingStyle,
+          keyEventsJson,
           minWordCount,
           maxWordCount,
           this.inferChapterPhase(chapterNumber, chapterCount),
@@ -226,6 +233,9 @@ export class WorkflowArtifactRepository {
         volumeRow.id,
         chapterNumber,
         String(record?.title || record?.name || `第${chapterNumber}章`),
+        summary,
+        openingStyle,
+        keyEventsJson,
         minWordCount,
         maxWordCount,
         0,
@@ -316,6 +326,39 @@ export class WorkflowArtifactRepository {
     `).run(projectId, now, projectId)
   }
 
+  saveChapterState(projectId: number, volumeNumber: number, chapterNumber: number, payload: Record<string, any>): void {
+    const volumeRow = this.db.prepare(`
+      SELECT id FROM volumes WHERE project_id = ? AND volume_number = ? LIMIT 1
+    `).get(projectId, volumeNumber) as { id: number } | undefined
+
+    if (!volumeRow) {
+      return
+    }
+
+    const chapterRow = this.db.prepare(`
+      SELECT id FROM chapters WHERE volume_id = ? AND chapter_number = ? LIMIT 1
+    `).get(volumeRow.id, chapterNumber) as { id: number } | undefined
+
+    if (!chapterRow) {
+      return
+    }
+
+    const state = this.asRecord(payload.chapter_state ?? payload.chapterState)
+    if (!state) {
+      return
+    }
+
+    this.db.prepare(`
+      UPDATE chapters
+      SET state_summary = ?, state_key_events_json = ?
+      WHERE id = ?
+    `).run(
+      this.toNullableText(state.summary),
+      this.serializeKeyEvents(state.key_events ?? state.keyEvents),
+      chapterRow.id,
+    )
+  }
+
   private inferChapterPhase(chapterNumber: number, totalChapters: number): string {
     if (chapterNumber <= Math.max(1, Math.floor(totalChapters * 0.2))) return 'opening'
     if (chapterNumber >= Math.max(1, Math.ceil(totalChapters * 0.85))) return 'climax'
@@ -344,5 +387,17 @@ export class WorkflowArtifactRepository {
   private toNullableNumber(value: unknown): number | null {
     const num = Number(value)
     return Number.isFinite(num) ? num : null
+  }
+
+  private serializeKeyEvents(value: unknown): string | null {
+    if (!Array.isArray(value)) {
+      return null
+    }
+
+    const normalized = value
+      .map((item) => String(item ?? '').trim())
+      .filter((item) => item.length > 0)
+
+    return normalized.length > 0 ? JSON.stringify(normalized) : null
   }
 }

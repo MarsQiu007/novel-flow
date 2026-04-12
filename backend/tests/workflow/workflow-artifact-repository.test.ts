@@ -74,6 +74,9 @@ describe('WorkflowArtifactRepository', () => {
         volume_id INTEGER NOT NULL,
         chapter_number INTEGER NOT NULL,
         name TEXT NOT NULL,
+        summary TEXT,
+        opening_style TEXT,
+        key_events_json TEXT,
         target_word_count_min INTEGER NOT NULL,
         target_word_count_max INTEGER NOT NULL,
         actual_word_count INTEGER NOT NULL,
@@ -230,6 +233,33 @@ describe('WorkflowArtifactRepository', () => {
         { chapter_number: 1, target_word_count_min: 2800, target_word_count_max: 4500 },
         { chapter_number: 2, target_word_count_min: 2800, target_word_count_max: 4500 },
       ])
+    })
+
+    test('persists chapter summary and key events from outline payload', () => {
+      db.exec(`INSERT INTO volumes (project_id, volume_number, name, target_word_count_min, target_word_count_max, actual_word_count, chapter_count, structure_opening, structure_development, structure_twist, structure_climax, status, created_at) VALUES (1, 1, '第一卷', 100000, 120000, 0, 1, 1, 1, 1, 1, 'planned', ${Date.now()})`)
+
+      repo.replaceChapters(1, 1, {
+        total_word_count: 4000,
+        chapters: [
+          {
+            chapter_number: 1,
+            title: '第一章',
+            summary: '主角第一次看到异象',
+            opening_style: 'action_hook',
+            key_events: ['异象出现', '主角决定追查'],
+          },
+        ],
+      })
+
+      const chapter = db.prepare('SELECT summary, opening_style, key_events_json FROM chapters WHERE chapter_number = 1').get() as {
+        summary: string | null
+        opening_style: string | null
+        key_events_json: string | null
+      }
+
+      expect(chapter.summary).toBe('主角第一次看到异象')
+      expect(chapter.opening_style).toBe('action_hook')
+      expect(chapter.key_events_json).toBe(JSON.stringify(['异象出现', '主角决定追查']))
     })
   })
 })

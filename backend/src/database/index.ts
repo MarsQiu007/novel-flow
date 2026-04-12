@@ -31,6 +31,42 @@ function runMigrations(db: Database): void {
     console.log('[Database] Migration complete: chapter_word_count_max column added');
   }
 
+  const chapterColumns = db.prepare('PRAGMA table_info(chapters)').all() as any[];
+  const hasChapterSummary = chapterColumns.some(col => col.name === 'summary');
+  if (!hasChapterSummary) {
+    console.log('[Database] Running migration: Adding summary column to chapters');
+    db.exec('ALTER TABLE chapters ADD COLUMN summary TEXT');
+    console.log('[Database] Migration complete: summary column added');
+  }
+
+  const hasChapterKeyEvents = chapterColumns.some(col => col.name === 'key_events_json');
+  if (!hasChapterKeyEvents) {
+    console.log('[Database] Running migration: Adding key_events_json column to chapters');
+    db.exec('ALTER TABLE chapters ADD COLUMN key_events_json TEXT');
+    console.log('[Database] Migration complete: key_events_json column added');
+  }
+
+  const hasChapterOpeningStyle = chapterColumns.some(col => col.name === 'opening_style');
+  if (!hasChapterOpeningStyle) {
+    console.log('[Database] Running migration: Adding opening_style column to chapters');
+    db.exec('ALTER TABLE chapters ADD COLUMN opening_style TEXT');
+    console.log('[Database] Migration complete: opening_style column added');
+  }
+
+  const hasChapterStateSummary = chapterColumns.some(col => col.name === 'state_summary');
+  if (!hasChapterStateSummary) {
+    console.log('[Database] Running migration: Adding state_summary column to chapters');
+    db.exec('ALTER TABLE chapters ADD COLUMN state_summary TEXT');
+    console.log('[Database] Migration complete: state_summary column added');
+  }
+
+  const hasChapterStateKeyEvents = chapterColumns.some(col => col.name === 'state_key_events_json');
+  if (!hasChapterStateKeyEvents) {
+    console.log('[Database] Running migration: Adding state_key_events_json column to chapters');
+    db.exec('ALTER TABLE chapters ADD COLUMN state_key_events_json TEXT');
+    console.log('[Database] Migration complete: state_key_events_json column added');
+  }
+
   db.exec(`
     CREATE TABLE IF NOT EXISTS agent_memories (
       project_id INTEGER NOT NULL,
