@@ -128,6 +128,28 @@
                         </div>
                       </div>
 
+                      <div class="workflow-cycle-card">
+                        <div class="workflow-cycle-card__grid">
+                          <div class="workflow-cycle-card__item">
+                            <span class="workflow-cycle-card__label">当前卷</span>
+                            <strong class="workflow-cycle-card__value">{{ workflowCycleDisplay.currentVolumeLabel }}</strong>
+                          </div>
+                          <div class="workflow-cycle-card__item">
+                            <span class="workflow-cycle-card__label">当前章</span>
+                            <strong class="workflow-cycle-card__value">{{ workflowCycleDisplay.currentChapterLabel }}</strong>
+                          </div>
+                          <div class="workflow-cycle-card__item">
+                            <span class="workflow-cycle-card__label">卷内循环</span>
+                            <strong class="workflow-cycle-card__value">{{ workflowCycleDisplay.volumeProgressLabel }}</strong>
+                          </div>
+                          <div class="workflow-cycle-card__item">
+                            <span class="workflow-cycle-card__label">全书章节</span>
+                            <strong class="workflow-cycle-card__value">{{ workflowCycleDisplay.chapterProgressLabel }}</strong>
+                          </div>
+                        </div>
+                        <p class="workflow-cycle-card__hint">{{ workflowCycleDisplay.loopHint }}</p>
+                      </div>
+
                       <div class="workflow-stage-legend">
                         <span v-for="group in workflowNodeGroups" :key="`legend-${group.key}`" class="workflow-stage-chip">
                           <strong>{{ group.label }}</strong>
@@ -289,6 +311,20 @@
                       · 最近生成于 {{ formatProjectDateTime(selectedChapterContent.generationTimestamp) }}
                     </span>
                   </p>
+                  <section v-if="selectedChapterGoalCard.hasContent" class="chapter-goal-card">
+                    <div class="chapter-goal-card__header">
+                      <strong>章节目标卡</strong>
+                      <span>用于约束本章推进目标，减少续写漂移</span>
+                    </div>
+                    <p v-if="selectedChapterGoalCard.summary" class="chapter-goal-card__summary">
+                      {{ selectedChapterGoalCard.summary }}
+                    </p>
+                    <ul v-if="selectedChapterGoalCard.keyEvents.length" class="chapter-goal-card__events">
+                      <li v-for="(event, index) in selectedChapterGoalCard.keyEvents" :key="`goal-event-${index}`">
+                        {{ event }}
+                      </li>
+                    </ul>
+                  </section>
                   <pre class="chapter-dialog__text">{{ selectedChapterContent.chapterText }}</pre>
                 </div>
                 <div v-else class="empty-state">
@@ -328,7 +364,7 @@
 
       <aside class="editor-sidebar">
         <div class="editor-sidebar__stack">
-          <div v-if="workflowState" class="workflow-summary editor-surface workflow-summary--compact tool-surface editor-sidebar__panel">
+          <div v-if="workflowState" class="workflow-summary editor-surface workflow-summary--compact tool-surface editor-sidebar__panel" :class="{ 'workflow-summary--live': workflowState.status === 'running' }">
             <div class="workflow-summary__grid">
               <div class="workflow-summary__item">
                 <span class="workflow-summary__label">工作流状态</span>
@@ -336,11 +372,28 @@
               </div>
               <div class="workflow-summary__item">
                 <span class="workflow-summary__label">当前步骤</span>
-                <strong class="workflow-summary__value">{{ getWorkflowStepLabel(workflowState.currentStep) }}</strong>
+                <strong class="workflow-summary__value">{{ workflowStepRuntimeLabel || getWorkflowStepLabel(workflowState.currentStep) }}</strong>
               </div>
               <div class="workflow-summary__item">
                 <span class="workflow-summary__label">整体进度</span>
                 <strong class="workflow-summary__value">{{ workflowState.progress }}%</strong>
+              </div>
+            </div>
+            <div class="workflow-summary__loop">
+              <span>{{ workflowCycleDisplay.currentVolumeLabel }}</span>
+              <span>{{ workflowCycleDisplay.currentChapterLabel }}</span>
+              <span>{{ workflowCycleDisplay.volumeProgressLabel }}</span>
+            </div>
+            <div class="chapter-loop-timeline">
+              <div
+                v-for="item in chapterLoopTimeline"
+                :key="item.key"
+                class="chapter-loop-timeline__item"
+                :class="[`chapter-loop-timeline__item--${item.status}`]"
+                :title="item.description"
+              >
+                <span class="chapter-loop-timeline__dot"></span>
+                <span class="chapter-loop-timeline__label">{{ item.label }}</span>
               </div>
             </div>
             <div class="progress-bar workflow-summary__progress">
@@ -463,38 +516,57 @@
               <p>章节尚未生成</p>
             </div>
             <div v-else class="chapters-list panel-surface tool-panel tool-surface chapters-list--sidebar">
-              <div
-                v-for="chapter in chapters"
-                :key="chapter.id"
-                class="chapter-item"
-                :class="{
-                  'chapter-item--locked': chapter.status !== 'completed',
-                  'chapter-item--active': selectedChapter?.id === chapter.id && showChapterDialog,
-                }"
-                role="button"
-                tabindex="0"
-                @click="openChapter(chapter)"
-                @keydown.enter.prevent="openChapter(chapter)"
-                @keydown.space.prevent="openChapter(chapter)"
-              >
-                <div class="chapter-info">
-                  <span class="chapter-number">
-                    卷{{ chapter.volumeNumber }}-第{{ chapter.chapterNumber }}章
-                  </span>
-                  <div class="chapter-copy">
-                    <h4>{{ chapter.name }}</h4>
-                    <p class="chapter-hint">
-                      {{ chapter.status === 'completed' ? '点击在左侧打开正文' : '正文生成后可查看' }}
-                    </p>
+              <section v-for="group in groupedChapters" :key="`volume-${group.volumeNumber}`" class="chapter-volume-group">
+                <div class="chapter-volume-group__header">
+                  <strong>{{ group.label }}</strong>
+                  <span>{{ group.chapters.length }} 章</span>
+                </div>
+
+                <div class="chapter-volume-group__list">
+                  <div
+                    v-for="chapter in group.chapters"
+                    :key="chapter.id"
+                    class="chapter-item"
+                    :class="{
+                      'chapter-item--locked': chapter.status !== 'completed',
+                      'chapter-item--active': selectedChapter?.id === chapter.id && showChapterDialog,
+                      'chapter-item--live': getChapterRuntimeState(chapter).tone !== 'idle',
+                    }"
+                    role="button"
+                    tabindex="0"
+                    @click="openChapter(chapter)"
+                    @keydown.enter.prevent="openChapter(chapter)"
+                    @keydown.space.prevent="openChapter(chapter)"
+                  >
+                    <div class="chapter-info">
+                      <span class="chapter-number">
+                        第{{ chapter.chapterNumber }}章
+                      </span>
+                      <div class="chapter-copy">
+                        <div class="chapter-copy__title-row">
+                          <h4>{{ chapter.name }}</h4>
+                          <span
+                            v-if="getChapterRuntimeState(chapter).badge"
+                            class="chapter-runtime-badge"
+                            :class="`chapter-runtime-badge--${getChapterRuntimeState(chapter).tone}`"
+                          >
+                            {{ getChapterRuntimeState(chapter).badge }}
+                          </span>
+                        </div>
+                        <p class="chapter-hint" :class="`chapter-hint--${getChapterRuntimeState(chapter).tone}`">
+                          {{ getChapterRuntimeState(chapter).hint }}
+                        </p>
+                      </div>
+                      <span class="chapter-status" :class="[chapter.status, `chapter-status--${getChapterRuntimeState(chapter).tone}`]">
+                        {{ getProjectChapterStatusLabel(chapter.status) }}
+                      </span>
+                    </div>
+                    <div class="chapter-stats">
+                      <span>{{ formatProjectWordCount(chapter.actualWordCount || 0) }}</span>
+                    </div>
                   </div>
-                  <span class="chapter-status" :class="chapter.status">
-                    {{ getProjectChapterStatusLabel(chapter.status) }}
-                  </span>
                 </div>
-                <div class="chapter-stats">
-                  <span>{{ formatProjectWordCount(chapter.actualWordCount || 0) }}</span>
-                </div>
-              </div>
+              </section>
             </div>
           </div>
 
@@ -578,6 +650,8 @@ import {
   getProjectChapterStatusLabel,
 } from './projectDetailFormatting'
 import {
+  buildChapterLoopTimeline,
+  buildWorkflowCycleDisplay,
   buildWorkflowNodes,
   buildWorkflowNodeGroups,
   getWorkflowGroupCompletedCount,
@@ -585,6 +659,7 @@ import {
   getWorkflowGroupStatus,
   isWorkflowGroupActive,
   isWorkflowGroupTraversed,
+  resolveWorkflowStepRuntimeLabel,
   selectCurrentWorkflowNode,
   selectRecentWorkflowNodes,
   selectUpcomingWorkflowNodes,
@@ -593,12 +668,15 @@ import {
   type WorkflowStageKey,
 } from './projectDetailWorkflow'
 import {
+  buildGroupedChapters,
   buildGroupedCharacters,
   determineChapterSelectionDecision,
   interpretChapterContentError,
   normalizeLegacyOutline,
   normalizeChapterContent,
   prepareChapterOpenState,
+  resolveChapterRuntimeState,
+  resolveChapterGoalCard,
   resolveSelectedCharacter,
 } from './projectDetailContent'
 import {
@@ -664,6 +742,27 @@ const workflowState = computed<WorkflowStatus | null>(() => {
   return fallbackWorkflowState(project.value)
 })
 
+const workflowCycleDisplay = computed(() => buildWorkflowCycleDisplay({
+  currentVolumeNumber: workflowState.value?.currentVolumeNumber ?? project.value?.workflowCurrentVolumeNumber ?? workflowOverview.value?.currentVolumeNumber ?? null,
+  currentChapterNumber: workflowState.value?.currentChapterNumber ?? project.value?.workflowCurrentChapterNumber ?? workflowOverview.value?.currentChapterNumber ?? null,
+  currentVolumeChapterTarget: workflowState.value?.currentVolumeChapterTarget ?? project.value?.workflowCurrentVolumeChapterTarget ?? workflowOverview.value?.currentVolumeChapterTarget ?? null,
+  totalVolumes: workflowState.value?.totalVolumes ?? project.value?.workflowTotalVolumes ?? workflowOverview.value?.totalVolumes ?? null,
+  totalChaptersGenerated: workflowState.value?.totalChaptersGenerated ?? project.value?.workflowTotalChaptersGenerated ?? workflowOverview.value?.totalChaptersGenerated ?? null,
+  totalChaptersTarget: workflowState.value?.totalChaptersTarget ?? project.value?.workflowTotalChaptersTarget ?? workflowOverview.value?.totalChaptersTarget ?? null,
+}))
+
+const workflowStepRuntimeLabel = computed(() => {
+  const context = {
+    currentVolumeNumber: workflowState.value?.currentVolumeNumber ?? project.value?.workflowCurrentVolumeNumber ?? workflowOverview.value?.currentVolumeNumber ?? null,
+    currentChapterNumber: workflowState.value?.currentChapterNumber ?? project.value?.workflowCurrentChapterNumber ?? workflowOverview.value?.currentChapterNumber ?? null,
+    currentVolumeChapterTarget: workflowState.value?.currentVolumeChapterTarget ?? project.value?.workflowCurrentVolumeChapterTarget ?? workflowOverview.value?.currentVolumeChapterTarget ?? null,
+    totalVolumes: workflowState.value?.totalVolumes ?? project.value?.workflowTotalVolumes ?? workflowOverview.value?.totalVolumes ?? null,
+  }
+  return resolveWorkflowStepRuntimeLabel(workflowState.value?.currentStep, context)
+})
+
+const chapterLoopTimeline = computed(() => buildChapterLoopTimeline(workflowState.value?.currentStep, workflowState.value?.reason))
+
 const canPauseWorkflow = computed(() => {
   const status = workflowState.value?.status ?? project.value?.workflowStatus
   return status === 'running' || project.value?.status === 'in_progress'
@@ -689,6 +788,12 @@ type WorkflowOverview = {
   status: string
   completedSteps: string[]
   progress: number
+  currentVolumeNumber?: number | null
+  currentChapterNumber?: number | null
+  currentVolumeChapterTarget?: number | null
+  totalVolumes?: number | null
+  totalChaptersGenerated?: number | null
+  totalChaptersTarget?: number | null
   totalIterations: number
   rollbackCount: number
   lastQualityScore: number | null
@@ -783,8 +888,12 @@ const showChapterDialog = ref(false)
 const groupedCharacters = computed(() => {
   return buildGroupedCharacters(characters.value)
 })
+const groupedChapters = computed(() => {
+  return buildGroupedChapters(chapters.value)
+})
 const selectedChapter = ref<Chapter | null>(null)
 const selectedChapterContent = ref<ChapterContent | null>(null)
+const selectedChapterGoalCard = computed(() => resolveChapterGoalCard(selectedChapter.value))
 const selectedCharacter = ref<Character | null>(null)
 const loadingChapterContent = ref(false)
 const chapterContentError = ref('')
@@ -802,6 +911,17 @@ let pendingForcedOutlineReload = false
 const showOutlineLoading = computed(() => loadingOutline.value && !outline.value)
 const showCharactersLoading = computed(() => loadingCharacters.value && characters.value.length === 0)
 const showChaptersLoading = computed(() => loadingChapters.value && chapters.value.length === 0)
+
+function getChapterRuntimeState(chapter: Chapter) {
+  return resolveChapterRuntimeState({
+    chapter,
+    currentStep: workflowState.value?.currentStep,
+    currentChapterNumber: workflowState.value?.currentChapterNumber ?? project.value?.workflowCurrentChapterNumber,
+    currentVolumeNumber: workflowState.value?.currentVolumeNumber ?? project.value?.workflowCurrentVolumeNumber,
+    chapterVolumeNumber: chapter.volumeNumber,
+    workflowStatus: workflowState.value?.status ?? project.value?.workflowStatus,
+  })
+}
 
 function isWorkflowActive(status?: string): boolean {
   return status === 'running' || status === 'rollback'
@@ -1801,6 +1921,89 @@ async function sendChat() {
   padding: 0.9rem 1rem;
 }
 
+.workflow-summary--live {
+  position: relative;
+  overflow: hidden;
+  border-color: rgba(221, 185, 124, 0.18);
+  box-shadow: 0 0 0 1px rgba(221, 185, 124, 0.08), 0 0 28px rgba(221, 185, 124, 0.08);
+}
+
+.workflow-summary--live::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(115deg, transparent 18%, rgba(221, 185, 124, 0.08) 48%, transparent 78%);
+  transform: translateX(-100%);
+  animation: workflow-sheen 7s linear infinite;
+  pointer-events: none;
+}
+
+.chapter-loop-timeline {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.45rem;
+}
+
+.chapter-loop-timeline__item {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 0.28rem;
+  padding: 0.48rem 0.35rem 0.4rem;
+  border-radius: 0.85rem;
+  background: rgba(255, 255, 255, 0.02);
+  border: 1px solid rgba(255, 255, 255, 0.04);
+}
+
+.chapter-loop-timeline__item:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  top: 0.8rem;
+  right: -0.38rem;
+  width: 0.76rem;
+  height: 1px;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.chapter-loop-timeline__dot {
+  width: 0.52rem;
+  height: 0.52rem;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.24);
+  box-shadow: 0 0 0 6px rgba(255, 255, 255, 0.02);
+}
+
+.chapter-loop-timeline__label {
+  color: var(--text-secondary);
+  font-size: 0.72rem;
+  text-align: center;
+  line-height: 1.35;
+}
+
+.chapter-loop-timeline__item--completed {
+  border-color: rgba(125, 193, 156, 0.16);
+  background: rgba(125, 193, 156, 0.06);
+}
+
+.chapter-loop-timeline__item--completed .chapter-loop-timeline__dot {
+  background: rgba(125, 193, 156, 0.95);
+}
+
+.chapter-loop-timeline__item--active {
+  border-color: rgba(221, 185, 124, 0.2);
+  background: rgba(221, 185, 124, 0.08);
+  box-shadow: 0 0 18px rgba(221, 185, 124, 0.08);
+}
+
+.chapter-loop-timeline__item--active .chapter-loop-timeline__dot {
+  background: rgba(221, 185, 124, 0.96);
+  animation: workflow-breathe-text 2.8s ease-in-out infinite;
+}
+
+.chapter-loop-timeline__item--active .chapter-loop-timeline__label {
+  color: var(--text-primary);
+}
+
 /* Agent Status */
 .agent-status {
   display: grid;
@@ -2002,6 +2205,59 @@ async function sendChat() {
   border-radius: 0.95rem;
   background: rgba(255, 255, 255, 0.02);
   border: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.workflow-cycle-card {
+  position: relative;
+  display: grid;
+  gap: 0.8rem;
+  padding: 0.95rem 1rem;
+  border-radius: 1rem;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  background: rgba(255, 255, 255, 0.025);
+  overflow: hidden;
+}
+
+.workflow-cycle-card::after {
+  content: '';
+  position: absolute;
+  inset: -20% -10%;
+  background:
+    radial-gradient(circle at 20% 30%, rgba(221, 185, 124, 0.12), transparent 28%),
+    radial-gradient(circle at 78% 68%, rgba(102, 196, 255, 0.08), transparent 24%);
+  opacity: 0.92;
+  animation: workflow-breathe 4.4s ease-in-out infinite;
+  pointer-events: none;
+}
+
+.workflow-cycle-card__grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+.workflow-cycle-card__item {
+  display: grid;
+  gap: 0.18rem;
+}
+
+.workflow-cycle-card__label {
+  color: var(--text-tertiary);
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.workflow-cycle-card__value {
+  color: var(--text-primary);
+  font-size: 0.98rem;
+}
+
+.workflow-cycle-card__hint {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 0.88rem;
+  line-height: 1.6;
 }
 
 .agent-running-item__top {
@@ -2779,7 +3035,39 @@ async function sendChat() {
   padding: 0.9rem;
 }
 
+.chapter-volume-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.chapter-volume-group__header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0.35rem 0.2rem;
+  color: var(--text-secondary);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.chapter-volume-group__header strong {
+  color: var(--text-primary);
+  font-size: 0.92rem;
+}
+
+.chapter-volume-group__header span {
+  font-size: 0.78rem;
+  color: var(--text-tertiary);
+}
+
+.chapter-volume-group__list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
 .chapter-item {
+  position: relative;
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -2791,6 +3079,20 @@ async function sendChat() {
   transition: all 0.2s;
 }
 
+.chapter-item--live {
+  overflow: hidden;
+}
+
+.chapter-item--live::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(120deg, transparent 10%, rgba(221, 185, 124, 0.06) 50%, transparent 90%);
+  transform: translateX(-100%);
+  animation: workflow-sheen 8.5s linear infinite;
+  pointer-events: none;
+}
+
 .chapter-item:hover {
   border-color: var(--color-primary);
 }
@@ -2798,6 +3100,10 @@ async function sendChat() {
 .chapter-item--active {
   border-color: rgba(221, 210, 194, 0.42);
   background: rgba(255, 255, 255, 0.05);
+}
+
+.chapter-item--live .chapter-number {
+  animation: workflow-breathe-text 2.8s ease-in-out infinite;
 }
 
 .chapter-info {
@@ -2812,6 +3118,13 @@ async function sendChat() {
   gap: 0.25rem;
 }
 
+.chapter-copy__title-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
 .chapter-number {
   font-size: 0.875rem;
   color: var(--text-tertiary);
@@ -2824,10 +3137,55 @@ async function sendChat() {
   font-size: 1.04rem;
 }
 
+.chapter-runtime-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.18rem 0.5rem;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text-secondary);
+}
+
+.chapter-runtime-badge--planning {
+  color: #e7d3a6;
+  border-color: rgba(231, 211, 166, 0.24);
+  background: rgba(231, 211, 166, 0.1);
+  box-shadow: 0 0 14px rgba(231, 211, 166, 0.1);
+}
+
+.chapter-runtime-badge--writing {
+  color: #ffd89a;
+  border-color: rgba(255, 216, 154, 0.26);
+  background: rgba(255, 216, 154, 0.12);
+  box-shadow: 0 0 16px rgba(255, 216, 154, 0.12);
+}
+
+.chapter-runtime-badge--queued {
+  color: #9fb4c9;
+  border-color: rgba(159, 180, 201, 0.22);
+  background: rgba(159, 180, 201, 0.1);
+}
+
 .chapter-hint {
   margin: 0;
   color: var(--text-tertiary);
   font-size: 0.8125rem;
+}
+
+.chapter-hint--planning {
+  color: #e7d3a6;
+}
+
+.chapter-hint--writing {
+  color: #ffd89a;
+}
+
+.chapter-hint--queued {
+  color: #9fb4c9;
 }
 
 .chapter-item--locked {
@@ -2853,6 +3211,44 @@ async function sendChat() {
 .chapter-status.completed {
   background: var(--color-success-light);
   color: var(--color-success);
+}
+
+.chapter-status--planning,
+.chapter-status--writing {
+  box-shadow: 0 0 0 1px rgba(221, 185, 124, 0.12);
+}
+
+.chapter-status--queued {
+  box-shadow: 0 0 0 1px rgba(159, 180, 201, 0.12);
+}
+
+@keyframes workflow-breathe {
+  0%, 100% {
+    transform: scale(0.985);
+    opacity: 0.7;
+  }
+  50% {
+    transform: scale(1.015);
+    opacity: 1;
+  }
+}
+
+@keyframes workflow-breathe-text {
+  0%, 100% {
+    text-shadow: 0 0 0 rgba(221, 185, 124, 0);
+  }
+  50% {
+    text-shadow: 0 0 14px rgba(221, 185, 124, 0.24);
+  }
+}
+
+@keyframes workflow-sheen {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(100%);
+  }
 }
 
 .chapter-dialog {
@@ -2916,6 +3312,49 @@ async function sendChat() {
   margin: 0;
   color: var(--text-secondary);
   font-size: 0.875rem;
+}
+
+.chapter-goal-card {
+  display: grid;
+  gap: 0.75rem;
+  padding: 0.95rem 1rem;
+  border-radius: 1rem;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.chapter-goal-card__header {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  align-items: flex-start;
+  flex-wrap: wrap;
+}
+
+.chapter-goal-card__header strong {
+  color: var(--text-primary);
+}
+
+.chapter-goal-card__header span {
+  color: var(--text-secondary);
+  font-size: 0.82rem;
+}
+
+.chapter-goal-card__summary {
+  margin: 0;
+  color: var(--text-primary);
+  line-height: 1.75;
+}
+
+.chapter-goal-card__events {
+  margin: 0;
+  padding-left: 1.15rem;
+  color: var(--text-secondary);
+  line-height: 1.7;
+}
+
+.chapter-goal-card__events li + li {
+  margin-top: 0.35rem;
 }
 
 .chapter-dialog__text {
@@ -3130,6 +3569,7 @@ async function sendChat() {
   }
 
   .workflow-overview__stats,
+  .workflow-cycle-card__grid,
   .agent-focus__metrics {
     grid-template-columns: 1fr 1fr;
   }
@@ -3173,6 +3613,7 @@ async function sendChat() {
 
 @media (max-width: 640px) {
   .workflow-overview__stats,
+  .workflow-cycle-card__grid,
   .agent-focus__metrics {
     grid-template-columns: 1fr;
   }
@@ -3194,6 +3635,23 @@ async function sendChat() {
   color: var(--text-secondary);
   font-size: var(--font-size-sm);
   margin: 0;
+}
+
+.workflow-summary__loop {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  margin-top: 0.75rem;
+}
+
+.workflow-summary__loop span {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.3rem 0.6rem;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text-secondary);
+  font-size: 0.8rem;
 }
 .workflow-alert__issues {
   margin: var(--spacing-xs) 0 0;
