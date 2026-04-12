@@ -71,6 +71,12 @@ export const useProjectStore = defineStore('project', () => {
       workflowStatus: status.status,
       workflowStep: status.currentStep,
       workflowProgress: status.progress,
+      workflowCurrentVolumeNumber: status.currentVolumeNumber,
+      workflowCurrentChapterNumber: status.currentChapterNumber,
+      workflowCurrentVolumeChapterTarget: status.currentVolumeChapterTarget,
+      workflowTotalVolumes: status.totalVolumes,
+      workflowTotalChaptersGenerated: status.totalChaptersGenerated,
+      workflowTotalChaptersTarget: status.totalChaptersTarget,
       workflowReason: status.reason,
       workflowUpdatedAt: status.updatedAt,
     }

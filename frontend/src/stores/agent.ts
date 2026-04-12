@@ -12,6 +12,12 @@ export type WorkflowStatus = {
   currentStep: number
   status: WorkflowStatusPayload['status'] | 'connected'
   progress: number
+  currentVolumeNumber?: number
+  currentChapterNumber?: number
+  currentVolumeChapterTarget?: number
+  totalVolumes?: number
+  totalChaptersGenerated?: number
+  totalChaptersTarget?: number
   reason?: string
   validationIssues?: string[]
   instanceId?: number
@@ -96,6 +102,12 @@ export function hasWorkflowStatusChanged(current: WorkflowStatus | null, next: W
     || current.currentStep !== next.currentStep
     || current.status !== next.status
     || current.progress !== next.progress
+    || current.currentVolumeNumber !== next.currentVolumeNumber
+    || current.currentChapterNumber !== next.currentChapterNumber
+    || current.currentVolumeChapterTarget !== next.currentVolumeChapterTarget
+    || current.totalVolumes !== next.totalVolumes
+    || current.totalChaptersGenerated !== next.totalChaptersGenerated
+    || current.totalChaptersTarget !== next.totalChaptersTarget
     || current.reason !== next.reason
     || current.instanceId !== next.instanceId
     || current.nodeId !== next.nodeId

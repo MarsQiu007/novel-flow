@@ -8,6 +8,12 @@ export interface WorkflowStatusPayload {
   currentStep: number
   status: 'pending' | 'running' | 'paused' | 'failed' | 'completed' | 'rollback'
   progress: number
+  currentVolumeNumber?: number
+  currentChapterNumber?: number
+  currentVolumeChapterTarget?: number
+  totalVolumes?: number
+  totalChaptersGenerated?: number
+  totalChaptersTarget?: number
   reason?: string
   checkpointId?: number | null
   rollbackTarget?: WorkflowNodeId
@@ -33,6 +39,12 @@ export interface Project {
   workflowStatus?: 'pending' | 'running' | 'completed' | 'failed' | 'rollback' | 'paused' | 'connected'
   workflowStep?: number
   workflowProgress?: number
+  workflowCurrentVolumeNumber?: number
+  workflowCurrentChapterNumber?: number
+  workflowCurrentVolumeChapterTarget?: number
+  workflowTotalVolumes?: number
+  workflowTotalChaptersGenerated?: number
+  workflowTotalChaptersTarget?: number
   workflowReason?: string
   workflowUpdatedAt?: number
 }
@@ -112,9 +124,17 @@ export interface Character {
 
 export interface Chapter {
   id: number
+  volumeId?: number
   volumeNumber: number
   chapterNumber: number
   name: string
+  summary?: string | null
+  keyEvents?: string[]
+  stateSummary?: string | null
+  stateKeyEvents?: string[]
+  targetWordCountMin?: number
+  targetWordCountMax?: number
+  phase?: string
   actualWordCount: number
   status: string
 }
