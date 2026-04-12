@@ -31,11 +31,42 @@ export interface WorkflowStageMeta {
   description: string
 }
 
+export interface WorkflowCycleSnapshot {
+  currentVolumeNumber?: number | null
+  currentChapterNumber?: number | null
+  currentVolumeChapterTarget?: number | null
+  totalVolumes?: number | null
+  totalChaptersGenerated?: number | null
+  totalChaptersTarget?: number | null
+}
+
 export interface WorkflowNodeGroup {
   key: WorkflowStageKey
   label: string
   description: string
   nodes: WorkflowPanelNode[]
+}
+
+export interface WorkflowCycleDisplay {
+  currentVolumeLabel: string
+  currentChapterLabel: string
+  volumeProgressLabel: string
+  chapterProgressLabel: string
+  loopHint: string
+}
+
+export interface WorkflowStepContext {
+  currentVolumeNumber?: number | null
+  currentChapterNumber?: number | null
+  currentVolumeChapterTarget?: number | null
+  totalVolumes?: number | null
+}
+
+export interface ChapterLoopTimelineItem {
+  key: 'plan' | 'world' | 'character' | 'write'
+  label: string
+  description: string
+  status: 'pending' | 'active' | 'completed'
 }
 
 export function resolveWorkflowNodeStatus(
@@ -185,4 +216,103 @@ export function selectRecentWorkflowNodes(nodes: WorkflowPanelNode[]): WorkflowP
 
 export function selectUpcomingWorkflowNodes(nodes: WorkflowPanelNode[], currentStep: number): WorkflowPanelNode[] {
   return nodes.filter((node) => node.step > currentStep).slice(0, 3)
+}
+
+export function buildWorkflowCycleDisplay(snapshot: WorkflowCycleSnapshot | null | undefined): WorkflowCycleDisplay {
+  const currentVolumeNumber = snapshot?.currentVolumeNumber ?? null
+  const currentChapterNumber = snapshot?.currentChapterNumber ?? null
+  const currentVolumeChapterTarget = snapshot?.currentVolumeChapterTarget ?? null
+  const totalVolumes = snapshot?.totalVolumes ?? null
+  const totalChaptersGenerated = snapshot?.totalChaptersGenerated ?? null
+  const totalChaptersTarget = snapshot?.totalChaptersTarget ?? null
+
+  return {
+    currentVolumeLabel: currentVolumeNumber && totalVolumes
+      ? `第 ${currentVolumeNumber} / ${totalVolumes} 卷`
+      : currentVolumeNumber
+        ? `第 ${currentVolumeNumber} 卷`
+        : '等待卷级上下文',
+    currentChapterLabel: currentChapterNumber
+      ? `第 ${currentChapterNumber} 章`
+      : '等待章级上下文',
+    volumeProgressLabel: currentChapterNumber && currentVolumeChapterTarget
+      ? `卷内进度 ${Math.min(currentChapterNumber, currentVolumeChapterTarget)} / ${currentVolumeChapterTarget}`
+      : '卷内进度待建立',
+    chapterProgressLabel: totalChaptersGenerated != null && totalChaptersTarget
+      ? `全书章节 ${totalChaptersGenerated} / ${totalChaptersTarget}`
+      : '全书进度待建立',
+    loopHint: currentChapterNumber && currentVolumeChapterTarget
+      ? (currentChapterNumber >= currentVolumeChapterTarget
+        ? '当前章完成后将切换到下一卷规划。'
+        : '当前卷尚未完成，流程会进入下一章规划并继续留在本卷内。')
+      : '等待卷章循环启动后显示下一步。',
+  }
+}
+
+export function resolveWorkflowStepRuntimeLabel(step: number | undefined, context: WorkflowStepContext | null | undefined): string {
+  const currentVolumeNumber = context?.currentVolumeNumber ?? null
+  const currentChapterNumber = context?.currentChapterNumber ?? null
+  const currentVolumeChapterTarget = context?.currentVolumeChapterTarget ?? null
+
+  if (step === 4) {
+    return currentVolumeNumber ? `规划第 ${currentVolumeNumber} 卷` : '卷规划'
+  }
+
+  if (step === 5) {
+    if (currentChapterNumber && currentVolumeChapterTarget) {
+      return `规划第 ${currentChapterNumber} 章（本卷 ${currentChapterNumber} / ${currentVolumeChapterTarget}）`
+    }
+
+    return currentChapterNumber ? `规划第 ${currentChapterNumber} 章` : '章节规划'
+  }
+
+  if (step === 8) {
+    return currentChapterNumber ? `生成第 ${currentChapterNumber} 章正文` : '内容生成'
+  }
+
+  return ''
+}
+
+export function buildChapterLoopTimeline(step: number | undefined, reason?: string | null): ChapterLoopTimelineItem[] {
+  const phaseOrder: Array<ChapterLoopTimelineItem['key']> = ['plan', 'world', 'character', 'write']
+  const stepPhaseMap: Record<number, ChapterLoopTimelineItem['key']> = {
+    5: 'plan',
+    6: 'world',
+    7: 'character',
+    8: 'write',
+  }
+  const activePhase = step ? stepPhaseMap[step] : undefined
+
+  const baseDescriptions: Record<ChapterLoopTimelineItem['key'], string> = {
+    plan: '为当前章节拆解目标、摘要和关键事件。',
+    world: '刷新与本章相关的世界设定和环境上下文。',
+    character: '校准人物状态、关系和行为一致性。',
+    write: '生成当前章节正文，并通过质量与长度门禁。',
+  }
+
+  return phaseOrder.map((key, index) => {
+    const activeIndex = activePhase ? phaseOrder.indexOf(activePhase) : -1
+    const status: ChapterLoopTimelineItem['status'] = activeIndex === -1
+      ? 'pending'
+      : index < activeIndex
+        ? 'completed'
+        : index === activeIndex
+          ? 'active'
+          : 'pending'
+
+    return {
+      key,
+      label: key === 'plan'
+        ? '章节规划'
+        : key === 'world'
+          ? '世界刷新'
+          : key === 'character'
+            ? '人物刷新'
+            : '正文生成',
+      description: status === 'active' && reason
+        ? `${baseDescriptions[key]} 当前原因：${reason}`
+        : baseDescriptions[key],
+      status,
+    }
+  })
 }
