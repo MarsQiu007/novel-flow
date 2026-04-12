@@ -357,6 +357,11 @@ export function createProjectsRouter(db: Database, io?: Server): Router {
           c.volume_id,
           c.chapter_number,
           c.name,
+          c.summary,
+          c.opening_style,
+          c.key_events_json,
+          c.state_summary,
+          c.state_key_events_json,
           c.target_word_count_min,
           c.target_word_count_max,
           c.actual_word_count,
@@ -375,6 +380,11 @@ export function createProjectsRouter(db: Database, io?: Server): Router {
         volumeNumber: c.volume_number,
         chapterNumber: c.chapter_number,
         name: c.name,
+        summary: c.summary,
+        openingStyle: c.opening_style,
+        keyEvents: parseChapterKeyEvents(c.key_events_json),
+        stateSummary: c.state_summary,
+        stateKeyEvents: parseChapterKeyEvents(c.state_key_events_json),
         targetWordCountMin: c.target_word_count_min,
         targetWordCountMax: c.target_word_count_max,
         actualWordCount: c.actual_word_count,
@@ -417,6 +427,25 @@ export function createProjectsRouter(db: Database, io?: Server): Router {
 
 function calculateWordCountRange(target: number): { min: number; max: number } {
   return { min: Math.floor(target * 0.85), max: Math.floor(target * 1.15) }
+}
+
+function parseChapterKeyEvents(raw: unknown): string[] {
+  if (typeof raw !== 'string' || raw.trim().length === 0) {
+    return []
+  }
+
+  try {
+    const parsed = JSON.parse(raw)
+    if (!Array.isArray(parsed)) {
+      return []
+    }
+
+    return parsed
+      .map((item) => String(item ?? '').trim())
+      .filter((item) => item.length > 0)
+  } catch {
+    return []
+  }
 }
 
 function formatProject(row: any): Project {

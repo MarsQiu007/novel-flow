@@ -339,6 +339,48 @@ describe('Projects API', () => {
       expect(response.body[1].name).toBe('觉醒');
     });
 
+    test('should expose chapter goal card fields when they exist', async () => {
+      const projectId = createTestProject();
+
+      const now = Date.now();
+      const volResult = db.prepare(`
+        INSERT INTO volumes (project_id, volume_number, name, target_word_count_min,
+          target_word_count_max, chapter_count, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+      `).run(projectId, 1, '第一卷：觉醒', 300000, 400000, 10, now);
+      const volumeId = Number(volResult.lastInsertRowid);
+
+      db.prepare(`
+        INSERT INTO chapters (volume_id, chapter_number, name, summary, opening_style, key_events_json, state_summary, state_key_events_json, target_word_count_min,
+          target_word_count_max, phase, status, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(
+        volumeId,
+        1,
+        '异变',
+        '主角第一次察觉世界异常',
+        'action_hook',
+        JSON.stringify(['发现异常', '决定追查真相']),
+        '主角已确认钟楼事件并被迫追查',
+        JSON.stringify(['接受异常现实', '决定继续追查']),
+        3000,
+        5000,
+        'opening',
+        'completed',
+        now,
+      );
+
+      const response = await request(app)
+        .get(`/api/projects/${projectId}/chapters`);
+
+      expect(response.status).toBe(200);
+      expect(response.body[0].summary).toBe('主角第一次察觉世界异常');
+      expect(response.body[0].openingStyle).toBe('action_hook');
+      expect(response.body[0].keyEvents).toEqual(['发现异常', '决定追查真相']);
+      expect(response.body[0].stateSummary).toBe('主角已确认钟楼事件并被迫追查');
+      expect(response.body[0].stateKeyEvents).toEqual(['接受异常现实', '决定继续追查']);
+    });
+
     test('should return 400 for invalid project ID', async () => {
       const response = await request(app)
         .get('/api/projects/invalid/chapters');
