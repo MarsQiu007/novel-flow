@@ -11,6 +11,14 @@ from .base_agent import BaseAgent, AgentOutput
 
 
 class ChapterOutlineAgent(BaseAgent):
+    OPENING_STYLE_SEQUENCE = [
+        "action_hook",
+        "dialogue_hook",
+        "mood_image",
+        "mystery_reveal",
+        "aftermath_hook",
+    ]
+    OPENING_STYLE_RECENT_AVOIDANCE = 2
     """
     Agent responsible for chapter-level planning.
 
@@ -51,6 +59,9 @@ class ChapterOutlineAgent(BaseAgent):
             volume_outline = input_data.get("volume_outline")
             volume_number = input_data.get("volume_number", 1)
             word_count = input_data.get("word_count", 300000)
+            requested_chapter_count = self._normalize_positive_int(
+                input_data.get("chapter_count")
+            )
             chapter_word_count_min = self._normalize_positive_int(
                 input_data.get("chapter_word_count_min")
             )
@@ -75,6 +86,7 @@ class ChapterOutlineAgent(BaseAgent):
                 volume_outline,
                 volume_number,
                 word_count,
+                requested_chapter_count,
                 chapter_word_count_min,
                 chapter_word_count_max,
             )
@@ -146,12 +158,18 @@ class ChapterOutlineAgent(BaseAgent):
         volume_outline: Dict[str, Any],
         volume_number: int,
         word_count: int,
+        requested_chapter_count: int | None,
         chapter_word_count_min: int | None,
         chapter_word_count_max: int | None,
     ) -> Dict[str, Any]:
         outline_text = self._format_volume_outline(volume_outline)
         range_instruction = self._build_range_instruction(
             chapter_word_count_min, chapter_word_count_max
+        )
+        chapter_count_instruction = (
+            f"本卷必须规划 {requested_chapter_count} 章，不能多也不能少。"
+            if requested_chapter_count
+            else "请自行判断合理章节数。"
         )
 
         system_prompt = """你是一位专业的章节规划师。
@@ -168,6 +186,7 @@ class ChapterOutlineAgent(BaseAgent):
 关键事件: 事件1；事件2；事件3
 字数: 15000
 6. 如果给定了单章字数范围，必须让每章建议字数落在该范围内。
+7. 如果明确给定本卷章节数，必须严格按要求输出对应数量的章节。
 """
 
         user_prompt = f"""请为第{volume_number}卷规划章节。
@@ -177,6 +196,7 @@ class ChapterOutlineAgent(BaseAgent):
 
 本卷目标总字数：{word_count}字。
 {range_instruction}
+{chapter_count_instruction}
 
 请输出完整章节规划，确保章节数量合理、单章字数分配自然，并突出关键冲突、转折与卷末悬念。"""
 
@@ -204,6 +224,7 @@ class ChapterOutlineAgent(BaseAgent):
         chapters = self._parse_structured_chapters(
             content,
             word_count,
+            requested_chapter_count,
             chapter_word_count_min,
             chapter_word_count_max,
         )
@@ -211,9 +232,19 @@ class ChapterOutlineAgent(BaseAgent):
             chapters = self._fallback_parse_chapters(
                 content,
                 word_count,
+                requested_chapter_count,
                 chapter_word_count_min,
                 chapter_word_count_max,
             )
+
+        chapters = self._align_chapter_count(
+            chapters,
+            requested_chapter_count,
+            word_count,
+            chapter_word_count_min,
+            chapter_word_count_max,
+        )
+        chapters = self._apply_opening_style_variation(chapters)
 
         effective_min, effective_max = self._resolve_effective_range(
             word_count,
@@ -251,6 +282,7 @@ class ChapterOutlineAgent(BaseAgent):
         self,
         content: str,
         total_word_count: int,
+        requested_chapter_count: int | None,
         chapter_word_count_min: int | None,
         chapter_word_count_max: int | None,
     ) -> List[Dict[str, Any]]:
@@ -303,6 +335,11 @@ class ChapterOutlineAgent(BaseAgent):
                     "word_count": chapter_word_count,
                     "summary": summary,
                     "key_events": key_events,
+                    "opening_style": self._resolve_opening_style(
+                        chapter_number,
+                        summary,
+                        key_events,
+                    ),
                 }
             )
 
@@ -317,6 +354,7 @@ class ChapterOutlineAgent(BaseAgent):
         self,
         content: str,
         total_word_count: int,
+        requested_chapter_count: int | None,
         chapter_word_count_min: int | None,
         chapter_word_count_max: int | None,
     ) -> List[Dict[str, Any]]:
@@ -330,6 +368,14 @@ class ChapterOutlineAgent(BaseAgent):
             raw_sections = (
                 [content.strip()] if content.strip() else ["本章情节待补充。"]
             )
+
+        if requested_chapter_count and requested_chapter_count > 0:
+            if len(raw_sections) < requested_chapter_count:
+                raw_sections.extend(
+                    ["本章情节待补充。"] * (requested_chapter_count - len(raw_sections))
+                )
+            else:
+                raw_sections = raw_sections[:requested_chapter_count]
 
         chapters: List[Dict[str, Any]] = []
         base_word_count = max(total_word_count // len(raw_sections), 1)
@@ -347,11 +393,52 @@ class ChapterOutlineAgent(BaseAgent):
                     "word_count": chapter_word_count,
                     "summary": summary,
                     "key_events": ["待补充关键事件"],
+                    "opening_style": self._resolve_opening_style(
+                        index,
+                        summary,
+                        ["待补充关键事件"],
+                    ),
                 }
             )
 
         return self._normalize_chapter_word_counts(
             chapters,
+            total_word_count,
+            chapter_word_count_min,
+            chapter_word_count_max,
+        )
+
+    def _align_chapter_count(
+        self,
+        chapters: List[Dict[str, Any]],
+        requested_chapter_count: int | None,
+        total_word_count: int,
+        chapter_word_count_min: int | None,
+        chapter_word_count_max: int | None,
+    ) -> List[Dict[str, Any]]:
+        if not requested_chapter_count or requested_chapter_count <= 0:
+            return chapters
+
+        normalized = list(chapters[:requested_chapter_count])
+        while len(normalized) < requested_chapter_count:
+            chapter_number = len(normalized) + 1
+            normalized.append(
+                {
+                    "chapter_number": chapter_number,
+                    "title": f"第{chapter_number}章",
+                    "word_count": 0,
+                    "summary": f"第{chapter_number}章情节推进待细化",
+                    "key_events": ["待补充关键事件"],
+                    "opening_style": self._resolve_opening_style(
+                        chapter_number,
+                        f"第{chapter_number}章情节推进待细化",
+                        ["待补充关键事件"],
+                    ),
+                }
+            )
+
+        return self._normalize_chapter_word_counts(
+            normalized,
             total_word_count,
             chapter_word_count_min,
             chapter_word_count_max,
@@ -525,3 +612,126 @@ class ChapterOutlineAgent(BaseAgent):
         ]
         items = [item for item in items if item]
         return items or ["待补充关键事件"]
+
+    def _apply_opening_style_variation(
+        self, chapters: List[Dict[str, Any]]
+    ) -> List[Dict[str, Any]]:
+        if not chapters:
+            return chapters
+
+        recent_styles: List[str] = []
+        all_styles = list(self.OPENING_STYLE_SEQUENCE)
+
+        for chapter in chapters:
+            chapter_number = int(chapter.get("chapter_number", 1) or 1)
+            preferred_style = str(
+                chapter.get("opening_style")
+                or self.OPENING_STYLE_SEQUENCE[
+                    (max(chapter_number, 1) - 1) % len(self.OPENING_STYLE_SEQUENCE)
+                ]
+            )
+            chapter_sequence_style = self.OPENING_STYLE_SEQUENCE[
+                (max(chapter_number, 1) - 1) % len(self.OPENING_STYLE_SEQUENCE)
+            ]
+            candidate_styles = self._unique_styles(
+                [
+                    preferred_style,
+                    chapter_sequence_style,
+                    *all_styles,
+                ]
+            )
+            recent_window = recent_styles[-self.OPENING_STYLE_RECENT_AVOIDANCE :]
+
+            selected_style = next(
+                (
+                    candidate
+                    for candidate in candidate_styles
+                    if candidate not in recent_window
+                ),
+                None,
+            )
+            if not selected_style:
+                selected_style = next(
+                    (
+                        candidate
+                        for candidate in candidate_styles
+                        if not recent_styles or candidate != recent_styles[-1]
+                    ),
+                    preferred_style,
+                )
+
+            chapter["opening_style"] = selected_style
+            recent_styles.append(selected_style)
+
+        return chapters
+
+    def _unique_styles(self, styles: List[str]) -> List[str]:
+        unique_styles: List[str] = []
+        for style in styles:
+            normalized = str(style).strip()
+            if not normalized or normalized in unique_styles:
+                continue
+            unique_styles.append(normalized)
+        return unique_styles
+
+    def _resolve_opening_style(
+        self,
+        chapter_number: int,
+        summary: str,
+        key_events: List[str],
+    ) -> str:
+        joined = f"{summary} {'；'.join(key_events)}"
+        if any(
+            keyword in joined
+            for keyword in [
+                "争执",
+                "质问",
+                "对话",
+                "谈判",
+                "审讯",
+                "对峙",
+                "喝问",
+                "盘问",
+            ]
+        ):
+            return "dialogue_hook"
+        if any(
+            keyword in joined
+            for keyword in [
+                "追逐",
+                "袭击",
+                "坠落",
+                "爆炸",
+                "闯入",
+                "逃离",
+                "追杀",
+                "逃窜",
+                "走火入魔",
+                "强行",
+                "纵身",
+            ]
+        ):
+            return "action_hook"
+        if any(
+            keyword in joined
+            for keyword in [
+                "余波",
+                "之后",
+                "残局",
+                "代价",
+                "后果",
+                "侥幸",
+                "未死",
+                "幸存",
+            ]
+        ):
+            return "aftermath_hook"
+        if any(
+            keyword in joined
+            for keyword in ["发现", "异象", "秘密", "线索", "真相", "谜团"]
+        ):
+            return "mystery_reveal"
+
+        return self.OPENING_STYLE_SEQUENCE[
+            (max(chapter_number, 1) - 1) % len(self.OPENING_STYLE_SEQUENCE)
+        ]

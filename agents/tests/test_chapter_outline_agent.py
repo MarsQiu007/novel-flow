@@ -92,6 +92,41 @@ async def test_chapter_outline_agent_clamps_word_count_range(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_chapter_outline_agent_aligns_to_requested_chapter_count(monkeypatch):
+    agent = ChapterOutlineAgent()
+    fake_llm = make_fake_llm(
+        """【第1章】异响初现
+摘要：主角第一次接触异常怀表。
+关键事件：收到怀表；听到异响
+字数：800
+
+【第2章】钟楼封锁
+摘要：主角发现自己无法离开钟楼。
+关键事件：门锁死；怪影出现
+字数：800"""
+    )
+    monkeypatch.setattr(agent, "_create_llm", lambda: fake_llm)
+
+    output = await agent.execute(
+        {
+            "volume_outline": {"volume_number": 1, "title": "第一卷"},
+            "volume_number": 1,
+            "word_count": 3000,
+            "chapter_count": 3,
+            "chapter_word_count_min": 900,
+            "chapter_word_count_max": 1200,
+        }
+    )
+
+    assert output.success is True
+    assert output.data is not None
+    assert output.data["chapter_count"] == 3
+    assert len(output.data["chapters"]) == 3
+    assert output.data["chapters"][2]["chapter_number"] == 3
+    assert all(chapter.get("opening_style") for chapter in output.data["chapters"])
+
+
+@pytest.mark.asyncio
 async def test_chapter_outline_agent_execute_missing_volume_outline():
     """Test ChapterOutlineAgent execute with missing volume outline"""
     agent = ChapterOutlineAgent()
@@ -128,3 +163,59 @@ def test_chapter_outline_agent_fallback_strategy():
     strategy = agent.get_fallback_strategy()
 
     assert strategy == "simplify"
+
+
+def test_resolve_opening_style_prefers_action_and_aftermath_signals():
+    agent = ChapterOutlineAgent()
+
+    assert (
+        agent._resolve_opening_style(
+            1,
+            "林川走火入魔后被迫逃窜",
+            ["强行突破", "遭遇追杀"],
+        )
+        == "action_hook"
+    )
+    assert (
+        agent._resolve_opening_style(
+            2,
+            "林川侥幸未死，在崖底清点代价",
+            ["余波未平", "检查伤势"],
+        )
+        == "aftermath_hook"
+    )
+
+
+def test_apply_opening_style_variation_avoids_repeating_recent_styles():
+    agent = ChapterOutlineAgent()
+
+    chapters = [
+        {
+            "chapter_number": 1,
+            "title": "第一章",
+            "summary": "发现秘密",
+            "key_events": ["发现秘密"],
+            "opening_style": "mystery_reveal",
+        },
+        {
+            "chapter_number": 2,
+            "title": "第二章",
+            "summary": "再次发现线索",
+            "key_events": ["得到线索"],
+            "opening_style": "mystery_reveal",
+        },
+        {
+            "chapter_number": 3,
+            "title": "第三章",
+            "summary": "又一次逼近真相",
+            "key_events": ["逼近真相"],
+            "opening_style": "mystery_reveal",
+        },
+    ]
+
+    varied = agent._apply_opening_style_variation(chapters)
+    styles = [chapter["opening_style"] for chapter in varied]
+
+    assert styles[0] == "mystery_reveal"
+    assert styles[1] != styles[0]
+    assert styles[2] not in {styles[0], styles[1]}
