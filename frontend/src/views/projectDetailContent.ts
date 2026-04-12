@@ -6,6 +6,12 @@ const CHAPTER_REPLANNED_MESSAGE = '当前章节已被重新规划，请关闭后
 const CHAPTER_CONTENT_PENDING_MESSAGE = '该章节正文暂未落库，请等待本轮生成完成。'
 const CHAPTER_CONTENT_FAILED_MESSAGE = '正文加载失败，请稍后重试。'
 
+export type ChapterRuntimeState = {
+  badge: string | null
+  hint: string
+  tone: 'idle' | 'planning' | 'writing' | 'queued'
+}
+
 const CHARACTER_TYPE_ORDER = [
   { key: 'protagonist', label: '🎭 主角', icon: '⭐' },
   { key: 'mentor', label: '🎓 导师', icon: '📚' },
@@ -59,6 +65,125 @@ export function buildGroupedCharacters(characters: Character[]) {
   })
 
   return ordered
+}
+
+export function buildGroupedChapters(chapters: Chapter[]) {
+  const groups = new Map<number, Chapter[]>()
+
+  chapters.forEach((chapter) => {
+    const volumeNumber = Number(chapter.volumeNumber || 0) || 1
+    const existing = groups.get(volumeNumber) ?? []
+    existing.push(chapter)
+    groups.set(volumeNumber, existing)
+  })
+
+  return Array.from(groups.entries())
+    .sort((left, right) => left[0] - right[0])
+    .map(([volumeNumber, volumeChapters]) => ({
+      volumeNumber,
+      label: `第 ${volumeNumber} 卷`,
+      chapters: volumeChapters.slice().sort((left, right) => left.chapterNumber - right.chapterNumber),
+    }))
+}
+
+export function resolveChapterGoalCard(chapter: Chapter | null): {
+  summary: string | null
+  keyEvents: string[]
+  hasContent: boolean
+} {
+  if (!chapter) {
+    return {
+      summary: null,
+      keyEvents: [],
+      hasContent: false,
+    }
+  }
+
+  const summary = typeof chapter.summary === 'string' && chapter.summary.trim().length > 0
+    ? chapter.summary.trim()
+    : null
+  const keyEvents = Array.isArray(chapter.keyEvents)
+    ? chapter.keyEvents
+      .map((item) => String(item ?? '').trim())
+      .filter((item) => item.length > 0)
+    : []
+
+  return {
+    summary,
+    keyEvents,
+    hasContent: summary !== null || keyEvents.length > 0,
+  }
+}
+
+export function resolveChapterRuntimeState(params: {
+  chapter: Chapter
+  currentStep?: number | null
+  currentChapterNumber?: number | null
+  currentVolumeNumber?: number | null
+  chapterVolumeNumber?: number | null
+  workflowStatus?: string | null
+}): ChapterRuntimeState {
+  const {
+    chapter,
+    currentStep,
+    currentChapterNumber,
+    currentVolumeNumber,
+    chapterVolumeNumber,
+    workflowStatus,
+  } = params
+
+  if (chapter.status === 'completed') {
+    return {
+      badge: null,
+      hint: '点击在左侧打开正文',
+      tone: 'idle',
+    }
+  }
+
+  const sameVolume = currentVolumeNumber != null && chapterVolumeNumber != null
+    ? currentVolumeNumber === chapterVolumeNumber
+    : true
+  const sameChapter = currentChapterNumber != null && chapter.chapterNumber === currentChapterNumber
+
+  if (workflowStatus === 'running' && sameVolume && sameChapter) {
+    if (currentStep === 5) {
+      return {
+        badge: '规划中',
+        hint: '正在规划本章目标与关键事件',
+        tone: 'planning',
+      }
+    }
+
+    if (currentStep === 8) {
+      return {
+        badge: '写作中',
+        hint: '正在生成本章正文，可稍后刷新查看',
+        tone: 'writing',
+      }
+    }
+
+    if (currentStep === 6 || currentStep === 7) {
+      return {
+        badge: '校准中',
+        hint: '正在刷新本章上下文与人物状态',
+        tone: 'planning',
+      }
+    }
+  }
+
+  if (workflowStatus === 'running' && sameVolume && currentChapterNumber != null && chapter.chapterNumber > currentChapterNumber) {
+    return {
+      badge: '等待中',
+      hint: '等待前序章节完成后继续推进',
+      tone: 'queued',
+    }
+  }
+
+  return {
+    badge: null,
+    hint: '正文生成后可查看',
+    tone: 'idle',
+  }
 }
 
 export function hasSameValidationIssues(current?: string[], next?: string[]): boolean {

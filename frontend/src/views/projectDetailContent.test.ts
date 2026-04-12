@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { ApiError } from '@/utils/api'
 import type { Chapter, Character } from '@/types'
 import {
+  buildGroupedChapters,
   buildGroupedCharacters,
   determineChapterSelectionDecision,
   hasSameValidationIssues,
@@ -9,6 +10,8 @@ import {
   normalizeLegacyOutline,
   normalizeChapterContent,
   prepareChapterOpenState,
+  resolveChapterRuntimeState,
+  resolveChapterGoalCard,
   resolveSelectedCharacter,
   shouldRefreshChapters,
 } from './projectDetailContent'
@@ -26,6 +29,100 @@ describe('projectDetailContent', () => {
       expect.objectContaining({ type: 'supporting', label: '📜 配角', icon: '👤', characters: [characters[0]] }),
       expect.objectContaining({ type: 'mystery', label: 'mystery', icon: '👤', characters: [characters[2]] }),
     ])
+  })
+
+  it('groups chapters by volume and sorts chapters inside each volume', () => {
+    const chapters: Chapter[] = [
+      { id: 3, volumeNumber: 2, chapterNumber: 2, name: '卷二第二章', actualWordCount: 0, status: 'planned' },
+      { id: 1, volumeNumber: 1, chapterNumber: 2, name: '卷一第二章', actualWordCount: 0, status: 'planned' },
+      { id: 2, volumeNumber: 1, chapterNumber: 1, name: '卷一第一章', actualWordCount: 0, status: 'planned' },
+    ]
+
+    expect(buildGroupedChapters(chapters)).toEqual([
+      {
+        volumeNumber: 1,
+        label: '第 1 卷',
+        chapters: [chapters[2], chapters[1]],
+      },
+      {
+        volumeNumber: 2,
+        label: '第 2 卷',
+        chapters: [chapters[0]],
+      },
+    ])
+  })
+
+  it('resolves chapter goal card from structured chapter fields', () => {
+    expect(resolveChapterGoalCard({
+      id: 1,
+      volumeNumber: 1,
+      chapterNumber: 2,
+      name: '第二章',
+      summary: ' 主角第一次发现异常线索 ',
+      keyEvents: ['线索出现', ' ', '与同伴争执'],
+      actualWordCount: 0,
+      status: 'planned',
+    })).toEqual({
+      summary: '主角第一次发现异常线索',
+      keyEvents: ['线索出现', '与同伴争执'],
+      hasContent: true,
+    })
+
+    expect(resolveChapterGoalCard(null)).toEqual({
+      summary: null,
+      keyEvents: [],
+      hasContent: false,
+    })
+  })
+
+  it('resolves runtime hints for planning, writing and queued chapters', () => {
+    const chapter: Chapter = {
+      id: 1,
+      volumeNumber: 1,
+      chapterNumber: 2,
+      name: '第二章',
+      actualWordCount: 0,
+      status: 'planned',
+    }
+
+    expect(resolveChapterRuntimeState({
+      chapter,
+      currentStep: 5,
+      currentChapterNumber: 2,
+      currentVolumeNumber: 1,
+      chapterVolumeNumber: 1,
+      workflowStatus: 'running',
+    })).toEqual({
+      badge: '规划中',
+      hint: '正在规划本章目标与关键事件',
+      tone: 'planning',
+    })
+
+    expect(resolveChapterRuntimeState({
+      chapter,
+      currentStep: 8,
+      currentChapterNumber: 2,
+      currentVolumeNumber: 1,
+      chapterVolumeNumber: 1,
+      workflowStatus: 'running',
+    })).toEqual({
+      badge: '写作中',
+      hint: '正在生成本章正文，可稍后刷新查看',
+      tone: 'writing',
+    })
+
+    expect(resolveChapterRuntimeState({
+      chapter: { ...chapter, chapterNumber: 3 },
+      currentStep: 5,
+      currentChapterNumber: 2,
+      currentVolumeNumber: 1,
+      chapterVolumeNumber: 1,
+      workflowStatus: 'running',
+    })).toEqual({
+      badge: '等待中',
+      hint: '等待前序章节完成后继续推进',
+      tone: 'queued',
+    })
   })
 
   it('compares validation issues by value and order', () => {
