@@ -172,8 +172,43 @@ async def test_generate_content_extracts_token_usage_from_response_metadata():
         world_setting="",
         target_word_count=3000,
         previous_context="",
+        previous_chapter_state={},
+        opening_style="mystery_reveal",
+        recent_openings=[],
         chapter_word_count_min=None,
         chapter_word_count_max=None,
     )
 
     assert result["token_usage"] == 321
+
+
+def test_build_prompts_uses_summary_and_anti_repeat_instructions():
+    """Test prompt construction emphasizes summary handoff and anti-repeat rules."""
+    agent = ContentGenerationAgent()
+
+    system_prompt, user_prompt = agent._build_prompts(
+        chapter_outline="主角潜入宗门禁地，发现真相",
+        characters=[{"name": "林风", "profile": "少年，性格坚毅"}],
+        world_setting="修真世界",
+        target_word_count=3200,
+        previous_context="前情摘要（仅保留承接事实，禁止直接复用原句）：\n- 开场状态：主角刚脱险。",
+        previous_chapter_state={
+            "summary": "主角已经确认师门内部有人背叛。",
+            "key_events": ["主角脱险", "发现叛徒线索"],
+        },
+        opening_style="dialogue_hook",
+        recent_openings=[
+            "夜雨敲打窗棂，林风推门而入。",
+            "石阶尽头传来一声闷响，众人同时抬头。",
+        ],
+        chapter_word_count_min=2800,
+        chapter_word_count_max=3600,
+    )
+
+    assert "不要直接复用上章原句" in system_prompt
+    assert "前情摘要（仅用于承接，不可照搬原句）" in user_prompt
+    assert "上一章完成后的状态" in user_prompt
+    assert "主角已经确认师门内部有人背叛" in user_prompt
+    assert "本章指定开篇策略：dialogue_hook" in user_prompt
+    assert "最近章节开篇参考" in user_prompt
+    assert "不要重复" in user_prompt

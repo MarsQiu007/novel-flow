@@ -53,6 +53,21 @@ class ContentGenerationAgent(BaseAgent):
             world_setting = input_data.get("world_setting", "")
             target_word_count = input_data.get("target_word_count", 3000)
             previous_context = input_data.get("previous_context", "")
+            previous_chapter_state = (
+                input_data.get("previous_chapter_state")
+                or input_data.get("previousChapterState")
+                or {}
+            )
+            opening_style = (
+                input_data.get("opening_style")
+                or input_data.get("openingStyle")
+                or "mystery_reveal"
+            )
+            recent_openings = (
+                input_data.get("recent_openings")
+                or input_data.get("recentOpenings")
+                or []
+            )
             chapter_word_count_min = self._normalize_positive_int(
                 input_data.get("chapter_word_count_min")
             )
@@ -81,6 +96,9 @@ class ContentGenerationAgent(BaseAgent):
                 world_setting,
                 target_word_count,
                 previous_context,
+                previous_chapter_state,
+                opening_style,
+                recent_openings,
                 chapter_word_count_min,
                 chapter_word_count_max,
             )
@@ -169,32 +187,24 @@ class ContentGenerationAgent(BaseAgent):
         """Create LangChain LLM instance"""
         return self.create_llm(temperature=0.7, max_tokens=5000)
 
-    async def _generate_content(
+    def _build_prompts(
         self,
-        llm: Any,
         chapter_outline: str,
         characters: list,
         world_setting: str,
         target_word_count: int,
         previous_context: str,
+        previous_chapter_state: Dict[str, Any],
+        opening_style: str,
+        recent_openings: list,
         chapter_word_count_min: int | None,
         chapter_word_count_max: int | None,
-    ) -> Dict[str, Any]:
-        """
-        Generate chapter content using LLM.
-
-        Returns:
-            {
-                "text": str,
-                "plot_structure": Dict,
-                "quality_score": int
-            }
-        """
-        # Build character context
+    ) -> tuple[str, str]:
+        """构建提示词，强调承接事实而不是复用前文措辞。"""
         char_context = ""
         if characters:
             char_context = "\n主要角色：\n"
-            for char in characters[:3]:  # Top 3 characters
+            for char in characters[:3]:
                 char_context += (
                     f"- {char.get('name', '未知')}: {char.get('profile', '')}\n"
                 )
@@ -217,6 +227,11 @@ class ContentGenerationAgent(BaseAgent):
 4. 节奏张弛有度，扣人心弦
 5. 文笔流畅，符合网络小说阅读习惯
 
+去重复要求：
+- 前情信息只用于承接事实，不要直接复用上章原句
+- 本章必须在冲突形式、情绪重心或推进方式上与最近章节形成差异
+- 避免重复使用同样的开场方式、总结句式和连续独白
+
 注意事项：
 - 确保字数达标
 - 保持与前文连贯
@@ -228,14 +243,67 @@ class ContentGenerationAgent(BaseAgent):
 世界观设定：
 {world_setting if world_setting else "见大纲设定"}"""
 
-        user_prompt = f"""{f"前文提要：{previous_context}\n\n" if previous_context else ""}章纲：
+        previous_context_block = (
+            f"前情摘要（仅用于承接，不可照搬原句）：\n{previous_context}\n\n"
+            if previous_context
+            else ""
+        )
+
+        previous_state_block = self._build_previous_state_block(previous_chapter_state)
+        opening_style_block = self._build_opening_style_block(
+            opening_style, recent_openings
+        )
+
+        user_prompt = f"""{previous_context_block}{previous_state_block}{opening_style_block}章纲：
 {chapter_outline}
 
 请创作本章内容，确保：
 1. 完整呈现章纲中的核心情节
 2. 字数达到{target_word_count}字左右
 3. 情节紧凑，吸引读者
-4. 严格遵守给定的单章字数范围"""
+4. 严格遵守给定的单章字数范围
+ 5. 与最近章节保持事实连贯，但表达方式、场景切入和冲突推进不要重复
+ 6. 必须承接“上一章完成后的状态”，让人物处境、线索进度和冲突后果自然延续到本章
+ 7. 严格遵守指定的开篇策略，首段必须明显区别于最近章节的起手方式"""
+
+        return system_prompt, user_prompt
+
+    async def _generate_content(
+        self,
+        llm: Any,
+        chapter_outline: str,
+        characters: list,
+        world_setting: str,
+        target_word_count: int,
+        previous_context: str,
+        previous_chapter_state: Dict[str, Any],
+        opening_style: str,
+        recent_openings: list,
+        chapter_word_count_min: int | None,
+        chapter_word_count_max: int | None,
+    ) -> Dict[str, Any]:
+        """
+        Generate chapter content using LLM.
+
+        Returns:
+            {
+                "text": str,
+                "plot_structure": Dict,
+                "quality_score": int
+            }
+        """
+        system_prompt, user_prompt = self._build_prompts(
+            chapter_outline,
+            characters,
+            world_setting,
+            target_word_count,
+            previous_context,
+            previous_chapter_state,
+            opening_style,
+            recent_openings,
+            chapter_word_count_min,
+            chapter_word_count_max,
+        )
 
         messages = [
             SystemMessage(content=system_prompt),
@@ -269,6 +337,72 @@ class ContentGenerationAgent(BaseAgent):
             "quality_score": 80,
             "token_usage": token_usage,
         }
+
+    def _build_previous_state_block(
+        self, previous_chapter_state: Dict[str, Any]
+    ) -> str:
+        if not isinstance(previous_chapter_state, dict) or not previous_chapter_state:
+            return ""
+
+        summary = str(previous_chapter_state.get("summary") or "").strip()
+        key_events = (
+            previous_chapter_state.get("key_events")
+            or previous_chapter_state.get("keyEvents")
+            or []
+        )
+        normalized_events = []
+        if isinstance(key_events, list):
+            normalized_events = [
+                str(item).strip() for item in key_events if str(item).strip()
+            ]
+
+        if not summary and not normalized_events:
+            return ""
+
+        event_line = "；".join(normalized_events) if normalized_events else "无"
+        return (
+            "上一章完成后的状态：\n"
+            f"- 状态摘要：{summary or '无'}\n"
+            f"- 已发生关键事件：{event_line}\n"
+            "请把这些结果当作本章开场时已经成立的事实，不要忽略、回退或重新铺垫一遍。\n\n"
+        )
+
+    def _build_opening_style_block(
+        self, opening_style: str, recent_openings: list
+    ) -> str:
+        style_instruction_map = {
+            "action_hook": "以正在发生的动作或危机切入，首段直接进入事件进行时。",
+            "dialogue_hook": "以有张力的对话切入，首句就出现人物发声或对峙。",
+            "mood_image": "以环境氛围或感官画面切入，但必须迅速带出当前冲突。",
+            "mystery_reveal": "以异常现象、秘密线索或反常细节切入，引发疑问。",
+            "aftermath_hook": "从上一章事件的余波或后果切入，直接展示代价与变化。",
+        }
+        opening_instruction = style_instruction_map.get(
+            opening_style, style_instruction_map["mystery_reveal"]
+        )
+
+        normalized_recent_openings = []
+        if isinstance(recent_openings, list):
+            normalized_recent_openings = [
+                str(item).strip() for item in recent_openings if str(item).strip()
+            ][:3]
+
+        recent_openings_block = ""
+        if normalized_recent_openings:
+            lines = "\n".join(
+                f"- 最近章节开篇样本{index + 1}：{item}"
+                for index, item in enumerate(normalized_recent_openings)
+            )
+            recent_openings_block = (
+                f"最近章节开篇参考（禁止模仿其句式、镜头顺序和起手语气）：\n{lines}\n"
+            )
+
+        return (
+            f"本章指定开篇策略：{opening_style}\n"
+            f"策略说明：{opening_instruction}\n"
+            f"{recent_openings_block}"
+            "禁止沿用最近章节的首句结构、场景调度方式和同类情绪起手。\n\n"
+        )
 
     def _normalize_positive_int(self, value: Any) -> int | None:
         try:
