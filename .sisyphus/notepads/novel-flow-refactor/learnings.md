@@ -115,3 +115,23 @@
 ### Verification
 - `bun test backend/tests/workflow/judge-gateway.test.ts` - 19 pass ✓
 - `grep "PASS_THRESHOLD" backend/src/workflow/JudgeGateway.ts` shows `= 85` ✓
+
+## WorkflowEngine LEGACY Deletion (Phase 1, Task 8)
+
+### Files Deleted
+- `backend/src/workflow/WorkflowEngine.ts` (232 lines) - LEGACY architecture, not used in production
+
+### Files Modified
+- None required - StepExecutor.ts had no WorkflowEngine imports
+
+### Verification
+- `ls backend/src/workflow/WorkflowEngine.ts` - File does not exist ✓
+- `grep -r "WorkflowEngine" backend/src/routes/` - No matches ✓
+- `grep -r "import.*WorkflowEngine" backend/src/workflow/` - No imports found ✓
+- WorkflowBroadcaster.ts retained (used by WorkflowOrchestrator) ✓
+
+### Notes
+- WorkflowEngine was only referenced in its own file
+- No production code depended on WorkflowEngine
+- Test file references (workflow-engine.test.ts) handled in Task 10
+- One pre-existing test failure in step-executor.test.ts unrelated to this deletion
