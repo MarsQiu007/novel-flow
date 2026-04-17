@@ -123,3 +123,26 @@ A → B → C → D → E → F → G → H → I → J → K → L → M → (E
 - `grep "I:.*PlotOptimizationAgent" backend/src/workflow/AgentGateway.ts` ✓
 - `grep "id: 'I'" backend/src/workflow/runtime.ts` ✓
 - `bun test backend/tests/workflow/` - 235 pass, 25 skip, 0 fail ✓
+
+## OriginalityDetectionAgent (Phase 2, Task 14)
+
+### Implementation Summary
+Created `agents/src/agents/originality_detection_agent.py` with three detection dimensions:
+1. **AI 套路检测** - 20 regex patterns for common AI-generated cliches (e.g., "命运的齿轮开始转动", "心中涌起...感动", "仿佛看到了星辰大海")
+2. **模板化表达检测** - 7 template patterns + sentence structure variance analysis (e.g., "有的...有的...有的", "不仅...而且...")
+3. **情节模式重复检测** - 10 web novel trope categories (退婚流, 升级流, 废柴逆袭, 系统流, etc.)
+
+### Key Design Decisions
+- **Rule-based detection** - No LLM required for core detection, uses regex pattern matching
+- **Composite scoring** - Weighted: AI cliches 40%, template expressions 35%, plot tropes 25%
+- **Threshold**: 80% (matches chinese-quality-metrics.md spec)
+- **Density-based scoring** - Patterns per 1000 chars, not just raw count
+- **Sentence structure variance** - Uses std dev of sentence lengths (CRIE-aligned, optimal 5-15)
+
+### Files Created
+- `agents/src/agents/originality_detection_agent.py` - Agent implementation
+- `agents/tests/test_originality_agent.py` - 16 unit tests
+
+### Verification
+- `pytest agents/tests/test_originality_agent.py -v` - 16 pass ✓
+- Covers: initialization, high originality, AI cliches, templates, plot tropes, missing content, empty content, model config, validation, fallback, direct method tests, threshold check, pattern structure
