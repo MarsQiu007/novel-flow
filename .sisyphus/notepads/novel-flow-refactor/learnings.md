@@ -261,3 +261,34 @@ diversity: 10%
 - `grep "SIMILARITY_THRESHOLD.*0.15" backend/src/workflow/WorkflowOrchestrator.ts` - found ✓
 - `bun test backend/tests/workflow/` - 239 pass, 25 skip, 0 fail ✓
 
+## WorkflowOrchestrator Split (Phase 3, Task 20)
+
+### Implementation Summary
+Split `backend/src/workflow/WorkflowOrchestrator.ts` (51KB, 1224 lines) into 7 modules, all under 15KB:
+
+| Module | Size | Responsibility |
+|--------|------|----------------|
+| WorkflowOrchestrator.ts | 10KB | Main facade, start/pause/resume/patch/runInstance |
+| WorkflowOrchestratorCore.ts | 4KB | Base class, constructor, properties, shared utilities |
+| WorkflowNodeExecutor.ts | 13KB | prepareNodeInput, extractChapterState, persist* methods |
+| WorkflowContextBuilder.ts | 8.5KB | Context management (advance/restore/buildContextSnapshot) |
+| WorkflowDecisionRouter.ts | 12KB | routeDecision, evaluateNodeDecision, evaluateChapterWordCountDecision |
+| WorkflowLoopManager.ts | 2.3KB | getNextNode, isWorkflowCompleted, calculateProgress/Step |
+| WorkflowNodeHelpers.ts | 10KB | Pure utility functions for node execution helpers |
+
+### Inheritance Chain
+```
+WorkflowOrchestrator → WorkflowLoopManager → WorkflowDecisionRouter → WorkflowNodeExecutor → WorkflowContextBuilder → WorkflowOrchestratorBase
+```
+
+### Key Design Decisions
+- **Inheritance over composition**: Used class inheritance chain to ensure all methods remain accessible on the orchestrator instance (required by tests accessing private methods via `(orchestrator as any)`)
+- **Pure utility extraction**: Moved stateless helper functions to `WorkflowNodeHelpers.ts` as pure functions, reducing coupling and enabling reuse
+- **Static constants on base**: All static constants (thresholds, limits) defined on `WorkflowOrchestratorBase` and re-exported on `WorkflowOrchestrator` for backward compatibility
+- **Forward declarations**: `WorkflowDecisionRouter` uses `protected declare` for methods defined in sibling/child classes in the inheritance chain
+
+### Verification
+- `bun test backend/tests/workflow/` - 239 pass, 25 skip, 0 fail ✓
+- All 7 modules under 15KB ✓
+- Public API unchanged ✓
+
