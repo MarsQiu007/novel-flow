@@ -341,7 +341,7 @@ describe('StepExecutor', () => {
       expect(capturedInput).toHaveProperty('protagonist');
     });
 
-    it('should default quality score to 75 if not provided', async () => {
+    it('should default quality score to 0 if not provided', async () => {
       const mockProcess = {
         stdout: {
           on: vi.fn((event, callback) => {
@@ -374,7 +374,7 @@ describe('StepExecutor', () => {
         { userInput: 'Test' }
       );
 
-      expect(result.qualityScore).toBe(75);
+      expect(result.qualityScore).toBe(0);
     });
 
     it('should default token usage to 0 if not provided', async () => {

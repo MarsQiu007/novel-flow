@@ -227,10 +227,11 @@ describe('WorkflowOrchestrator characterization tests', () => {
       expect(decision.decision).toBe('pass')
     })
 
-    test('JudgeGateway defaults to pass when qualityScore is missing', () => {
+    test('JudgeGateway defaults to retry when qualityScore is missing', () => {
       const decision = (orchestrator as any).judgeGateway.evaluate('A', {}, ['A'])
 
-      expect(decision.decision).toBe('pass')
+      // With multi-dimensional evaluation, missing scores result in retry
+      expect(decision.decision).toBe('retry')
     })
 
     test('evaluateChapterWordCountDecision requests retry for short chapters', () => {

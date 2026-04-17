@@ -1,14 +1,20 @@
 // backend/tests/workflow/workflow-engine.test.ts
+// ⚠️ LEGACY TEST - DEPRECATED
+// WorkflowEngine has been removed (Task 8). This test file is preserved for historical reference only.
+// All tests are skipped - do not use WorkflowEngine in new code.
 
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
 import { Database } from 'bun:sqlite';
-import { WorkflowEngine } from '../../src/workflow/WorkflowEngine.js';
+// LEGACY: WorkflowEngine removed - import preserved for historical reference
+// import { WorkflowEngine } from '../../src/workflow/WorkflowEngine.js';
 import { WorkflowStep, WorkflowStatus } from '../../src/workflow/types.js';
 import { initializeDatabase } from '../../src/database/index.js';
 import { Server } from 'socket.io';
 import { StepExecutor } from '../../src/workflow/StepExecutor.js';
 
-describe('WorkflowEngine', () => {
+// LEGACY TEST SUITE - SKIPPED
+// WorkflowEngine.ts was deleted in Task 8. Tests preserved for historical reference.
+describe.skip('WorkflowEngine - LEGACY (DEPRECATED)', () => {
   let db: Database;
   let engine: WorkflowEngine;
   let io: Server;
