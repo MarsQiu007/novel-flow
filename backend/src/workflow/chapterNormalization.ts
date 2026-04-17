@@ -126,3 +126,74 @@ export function summarizePreviousChapterText(chapterText: unknown): string {
 
   return ['前情摘要（仅保留承接事实，禁止直接复用原句）：', ...lines].join('\n')
 }
+
+/**
+ * Structured previous chapter context for JSON storage.
+ * Maintains backward compatibility with text summary while adding structured fields.
+ */
+export interface StructuredPreviousContext {
+  /** Brief summary of what happened in the previous chapter */
+  summary: string
+  /** Key events that occurred (3-5 bullet points) */
+  key_events: string[]
+  /** Current character states/situations after the chapter */
+  character_states: string[]
+  /** World setting updates or revelations */
+  world_updates: string[]
+  /** Unresolved conflicts to carry forward */
+  unresolved_conflicts?: string[]
+  /** Clue progress tracking */
+  clue_progress?: string[]
+  /** Current location */
+  location?: string
+  /** Emotional tone at chapter end */
+  emotional_tone?: string
+}
+
+export function buildStructuredPreviousContext(
+  chapterText: unknown,
+  chapterState?: Record<string, any> | null
+): StructuredPreviousContext {
+  const textSummary = summarizePreviousChapterText(chapterText)
+  
+  // Extract structured data from chapter state if available
+  const state = chapterState && typeof chapterState === 'object' ? chapterState : {}
+  
+  // Parse key events from state or extract from text
+  const keyEvents = Array.isArray(state.key_events) || Array.isArray(state.keyEvents)
+    ? (state.key_events || state.keyEvents).map((e: any) => String(e).trim()).filter(Boolean)
+    : textSummary ? [textSummary.split('\n').slice(0, 3).join('; ')] : []
+  
+  // Extract character states
+  const characterStates = Array.isArray(state.character_states) || Array.isArray(state.characterStates)
+    ? (state.character_states || state.characterStates).map((c: any) => String(c).trim()).filter(Boolean)
+    : []
+  
+  // Extract world updates
+  const worldUpdates = Array.isArray(state.world_updates) || Array.isArray(state.worldUpdates)
+    ? (state.world_updates || state.worldUpdates).map((w: any) => String(w).trim()).filter(Boolean)
+    : []
+  
+  // Extract optional fields
+  const unresolvedConflicts = Array.isArray(state.unresolved_conflicts) || Array.isArray(state.unresolvedConflicts)
+    ? (state.unresolved_conflicts || state.unresolvedConflicts).map((c: any) => String(c).trim()).filter(Boolean)
+    : []
+  
+  const clueProgress = Array.isArray(state.clue_progress) || Array.isArray(state.clueProgress)
+    ? (state.clue_progress || state.clueProgress).map((c: any) => String(c).trim()).filter(Boolean)
+    : []
+  
+  const location = typeof state.location === 'string' ? state.location.trim() : undefined
+  const emotionalTone = typeof state.emotional_tone === 'string' ? state.emotional_tone.trim() : undefined
+  
+  return {
+    summary: textSummary || '无',
+    key_events: keyEvents,
+    character_states: characterStates,
+    world_updates: worldUpdates,
+    unresolved_conflicts: unresolvedConflicts,
+    clue_progress: clueProgress,
+    location,
+    emotional_tone: emotionalTone,
+  }
+}

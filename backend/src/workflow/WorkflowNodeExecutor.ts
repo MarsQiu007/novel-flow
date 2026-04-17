@@ -7,7 +7,7 @@ import {
   getWorkflowNode,
 } from './runtime.js'
 import { resolveChapterWordCountRange, clampChapterWordCount } from './chapterWordCount.js'
-import { summarizePreviousChapterText } from './chapterNormalization.js'
+import { summarizePreviousChapterText, buildStructuredPreviousContext } from './chapterNormalization.js'
 import { WorkflowContextBuilder } from './WorkflowContextBuilder.js'
 import * as NodeHelpers from './WorkflowNodeHelpers.js'
 
@@ -86,8 +86,24 @@ export class WorkflowNodeExecutor extends WorkflowContextBuilder {
       base.chapterNumber = chapterNumber
       const previousChapterCheckpoint = this.instanceRepository.getLatestStableCheckpointForNode(instance.id, 'H')
       const previousChapterArtifact = this.asRecord(previousChapterCheckpoint?.artifact)
-      if (typeof previousChapterArtifact?.chapter_text === 'string') base.previousContext = summarizePreviousChapterText(previousChapterArtifact.chapter_text)
-      if (previousChapterArtifact?.chapter_state && typeof previousChapterArtifact.chapter_state === 'object') base.previousChapterState = previousChapterArtifact.chapter_state
+      
+      // Build structured previous context (JSON format)
+      if (typeof previousChapterArtifact?.chapter_text === 'string') {
+        const chapterState = previousChapterArtifact.chapter_state && typeof previousChapterArtifact.chapter_state === 'object'
+          ? previousChapterArtifact.chapter_state
+          : null
+        base.previousContext = buildStructuredPreviousContext(previousChapterArtifact.chapter_text, chapterState)
+      }
+      
+      // Keep backward compatibility: also provide text summary
+      if (typeof previousChapterArtifact?.chapter_text === 'string') {
+        base.previousContextText = summarizePreviousChapterText(previousChapterArtifact.chapter_text)
+      }
+      
+      // Keep chapter state for direct access
+      if (previousChapterArtifact?.chapter_state && typeof previousChapterArtifact.chapter_state === 'object') {
+        base.previousChapterState = previousChapterArtifact.chapter_state
+      }
     }
 
     const revisionContext = instance.workflowContext.revisionContext
@@ -98,7 +114,17 @@ export class WorkflowNodeExecutor extends WorkflowContextBuilder {
       if (typeof base.outline === 'string') base.outline = `${base.outline}\n\n${revisionPrompt}`
       if (typeof base.worldSetting === 'string') base.worldSetting = `${base.worldSetting}\n\n${revisionPrompt}`
       if (typeof base.chapterOutline === 'string') base.chapterOutline = `${base.chapterOutline}\n\n${revisionPrompt}`
-      if (typeof base.previousContext === 'string' && base.previousContext.trim().length > 0) base.previousContext = `${base.previousContext}\n\n${revisionPrompt}`
+      // Handle both structured (object) and legacy (string) previousContext
+      if (typeof base.previousContext === 'string' && base.previousContext.trim().length > 0) {
+        base.previousContext = `${base.previousContext}\n\n${revisionPrompt}`
+      } else if (base.previousContext && typeof base.previousContext === 'object') {
+        // For structured context, add revision note to summary field
+        const structuredContext = base.previousContext as Record<string, any>
+        if (structuredContext.summary && structuredContext.summary !== '无') {
+          structuredContext.summary = `${structuredContext.summary}\n\n${revisionPrompt}`
+        }
+        base.previousContext = structuredContext
+      }
     }
     return base
   }

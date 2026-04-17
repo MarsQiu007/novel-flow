@@ -452,3 +452,60 @@ Enhanced `agents/src/agents/content_generation_agent.py` with four quality impro
 - `pytest agents/tests/test_content_generation_agent.py -v` - 42 pass ✓
 - Python syntax check clean ✓
 
+## Structured PreviousContext Transmission (Phase 3, Task 25)
+
+### Implementation Summary
+Enhanced `previousContext` transmission from text summary to structured JSON storage, ensuring complete information transfer between chapters while maintaining backward compatibility.
+
+### Key Changes
+
+1. **New Interface**: Added `StructuredPreviousContext` interface in `chapterNormalization.ts`:
+   ```typescript
+   interface StructuredPreviousContext {
+     summary: string              // Brief summary
+     key_events: string[]         // 3-5 key events
+     character_states: string[]   // Current character situations
+     world_updates: string[]      // World setting updates
+     unresolved_conflicts?: string[]  // Pending conflicts
+     clue_progress?: string[]     // Clue tracking
+     location?: string            // Current location
+     emotional_tone?: string      // Emotional baseline
+   }
+   ```
+
+2. **New Function**: `buildStructuredPreviousContext(chapterText, chapterState)`:
+   - Extracts structured data from `chapter_state` if available
+   - Falls back to text summary extraction for legacy compatibility
+   - Supports both snake_case and camelCase field names
+   - Returns complete structured context object
+
+3. **Updated WorkflowNodeExecutor.ts**:
+   - Node H now uses `buildStructuredPreviousContext()` instead of `summarizePreviousChapterText()`
+   - Sets `base.previousContext` to structured JSON object
+   - Keeps `base.previousContextText` for backward compatibility (text summary)
+   - Keeps `base.previousChapterState` for direct access
+   - Updated revision context logic to handle both structured (object) and legacy (string) formats
+
+### Files Modified
+- `backend/src/workflow/chapterNormalization.ts` - Added `StructuredPreviousContext` interface and `buildStructuredPreviousContext()` function
+- `backend/src/workflow/WorkflowNodeExecutor.ts` - Updated Node H input preparation to use structured context
+- `backend/tests/workflow/chapter-normalization.test.ts` - Added 6 new tests for structured context
+
+### Key Design Decisions
+- **Backward Compatibility**: Text summary still provided as `previousContextText` field
+- **Dual Field Support**: Accepts both `key_events` and `keyEvents` (snake_case and camelCase)
+- **Safe Defaults**: Missing optional fields default to empty arrays, not undefined
+- **Fallback Strategy**: If no structured state available, extracts key events from text summary
+- **Revision Handling**: Revision prompts are appended to `summary` field in structured context
+
+### Benefits
+- **Complete Information Transfer**: All critical chapter state preserved (events, characters, world, conflicts, clues)
+- **Structured Data**: Easier for LLM to parse and utilize specific fields
+- **Better Context Continuity**: Characters, locations, and conflicts explicitly tracked across chapters
+- **Future-Proof**: Extensible schema for additional context fields
+
+### Verification
+- `bun test backend/tests/workflow/chapter-normalization.test.ts` - 7 pass ✓
+- `bun test backend/tests/workflow/` - 243 pass, 25 skip, 0 fail ✓
+- `bun run build` - Success ✓
+
