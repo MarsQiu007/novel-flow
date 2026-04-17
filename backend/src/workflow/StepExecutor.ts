@@ -37,7 +37,8 @@ export function deobfuscateApiKey(stored: string): string {
 }
 
 export function resolveAgentRuntime(currentWorkingDirectory: string = process.cwd()): AgentRuntimeInfo {
-  const projectRoot = currentWorkingDirectory.endsWith('/backend')
+  // 跨平台路径处理：同时支持 POSIX (/backend) 和 Windows (\backend)
+  const projectRoot = currentWorkingDirectory.endsWith('/backend') || currentWorkingDirectory.endsWith('\\backend')
     ? currentWorkingDirectory.slice(0, -'/backend'.length)
     : currentWorkingDirectory;
 

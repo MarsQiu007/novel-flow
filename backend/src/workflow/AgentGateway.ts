@@ -135,7 +135,9 @@ export class AgentGateway {
   }
 
   private getAgentScriptPath(): string {
-    const projectRoot = process.cwd().replace('/backend', '')
+    // 跨平台路径处理：同时支持 POSIX (/backend) 和 Windows (\backend)
+    const cwd = process.cwd()
+    const projectRoot = cwd.replace(/[/\\]backend$/, '')
     return `${projectRoot}/agents/src/agents/run_agent.py`
   }
 
@@ -179,7 +181,9 @@ export class AgentGateway {
   private async callPythonAgent(scriptPath: string, input: Record<string, unknown>): Promise<PythonAgentResponse> {
     return new Promise((resolve, reject) => {
       const timeoutMs = resolveAgentTimeoutMs()
-      const projectRoot = process.cwd().replace('/backend', '')
+      // 跨平台路径处理：同时支持 POSIX (/backend) 和 Windows (\backend)
+      const cwd = process.cwd()
+      const projectRoot = cwd.replace(/[/\\]backend$/, '')
       const pythonCmd = resolvePythonCommand(projectRoot)
       const env = {
         ...process.env,
