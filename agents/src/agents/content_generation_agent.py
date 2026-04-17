@@ -6,6 +6,13 @@ from .base_agent import BaseAgent, AgentOutput
 from langchain_openai import ChatOpenAI
 from langchain_core.messages import HumanMessage, SystemMessage
 
+# Similarity threshold for opening detection (aligned with backend CHAPTER_TEXT_SIMILARITY_THRESHOLD)
+OPENING_SIMILARITY_THRESHOLD = 0.15
+# Number of recent openings to compare against
+OPENING_RECENT_COMPARISON_COUNT = 3
+# Shingle size for Jaccard similarity
+SHINGLE_SIZE = 3
+
 
 class ContentGenerationAgent(BaseAgent):
     """
@@ -134,6 +141,21 @@ class ContentGenerationAgent(BaseAgent):
                         chapter_word_count_min,
                         chapter_word_count_max,
                     ),
+                    "opening_similarity": content.get("opening_similarity", {}),
+                    "quality_dimensions": {
+                        "word_count_compliance": self._score_word_count_compliance(
+                            word_count,
+                            target_word_count,
+                            chapter_word_count_min,
+                            chapter_word_count_max,
+                        ),
+                        "opening_uniqueness": self._score_opening_uniqueness(
+                            content.get("opening_similarity", {})
+                        ),
+                        "structure_completeness": self._score_structure_completeness(
+                            content.get("plot_structure", {})
+                        ),
+                    },
                 },
             )
 
@@ -231,12 +253,14 @@ class ContentGenerationAgent(BaseAgent):
 - 前情信息只用于承接事实，不要直接复用上章原句
 - 本章必须在冲突形式、情绪重心或推进方式上与最近章节形成差异
 - 避免重复使用同样的开场方式、总结句式和连续独白
+- 本章开篇与最近章节开篇的字符级三元组相似度不得超过 {OPENING_SIMILARITY_THRESHOLD}
 
 注意事项：
 - 确保字数达标
 - 保持与前文连贯
 - 突出核心冲突和转折
 - 避免冗余和注水
+- 使用结构化前情（人物处境、线索进度、未解决冲突）自然延续，不要重新铺垫
 
 {char_context}
 
@@ -244,7 +268,7 @@ class ContentGenerationAgent(BaseAgent):
 {world_setting if world_setting else "见大纲设定"}"""
 
         previous_context_block = (
-            f"前情摘要（仅用于承接，不可照搬原句）：\n{previous_context}\n\n"
+            f"前情文本摘要（仅供参考，优先使用下方结构化前情，不可照搬原句）：\n{previous_context}\n\n"
             if previous_context
             else ""
         )
@@ -262,9 +286,11 @@ class ContentGenerationAgent(BaseAgent):
 2. 字数达到{target_word_count}字左右
 3. 情节紧凑，吸引读者
 4. 严格遵守给定的单章字数范围
- 5. 与最近章节保持事实连贯，但表达方式、场景切入和冲突推进不要重复
- 6. 必须承接“上一章完成后的状态”，让人物处境、线索进度和冲突后果自然延续到本章
- 7. 严格遵守指定的开篇策略，首段必须明显区别于最近章节的起手方式"""
+5. 与最近章节保持事实连贯，但表达方式、场景切入和冲突推进不要重复
+6. 必须承接"上一章完成后的状态"，让人物处境、线索进度和冲突后果自然延续到本章
+7. 严格遵守指定的开篇策略，首段必须明显区别于最近章节的起手方式
+8. 开篇与最近章节开篇的字符级三元组相似度不得超过 {OPENING_SIMILARITY_THRESHOLD}（当前阈值）
+9. 优先使用结构化前情（人物处境、线索进度、未解决冲突）来承接，而非复述前文措辞"""
 
         return system_prompt, user_prompt
 
@@ -325,7 +351,24 @@ class ContentGenerationAgent(BaseAgent):
 
         content = "".join(content_parts)
 
-        # In production, would parse and structure the content better
+        # Check opening similarity against recent openings
+        opening_similarity = self._check_opening_similarity(content, recent_openings)
+
+        # Compute dynamic quality score
+        quality_score = self._compute_generation_quality(
+            text=content,
+            target_word_count=target_word_count,
+            chapter_word_count_min=chapter_word_count_min,
+            chapter_word_count_max=chapter_word_count_max,
+            opening_similarity_result=opening_similarity,
+            plot_structure={
+                "起": "开篇铺垫",
+                "承": "情节发展",
+                "转": "核心转折",
+                "合": "收尾留悬念",
+            },
+        )
+
         return {
             "text": content,
             "plot_structure": {
@@ -334,8 +377,9 @@ class ContentGenerationAgent(BaseAgent):
                 "转": "核心转折",
                 "合": "收尾留悬念",
             },
-            "quality_score": 80,
+            "quality_score": quality_score,
             "token_usage": token_usage,
+            "opening_similarity": opening_similarity,
         }
 
     def _build_previous_state_block(
@@ -356,16 +400,74 @@ class ContentGenerationAgent(BaseAgent):
                 str(item).strip() for item in key_events if str(item).strip()
             ]
 
-        if not summary and not normalized_events:
+        # Structured fields for richer context handoff
+        character_states = (
+            previous_chapter_state.get("character_states")
+            or previous_chapter_state.get("characterStates")
+            or []
+        )
+        unresolved_conflicts = (
+            previous_chapter_state.get("unresolved_conflicts")
+            or previous_chapter_state.get("unresolvedConflicts")
+            or []
+        )
+        clue_progress = (
+            previous_chapter_state.get("clue_progress")
+            or previous_chapter_state.get("clueProgress")
+            or []
+        )
+        location = str(
+            previous_chapter_state.get("location")
+            or previous_chapter_state.get("currentLocation")
+            or ""
+        ).strip()
+        emotional_tone = str(
+            previous_chapter_state.get("emotional_tone")
+            or previous_chapter_state.get("emotionalTone")
+            or ""
+        ).strip()
+
+        if (
+            not summary
+            and not normalized_events
+            and not character_states
+            and not unresolved_conflicts
+            and not clue_progress
+        ):
             return ""
 
-        event_line = "；".join(normalized_events) if normalized_events else "无"
-        return (
-            "上一章完成后的状态：\n"
-            f"- 状态摘要：{summary or '无'}\n"
-            f"- 已发生关键事件：{event_line}\n"
-            "请把这些结果当作本章开场时已经成立的事实，不要忽略、回退或重新铺垫一遍。\n\n"
+        lines = ["上一章完成后的状态（结构化前情，仅承接事实，不要重新铺垫）："]
+
+        if summary:
+            lines.append(f"- 状态摘要：{summary}")
+        if normalized_events:
+            lines.append(f"- 已发生关键事件：{'；'.join(normalized_events)}")
+        if isinstance(character_states, list) and character_states:
+            char_lines = [str(c).strip() for c in character_states if str(c).strip()]
+            if char_lines:
+                lines.append(f"- 人物当前处境：{'；'.join(char_lines)}")
+        if isinstance(unresolved_conflicts, list) and unresolved_conflicts:
+            conflict_lines = [
+                str(c).strip() for c in unresolved_conflicts if str(c).strip()
+            ]
+            if conflict_lines:
+                lines.append(f"- 未解决冲突：{'；'.join(conflict_lines)}")
+        if isinstance(clue_progress, list) and clue_progress:
+            clue_lines = [str(c).strip() for c in clue_progress if str(c).strip()]
+            if clue_lines:
+                lines.append(f"- 线索进度：{'；'.join(clue_lines)}")
+        if location:
+            lines.append(f"- 当前位置：{location}")
+        if emotional_tone:
+            lines.append(f"- 情绪基调：{emotional_tone}")
+
+        lines.append(
+            "请把这些结果当作本章开场时已经成立的事实，不要忽略、回退或重新铺垫一遍。"
         )
+        lines.append(
+            "人物处境、线索进度和冲突后果必须自然延续到本章，而不是从头再讲一遍。"
+        )
+        return "\n".join(lines) + "\n\n"
 
     def _build_opening_style_block(
         self, opening_style: str, recent_openings: list
@@ -385,9 +487,10 @@ class ContentGenerationAgent(BaseAgent):
         if isinstance(recent_openings, list):
             normalized_recent_openings = [
                 str(item).strip() for item in recent_openings if str(item).strip()
-            ][:3]
+            ][:OPENING_RECENT_COMPARISON_COUNT]
 
         recent_openings_block = ""
+        similarity_warnings = []
         if normalized_recent_openings:
             lines = "\n".join(
                 f"- 最近章节开篇样本{index + 1}：{item}"
@@ -396,12 +499,31 @@ class ContentGenerationAgent(BaseAgent):
             recent_openings_block = (
                 f"最近章节开篇参考（禁止模仿其句式、镜头顺序和起手语气）：\n{lines}\n"
             )
+            # Pre-compute similarity warnings between recent openings themselves
+            for i in range(len(normalized_recent_openings)):
+                for j in range(i + 1, len(normalized_recent_openings)):
+                    sim = self._jaccard_similarity(
+                        self._build_shingles(normalized_recent_openings[i]),
+                        self._build_shingles(normalized_recent_openings[j]),
+                    )
+                    if sim > OPENING_SIMILARITY_THRESHOLD:
+                        similarity_warnings.append(
+                            f"⚠️ 开篇样本{i + 1}与样本{j + 1}相似度过高({sim:.2f} > {OPENING_SIMILARITY_THRESHOLD})，本章必须与两者都明显不同"
+                        )
+
+        warning_block = ""
+        if similarity_warnings:
+            warning_block = (
+                "开篇相似度检测警告：\n" + "\n".join(similarity_warnings) + "\n"
+            )
 
         return (
             f"本章指定开篇策略：{opening_style}\n"
             f"策略说明：{opening_instruction}\n"
             f"{recent_openings_block}"
-            "禁止沿用最近章节的首句结构、场景调度方式和同类情绪起手。\n\n"
+            f"{warning_block}"
+            "禁止沿用最近章节的首句结构、场景调度方式和同类情绪起手。\n"
+            f"本章开篇与任一最近章节开篇的字符级三元组相似度不得超过 {OPENING_SIMILARITY_THRESHOLD}。\n\n"
         )
 
     def _normalize_positive_int(self, value: Any) -> int | None:
@@ -462,3 +584,231 @@ class ContentGenerationAgent(BaseAgent):
                 chapter_word_count_max,
             )
         return abs(word_count - target_word_count) < target_word_count * 0.1
+
+    # ── Similarity detection for opening constraint ──────────────────────
+
+    def _build_shingles(self, text: str, size: int = SHINGLE_SIZE) -> set[str]:
+        """Generate character-level shingles for similarity comparison."""
+        cleaned = re.sub(r"\s+", "", text)
+        if len(cleaned) < size:
+            return {cleaned}
+        return {cleaned[i : i + size] for i in range(len(cleaned) - size + 1)}
+
+    def _jaccard_similarity(self, set_a: set[str], set_b: set[str]) -> float:
+        """Compute Jaccard similarity between two shingle sets."""
+        if not set_a and not set_b:
+            return 1.0
+        if not set_a or not set_b:
+            return 0.0
+        intersection = len(set_a & set_b)
+        union = len(set_a | set_b)
+        return intersection / union if union > 0 else 0.0
+
+    def _check_opening_similarity(
+        self, generated_text: str, recent_openings: list
+    ) -> Dict[str, Any]:
+        """
+        Check if the generated text's opening is too similar to recent openings.
+
+        Returns:
+            {
+                "max_similarity": float,
+                "most_similar_index": int,
+                "passes_threshold": bool,
+                "similarities": List[float]
+            }
+        """
+        # Extract first ~100 chars as the opening
+        opening = generated_text[:100].strip()
+        if not opening:
+            return {
+                "max_similarity": 0.0,
+                "most_similar_index": -1,
+                "passes_threshold": True,
+                "similarities": [],
+            }
+
+        opening_shingles = self._build_shingles(opening)
+        similarities = []
+        normalized_openings = [
+            str(item).strip() for item in (recent_openings or []) if str(item).strip()
+        ][:OPENING_RECENT_COMPARISON_COUNT]
+
+        for opening_sample in normalized_openings:
+            sample_shingles = self._build_shingles(opening_sample)
+            sim = self._jaccard_similarity(opening_shingles, sample_shingles)
+            similarities.append(sim)
+
+        max_sim = max(similarities) if similarities else 0.0
+        most_similar_idx = similarities.index(max_sim) if similarities else -1
+
+        return {
+            "max_similarity": round(max_sim, 4),
+            "most_similar_index": most_similar_idx,
+            "passes_threshold": max_sim <= OPENING_SIMILARITY_THRESHOLD,
+            "similarities": [round(s, 4) for s in similarities],
+        }
+
+    # ── Quality scoring for content generation ───────────────────────────
+
+    def _compute_generation_quality(
+        self,
+        text: str,
+        target_word_count: int,
+        chapter_word_count_min: int | None,
+        chapter_word_count_max: int | None,
+        opening_similarity_result: Dict[str, Any],
+        plot_structure: Dict[str, Any],
+    ) -> int:
+        """
+        Compute a quality score (0-100) for generated content.
+
+        Dimensions:
+        - Word count compliance (30%)
+        - Opening uniqueness (30%)
+        - Plot structure completeness (25%)
+        - Text richness (15%)
+        """
+        # 1. Word count compliance (30 points)
+        word_count_score = 0
+        chinese_chars = len(re.findall(r"[\u4e00-\u9fff]", text))
+        english_words = len(re.findall(r"[a-zA-Z]+", text))
+        actual_count = chinese_chars + english_words
+
+        if chapter_word_count_min and chapter_word_count_max:
+            if chapter_word_count_min <= actual_count <= chapter_word_count_max:
+                word_count_score = 30
+            elif actual_count < chapter_word_count_min:
+                ratio = actual_count / chapter_word_count_min
+                word_count_score = max(0, int(30 * ratio))
+            else:
+                ratio = chapter_word_count_max / actual_count
+                word_count_score = max(0, int(30 * ratio))
+        else:
+            deviation = abs(actual_count - target_word_count) / max(
+                target_word_count, 1
+            )
+            if deviation <= 0.1:
+                word_count_score = 30
+            elif deviation <= 0.2:
+                word_count_score = 20
+            elif deviation <= 0.3:
+                word_count_score = 10
+            else:
+                word_count_score = 0
+
+        # 2. Opening uniqueness (30 points)
+        opening_score = 0
+        if opening_similarity_result["passes_threshold"]:
+            opening_score = 30
+        else:
+            max_sim = opening_similarity_result["max_similarity"]
+            # Score decreases as similarity exceeds threshold
+            excess = max_sim - OPENING_SIMILARITY_THRESHOLD
+            opening_score = max(0, int(30 * (1 - excess / 0.5)))
+
+        # 3. Plot structure completeness (25 points)
+        structure_score = 0
+        if plot_structure:
+            required_parts = ["起", "承", "转", "合"]
+            present = sum(1 for part in required_parts if part in plot_structure)
+            structure_score = int(25 * present / len(required_parts))
+
+        # 4. Text richness (15 points)
+        richness_score = 0
+        if len(text) > 0:
+            # Check for dialogue presence
+            dialogue_ratio = len(re.findall(r"[「\"].*?[」\"]", text)) / max(
+                len(text) / 50, 1
+            )
+            # Check for paragraph variety
+            paragraphs = [p.strip() for p in text.split("\n") if p.strip()]
+            paragraph_variety = min(len(paragraphs) / 10, 1.0)
+            # Check for punctuation variety
+            punctuation_variety = (
+                len(set(re.findall(r"[，。！？；：" "''（）【】]", text))) / 10
+            )
+
+            richness_score = int(
+                5 * min(dialogue_ratio, 1)
+                + 5 * paragraph_variety
+                + 5 * min(punctuation_variety, 1)
+            )
+
+        total = word_count_score + opening_score + structure_score + richness_score
+        return min(100, max(0, total))
+
+    def _score_word_count_compliance(
+        self,
+        word_count: int,
+        target_word_count: int,
+        chapter_word_count_min: int | None,
+        chapter_word_count_max: int | None,
+    ) -> Dict[str, Any]:
+        """Score word count compliance dimension (0-100)."""
+        if chapter_word_count_min and chapter_word_count_max:
+            if chapter_word_count_min <= word_count <= chapter_word_count_max:
+                return {"score": 100, "status": "within_range"}
+            elif word_count < chapter_word_count_min:
+                deficit = chapter_word_count_min - word_count
+                return {
+                    "score": max(0, int(100 * word_count / chapter_word_count_min)),
+                    "status": "below_min",
+                    "deficit": deficit,
+                }
+            else:
+                excess = word_count - chapter_word_count_max
+                return {
+                    "score": max(0, int(100 * chapter_word_count_max / word_count)),
+                    "status": "above_max",
+                    "excess": excess,
+                }
+        else:
+            deviation = abs(word_count - target_word_count) / max(target_word_count, 1)
+            if deviation <= 0.1:
+                return {"score": 100, "status": "on_target"}
+            elif deviation <= 0.2:
+                return {"score": 75, "status": "slight_deviation"}
+            elif deviation <= 0.3:
+                return {"score": 50, "status": "moderate_deviation"}
+            else:
+                return {"score": 25, "status": "significant_deviation"}
+
+    def _score_opening_uniqueness(
+        self, opening_similarity_result: Dict[str, Any]
+    ) -> Dict[str, Any]:
+        """Score opening uniqueness dimension (0-100)."""
+        max_sim = opening_similarity_result.get("max_similarity", 0.0)
+        passes = opening_similarity_result.get("passes_threshold", True)
+
+        if passes:
+            score = 100
+            status = "unique"
+        else:
+            # Score decreases as similarity exceeds threshold
+            excess = max_sim - OPENING_SIMILARITY_THRESHOLD
+            score = max(0, int(100 * (1 - excess / 0.5)))
+            status = "too_similar"
+
+        return {
+            "score": score,
+            "status": status,
+            "max_similarity": max_sim,
+            "threshold": OPENING_SIMILARITY_THRESHOLD,
+        }
+
+    def _score_structure_completeness(
+        self, plot_structure: Dict[str, Any]
+    ) -> Dict[str, Any]:
+        """Score plot structure completeness dimension (0-100)."""
+        required_parts = ["起", "承", "转", "合"]
+        present = [part for part in required_parts if part in plot_structure]
+        missing = [part for part in required_parts if part not in plot_structure]
+
+        score = int(100 * len(present) / len(required_parts))
+        return {
+            "score": score,
+            "present": present,
+            "missing": missing,
+            "status": "complete" if not missing else "incomplete",
+        }

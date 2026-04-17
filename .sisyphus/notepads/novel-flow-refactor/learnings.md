@@ -406,3 +406,49 @@ Enhanced `agents/src/agents/chapter_outline_agent.py` with four quality improvem
 - `pytest agents/tests/test_chapter_outline_agent.py -v` - 22 pass ✓
 - Python syntax check clean ✓
 
+## Content Generation Agent Optimization (Phase 3, Task 24)
+
+### Implementation Summary
+Enhanced `agents/src/agents/content_generation_agent.py` with four quality improvements:
+
+1. **Stricter Opening Similarity Constraint (0.15 threshold)**: Added `_check_opening_similarity()` that compares generated text's first 100 chars against recent openings using Jaccard shingle similarity (character-level trigrams). Threshold set to 0.15, aligned with backend `CHAPTER_TEXT_SIMILARITY_THRESHOLD`. Pre-computes similarity warnings between recent openings themselves in `_build_opening_style_block()`.
+
+2. **Structured PreviousContext Handoff**: Enhanced `_build_previous_state_block()` to accept and render additional structured fields:
+   - `character_states` / `characterStates` - Current character situations
+   - `unresolved_conflicts` / `unresolvedConflicts` - Pending conflicts
+   - `clue_progress` / `clueProgress` - Clue tracking
+   - `location` / `currentLocation` - Current position
+   - `emotional_tone` / `emotionalTone` - Emotional baseline
+   Both snake_case and camelCase keys supported for backend compatibility.
+
+3. **Dynamic Quality Scoring**: Replaced hardcoded `quality_score=80` with computed score based on:
+   - Word count compliance (30% weight)
+   - Opening uniqueness (30% weight)
+   - Plot structure completeness (25% weight)
+   - Text richness (15% weight)
+   Output includes `quality_dimensions` breakdown in metadata.
+
+4. **Enhanced Prompt Constraints**: Updated system and user prompts to explicitly reference the 0.15 similarity threshold and emphasize structured context over text summary reuse.
+
+### New Constants
+- `OPENING_SIMILARITY_THRESHOLD = 0.15`
+- `SHINGLE_SIZE = 3` (character-level trigrams)
+- `OPENING_RECENT_COMPARISON_COUNT = 3`
+
+### New Methods
+- `_build_shingles(text, size)` - Character-level shingle generation
+- `_jaccard_similarity(set_a, set_b)` - Jaccard index computation
+- `_check_opening_similarity(generated_text, recent_openings)` - Opening similarity detection
+- `_compute_generation_quality(...)` - Composite quality scoring
+- `_score_word_count_compliance(...)` - Word count dimension scoring
+- `_score_opening_uniqueness(...)` - Opening uniqueness dimension scoring
+- `_score_structure_completeness(...)` - Plot structure dimension scoring
+
+### Files Modified
+- `agents/src/agents/content_generation_agent.py` - Added 7 new methods, updated system/user prompts, execute, _generate_content, _build_previous_state_block, _build_opening_style_block
+- `agents/tests/test_content_generation_agent.py` - Added 35 new tests (42 total)
+
+### Verification
+- `pytest agents/tests/test_content_generation_agent.py -v` - 42 pass ✓
+- Python syntax check clean ✓
+
