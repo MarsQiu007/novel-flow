@@ -366,3 +366,43 @@ Created 4 service classes to extract business logic from route handlers:
 - TypeScript transpilation clean for all new and modified files
 - API endpoints unchanged - same request/response contracts
 
+## Chapter Outline Agent Optimization (Phase 3, Task 23)
+
+### Implementation Summary
+Enhanced `agents/src/agents/chapter_outline_agent.py` with four quality improvements:
+
+1. **Differentiation Constraints**: Added `_compute_summary_differentiation()` that compares each chapter's summary against the previous 3 chapters using Jaccard shingle similarity (threshold 0.35). Aligns with backend's `chapterSimilarity.ts` approach.
+
+2. **Key Event Repetition Detection**: Added `_detect_event_repetition()` that tracks event uniqueness across all chapters. Flags chapters where < 50% of events are new.
+
+3. **Stricter Opening Rotation**: Changed `OPENING_STYLE_RECENT_AVOIDANCE` from 2 to 3, enforcing no style repeats within the last 3 chapters.
+
+4. **Dynamic Quality Score**: Replaced hardcoded `quality_score=85` with computed score based on:
+   - Summary differentiation (40% weight)
+   - Event uniqueness (35% weight)
+   - Opening variety (25% weight)
+
+### New Constants
+- `SUMMARY_SIMILARITY_THRESHOLD = 0.35`
+- `SUMMARY_RECENT_COMPARISON_COUNT = 3`
+- `EVENT_REPETITION_THRESHOLD = 0.5`
+- `QUALITY_WEIGHT_DIFFERENTIATION = 0.40`
+- `QUALITY_WEIGHT_EVENT_UNIQUENESS = 0.35`
+- `QUALITY_WEIGHT_OPENING_VARIETY = 0.25`
+
+### New Methods
+- `_build_shingles(text, size)` - Character-level shingle generation
+- `_jaccard_similarity(left, right)` - Jaccard index computation
+- `_compute_summary_differentiation(chapters)` - Summary similarity analysis
+- `_detect_event_repetition(chapters)` - Event uniqueness tracking
+- `_compute_opening_variety(chapters)` - Opening style variety evaluation
+- `_compute_quality_score(chapters)` - Composite quality scoring
+
+### Files Modified
+- `agents/src/agents/chapter_outline_agent.py` - Added 6 new methods, updated system prompt, execute, _generate_chapters
+- `agents/tests/test_chapter_outline_agent.py` - Added 13 new tests (22 total)
+
+### Verification
+- `pytest agents/tests/test_chapter_outline_agent.py -v` - 22 pass ✓
+- Python syntax check clean ✓
+
