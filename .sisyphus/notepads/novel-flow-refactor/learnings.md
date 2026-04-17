@@ -80,3 +80,38 @@
 - grep "quality_score = 75" returns no matches ✓
 - grep "qualityScore || 75" returns no matches ✓
 - Python syntax validation passed ✓
+
+## JudgeGateway Multi-Dimensional Evaluation (Phase 1, Task 7)
+
+### Implementation Pattern
+- Added 4 dimensions: quality_score, consistency_score, originality_score, readability_score
+- Default weights: quality: 40%, consistency: 30%, originality: 20%, readability: 10%
+- Composite score formula: `quality*0.4 + consistency*0.3 + originality*0.2 + readability*0.1`
+- Pass threshold: composite >= 85 (upgraded from single dimension >= 80)
+- Retry threshold: composite >= 70
+- Rollback: composite < 70
+
+### Backward Compatibility
+- Legacy `qualityScore` field still supported
+- Auto-detects when multi-dimensional scores not provided
+- Falls back to legacy evaluation mode for single-score payloads
+- Multi-dimensional scores take priority when both present
+
+### Type Exports
+- `DimensionWeights`: Interface for weight configuration
+- `MultiDimensionalScores`: Interface for score structure
+- `evaluate()` method accepts optional `weights` parameter for customization
+
+### Test Coverage (19 tests)
+- Weighted composite score calculation
+- Pass/retry/rollback thresholds
+- Weak dimension identification
+- Revision notes generation
+- Custom weights support
+- Legacy qualityScore compatibility
+- Edge cases (null payload, missing scores, rollback targets)
+- Score extraction with invalid values
+
+### Verification
+- `bun test backend/tests/workflow/judge-gateway.test.ts` - 19 pass ✓
+- `grep "PASS_THRESHOLD" backend/src/workflow/JudgeGateway.ts` shows `= 85` ✓
