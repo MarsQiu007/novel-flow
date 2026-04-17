@@ -135,3 +135,38 @@
 - No production code depended on WorkflowEngine
 - Test file references (workflow-engine.test.ts) handled in Task 10
 - One pre-existing test failure in step-executor.test.ts unrelated to this deletion
+
+## Database Backup Script for LEGACY Tables (Phase 1, Task 9)
+
+### Script Location
+- `backend/scripts/backup-legacy-tables.ts`
+
+### Implementation Pattern
+- Uses `bun:sqlite` Database with readonly mode for safe backup
+- Checks table existence via `sqlite_master` before attempting export
+- Exports data as SQL INSERT statements for easy restoration
+- Generates timestamped backup files: `backups/legacy-tables-{timestamp}.sql`
+- Handles missing database gracefully with informative error message
+
+### Key Functions
+- `tableExists(db, tableName)`: Check if table exists in database
+- `exportTableToSQL(db, tableName)`: Convert table rows to INSERT statements
+- `backupLegacyTables()`: Main backup orchestration function
+
+### Database Path Resolution
+1. `DATABASE_PATH` environment variable (if set)
+2. Default: `./data/novel-flow.db` relative to project root
+
+### Backup Log
+- Location: `.sisyphus/drafts/backup-log.md`
+- Records backup history with timestamps, file paths, and row counts
+
+### Usage
+```bash
+bun run backend/scripts/backup-legacy-tables.ts
+```
+
+### Verification
+- Script runs successfully ✓
+- Backup file created in `backups/` directory ✓
+- Backup log updated in `.sisyphus/drafts/backup-log.md` ✓
