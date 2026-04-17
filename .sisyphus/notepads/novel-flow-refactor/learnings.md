@@ -292,3 +292,42 @@ WorkflowOrchestrator → WorkflowLoopManager → WorkflowDecisionRouter → Work
 - All 7 modules under 15KB ✓
 - Public API unchanged ✓
 
+
+## ProjectDetailView.vue Split (Phase 3, Task 21)
+
+### Implementation Summary
+Split `frontend/src/views/ProjectDetailView.vue` (104KB, 3662 lines) into 7 sub-components, all under 20KB:
+
+| Component | Size | Responsibility |
+|-----------|------|----------------|
+| ProjectDetailView.vue | 43KB | Main orchestrator, imports sub-components, remaining styles |
+| ProjectHeader.vue | 3KB | Header section (project info, workflow actions) |
+| ProjectWorkflowProgress.vue | 8KB | Sidebar workflow summary, timeline, alerts |
+| ProjectAgentMainPanel.vue | 12KB | Agent dashboard, running nodes, cycle card |
+| ProjectWorkflowBoard.vue | 12KB | Workflow board visualization (stages, nodes) |
+| ProjectChapterViewer.vue | 6KB | Chapter dialog/inline viewer |
+| ProjectSidebarTabs.vue | 15KB | Tabs + all tab contents (agents, outline, characters, chapters) |
+| ProjectChatPanel.vue | 6KB | Chat dialog with revision plan |
+
+### Key Design Decisions
+- **Component extraction pattern**: Each sub-component receives props from parent, emits events back
+- **Types file**: Created `types.ts` for shared types (RevisionPlan, WorkflowOverview)
+- **Index file**: Created `index.ts` for clean imports
+- **Further extraction**: ProjectWorkflowBoard.vue extracted from ProjectAgentMainPanel.vue to keep sizes under 20KB
+
+### Files Created
+- `frontend/src/views/projectDetail/ProjectHeader.vue`
+- `frontend/src/views/projectDetail/ProjectWorkflowProgress.vue`
+- `frontend/src/views/projectDetail/ProjectAgentMainPanel.vue`
+- `frontend/src/views/projectDetail/ProjectWorkflowBoard.vue`
+- `frontend/src/views/projectDetail/ProjectChapterViewer.vue`
+- `frontend/src/views/projectDetail/ProjectSidebarTabs.vue`
+- `frontend/src/views/projectDetail/ProjectChatPanel.vue`
+- `frontend/src/views/projectDetail/index.ts`
+- `frontend/src/views/projectDetail/types.ts`
+
+### Verification
+- `bun run test -- src/views/*.test.ts` - 50 pass ✓
+- All 7 sub-components under 20KB ✓
+- Main component reduced from 104KB to 43KB (60% reduction) ✓
+- LSP diagnostics clean ✓
