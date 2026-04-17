@@ -56,6 +56,7 @@ from agents.plot_optimization_agent import PlotOptimizationAgent
 from agents.style_consistency_agent import StyleConsistencyAgent
 from agents.character_consistency_agent import CharacterConsistencyAgent
 from agents.quality_supervisor_agent import QualitySupervisorAgent
+from agents.final_approval_agent import FinalApprovalAgent
 from agents.polish_agent import PolishAgent
 from agents.reader_agent import ReaderAgent
 
@@ -76,7 +77,7 @@ def get_agent(agent_type: str):
         "StyleConsistencyAgent": StyleConsistencyAgent,
         "CharacterConsistencyAgent": CharacterConsistencyAgent,
         "PolishAgent": PolishAgent,
-        "FinalApprovalAgent": QualitySupervisorAgent,
+        "FinalApprovalAgent": FinalApprovalAgent,
         "ReaderAgent": ReaderAgent,
     }
 
