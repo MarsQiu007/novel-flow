@@ -331,3 +331,38 @@ Split `frontend/src/views/ProjectDetailView.vue` (104KB, 3662 lines) into 7 sub-
 - All 7 sub-components under 20KB ✓
 - Main component reduced from 104KB to 43KB (60% reduction) ✓
 - LSP diagnostics clean ✓
+
+## Backend Service Layer Enhancement (Phase 3, Task 22)
+
+### Implementation Summary
+Created 4 service classes to extract business logic from route handlers:
+
+| Service | Responsibility |
+|---------|----------------|
+| ProjectService.ts | Project CRUD, word count calculation, workflow enrichment, volume queries |
+| NovelService.ts | Novel creation workflow, workflow status queries |
+| ChapterService.ts | Chapter retrieval with key event parsing |
+| OutlineService.ts | Outline and character retrieval |
+
+### Key Design Decisions
+- **Validation ordering**: Input validation happens BEFORE environment/runtime checks. The `validateEnvironment` callback in `ProjectService.createProject()` runs after input validation but before DB operations, matching the original route behavior.
+- **Custom error classes**: `ValidationError`, `RuntimeError`, `ConflictError`, `NotFoundError` for precise HTTP status mapping in routes.
+- **DTOs exported**: Each service exports its DTO types (VolumeDto, ChapterDto, OutlineDto, CharacterDto, WorkflowStatusDto) for type safety.
+- **Shared utilities**: `calculateWordCountRange()` and `workflowProgressByNode()` exported from ProjectService for reuse.
+- **Callback pattern**: `onStartWorkflow` callback allows routes to inject orchestrator dependency without coupling service to workflow layer.
+
+### Files Created
+- `backend/src/services/ProjectService.ts`
+- `backend/src/services/NovelService.ts`
+- `backend/src/services/ChapterService.ts`
+- `backend/src/services/OutlineService.ts`
+
+### Files Modified
+- `backend/src/routes/projects.ts` - Now delegates to ProjectService, OutlineService, ChapterService
+- `backend/src/routes/novels.ts` - Now delegates to NovelService
+
+### Verification
+- `bun test backend/tests/routes/` - 23 pass, 8 fail (same 8 pre-existing failures as original code)
+- TypeScript transpilation clean for all new and modified files
+- API endpoints unchanged - same request/response contracts
+
