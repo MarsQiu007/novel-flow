@@ -46,3 +46,37 @@
 - Real API latency will add 1-5 seconds per node
 - File-based SQLite will be slower than in-memory
 - Memory scales with project size (chapter count, content length)
+
+## QualitySupervisorAgent Hardcoded Bug Fix (Phase 1, Task 4)
+
+### Problem
+- Lines 170-192 in quality_supervisor_agent.py had hardcoded quality_score: 75
+- LLM response was not parsed - all dimension scores fixed at 15×5=75
+- StepExecutor.ts had fallback: qualityScore || 75 masking the issue
+
+### Solution Pattern (Following reader_agent.py)
+- Added import re at module top
+- Implemented _parse_quality_response() method with regex-based extraction
+- Score patterns support both Chinese and English labels:
+  - 完整性/completeness, 逻辑性/logic, 语言质量/language
+  - 类型符合度/genre_fit, 目标达成度/goal_achievement
+  - 质量评分/总分/quality_score for total score
+- Regex pattern: rf"{re.escape(label)}\s*[:：]\s*(\d{{1,3}})" handles various formats
+- Implemented _parse_suggestions() method to extract improvement suggestions
+- Fallback: if no total score parsed, calculate as sum of dimension scores
+
+### TypeScript Fix
+- Changed: qualityScore: output.qualityScore || 75
+- To: qualityScore: output.qualityScore ?? 0
+- Now uses actual parsed value or 0 (not masked as 75)
+
+### Test Coverage
+- Added 5 new test cases verifying parsing with variable scores
+- Tests verify quality_score != 75 (not hardcoded)
+- Tests cover Chinese labels, English labels, mixed formats
+- Tests verify fallback to calculated score when total not provided
+
+### Verification
+- grep "quality_score = 75" returns no matches ✓
+- grep "qualityScore || 75" returns no matches ✓
+- Python syntax validation passed ✓

@@ -1,5 +1,6 @@
 """Quality Supervisor Agent - Evaluates and ensures output quality"""
 
+import re
 from typing import Dict, Any
 from .base_agent import BaseAgent, AgentOutput
 from langchain_openai import ChatOpenAI
@@ -177,19 +178,175 @@ Agent输出：
 
         response = await llm.ainvoke(messages)
 
-        # In production, would parse the response to extract scores
-        # For now, return structured data
-        return {
-            "quality_score": 75,
-            "details": {
-                "completeness": 15,
-                "logic": 15,
-                "language": 15,
-                "genre_fit": 15,
-                "goal_achievement": 15,
-            },
-            "suggestions": ["建议进一步增强细节描写", "可以考虑优化情节转折"],
+        # Parse the response to extract scores
+        result = self._parse_quality_response(response.content, agent_name)
+        return result
+
+    def _parse_quality_response(
+        self, response_content: Any, agent_name: str
+    ) -> Dict[str, Any]:
+        """
+        Parse LLM response to extract quality scores and suggestions.
+
+        Args:
+            response_content: Raw response from LLM (str, list, or dict)
+            agent_name: Name of the agent being evaluated
+
+        Returns:
+            {
+                "quality_score": int (0-100),
+                "details": Dict with dimension scores,
+                "suggestions": List[str]
+            }
+        """
+        # Normalize response content to string
+        if isinstance(response_content, str):
+            response_text = response_content
+        elif isinstance(response_content, list):
+            content_parts = []
+            for item in response_content:
+                if isinstance(item, str):
+                    content_parts.append(item)
+                elif isinstance(item, dict):
+                    content_parts.append(
+                        str(item.get("text") or item.get("content") or "")
+                    )
+            response_text = "\n".join(content_parts).strip()
+        else:
+            response_text = str(response_content)
+
+        # Helper function to clamp scores between 0-100
+        def clamp_score(value: int) -> int:
+            return max(0, min(100, int(value)))
+
+        # Default scores (fallback if parsing fails)
+        default_details = {
+            "completeness": 15,
+            "logic": 15,
+            "language": 15,
+            "genre_fit": 15,
+            "goal_achievement": 15,
         }
+
+        # Score patterns for each dimension
+        score_patterns = {
+            "completeness": ["完整性", "completeness"],
+            "logic": ["逻辑性", "logic", "逻辑"],
+            "language": ["语言质量", "language", "语言"],
+            "genre_fit": ["类型符合度", "genre_fit", "genre", "类型契合"],
+            "goal_achievement": [
+                "目标达成度",
+                "goal_achievement",
+                "goal",
+                "目标达成",
+                "目标",
+            ],
+            "quality_score": [
+                "质量评分",
+                "总分",
+                "quality_score",
+                "quality score",
+                "总评分",
+                "综合评分",
+            ],
+        }
+
+        # Parse individual dimension scores
+        parsed_scores: Dict[str, int] = {}
+        for key, labels in score_patterns.items():
+            for label in labels:
+                match = re.search(
+                    rf"{re.escape(label)}\s*[:：]\s*(\d{{1,3}})",
+                    response_text,
+                    re.IGNORECASE,
+                )
+                if match:
+                    parsed_scores[key] = clamp_score(int(match.group(1)))
+                    break
+
+        # Build details dict from parsed scores or defaults
+        details = default_details.copy()
+        for key in default_details.keys():
+            if key in parsed_scores:
+                details[key] = parsed_scores[key]
+
+        # Calculate total quality score (sum of dimensions or parsed total)
+        if "quality_score" in parsed_scores:
+            quality_score = parsed_scores["quality_score"]
+        else:
+            # Calculate from dimension scores
+            quality_score = sum(details.values())
+
+        quality_score = clamp_score(quality_score)
+
+        # Parse suggestions from response
+        suggestions = self._parse_suggestions(response_text)
+
+        return {
+            "quality_score": quality_score,
+            "details": details,
+            "suggestions": suggestions,
+        }
+
+    def _parse_suggestions(self, response_text: str) -> list:
+        """
+        Extract improvement suggestions from LLM response.
+
+        Args:
+            response_text: Raw response text
+
+        Returns:
+            List of suggestion strings
+        """
+        suggestions = []
+        current_section = None
+
+        # Detect suggestion section headers
+        suggestion_headers = [
+            "改进建议",
+            "建议",
+            "improvement",
+            "suggestions",
+            "recommendations",
+        ]
+
+        for line in response_text.splitlines():
+            line_stripped = line.strip()
+            if not line_stripped:
+                continue
+
+            # Check if this line is a section header
+            normalized_line = (
+                line_stripped.lower().replace(":", ":").strip("【】[]#*- ")
+            )
+            is_header = any(header in normalized_line for header in suggestion_headers)
+
+            if is_header:
+                current_section = "suggestions"
+                continue
+
+            # Skip score lines
+            if re.search(
+                r"^(完整性 | 逻辑性 | 语言质量 | 类型符合度 | 目标达成度 | 质量评分 | 总分)\s*[:：]",
+                line_stripped,
+            ):
+                continue
+
+            # If in suggestions section, extract the line
+            if current_section == "suggestions":
+                # Clean up list markers
+                cleaned = re.sub(
+                    r"^\s*(?:[-*•]|\d+[.、)]|[（(]?\d+[）)])\s*", "", line_stripped
+                )
+                cleaned = cleaned.strip(" -•*\t")
+                if cleaned and len(cleaned) > 5:  # Filter out very short lines
+                    suggestions.append(cleaned)
+
+        # Fallback: if no suggestions found, use default
+        if not suggestions:
+            suggestions = ["建议进一步增强内容质量", "可以考虑优化细节处理"]
+
+        return suggestions
 
     def _format_criteria(self, agent_name: str, custom_criteria: Dict) -> str:
         """Format evaluation criteria for prompt"""

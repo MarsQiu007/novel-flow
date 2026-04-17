@@ -211,7 +211,7 @@ export class StepExecutor {
       const result: AgentCallResult = {
         success: true,
         output: this.transformAgentOutput(step, output.result),
-        qualityScore: output.qualityScore || 75,
+        qualityScore: output.qualityScore ?? 0,
         tokenUsage: output.tokenUsage || 0,
         metadata: output.metadata,
       };
