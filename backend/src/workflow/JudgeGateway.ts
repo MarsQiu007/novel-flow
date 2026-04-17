@@ -4,22 +4,28 @@ export interface DimensionWeights {
   quality: number
   consistency: number
   originality: number
-  readability: number
+  homogeneity: number
+  depth: number
+  diversity: number
 }
 
 export interface MultiDimensionalScores {
   quality_score: number
   consistency_score: number
   originality_score: number
-  readability_score: number
+  homogeneity_score: number
+  depth_score: number
+  diversity_score: number
 }
 
 export class JudgeGateway {
   private readonly DEFAULT_WEIGHTS: DimensionWeights = {
-    quality: 0.4,
-    consistency: 0.3,
+    quality: 0.3,
+    consistency: 0.2,
     originality: 0.2,
-    readability: 0.1
+    homogeneity: 0.1,
+    depth: 0.1,
+    diversity: 0.1
   }
 
   private readonly PASS_THRESHOLD = 85
@@ -39,7 +45,9 @@ export class JudgeGateway {
       quality_score: typeof payload?.quality_score === 'number' ? payload.quality_score : 80,
       consistency_score: typeof payload?.consistency_score === 'number' ? payload.consistency_score : 80,
       originality_score: typeof payload?.originality_score === 'number' ? payload.originality_score : 80,
-      readability_score: typeof payload?.readability_score === 'number' ? payload.readability_score : 80
+      homogeneity_score: typeof payload?.homogeneity_score === 'number' ? payload.homogeneity_score : 80,
+      depth_score: typeof payload?.depth_score === 'number' ? payload.depth_score : 80,
+      diversity_score: typeof payload?.diversity_score === 'number' ? payload.diversity_score : 80
     }
 
     // Calculate weighted composite score
@@ -47,7 +55,9 @@ export class JudgeGateway {
       scores.quality_score * appliedWeights.quality +
       scores.consistency_score * appliedWeights.consistency +
       scores.originality_score * appliedWeights.originality +
-      scores.readability_score * appliedWeights.readability
+      scores.homogeneity_score * appliedWeights.homogeneity +
+      scores.depth_score * appliedWeights.depth +
+      scores.diversity_score * appliedWeights.diversity
 
     // Backward compatibility: support legacy single qualityScore field
     const legacyQualityScore = typeof payload?.qualityScore === 'number' ? payload.qualityScore : null
@@ -57,7 +67,9 @@ export class JudgeGateway {
         !payload?.quality_score &&
         !payload?.consistency_score &&
         !payload?.originality_score &&
-        !payload?.readability_score
+        !payload?.homogeneity_score &&
+        !payload?.depth_score &&
+        !payload?.diversity_score
       ) {
         return this.evaluateLegacy(nodeId, legacyQualityScore, allowedRollbackTargets)
       }
@@ -136,8 +148,14 @@ export class JudgeGateway {
     if (scores.originality_score < threshold) {
       issues.push('originality_score_below_threshold')
     }
-    if (scores.readability_score < threshold) {
-      issues.push('readability_score_below_threshold')
+    if (scores.homogeneity_score < threshold) {
+      issues.push('homogeneity_score_below_threshold')
+    }
+    if (scores.depth_score < threshold) {
+      issues.push('depth_score_below_threshold')
+    }
+    if (scores.diversity_score < threshold) {
+      issues.push('diversity_score_below_threshold')
     }
 
     return issues
@@ -155,10 +173,16 @@ export class JudgeGateway {
     if (issues.includes('originality_score_below_threshold')) {
       notes.push('增强创意与原创性')
     }
-    if (issues.includes('readability_score_below_threshold')) {
-      notes.push('改善文笔与可读性')
+    if (issues.includes('homogeneity_score_below_threshold')) {
+      notes.push('减少跨章节重复模式')
+    }
+    if (issues.includes('depth_score_below_threshold')) {
+      notes.push('深化主题与情感层次')
+    }
+    if (issues.includes('diversity_score_below_threshold')) {
+      notes.push('丰富表达多样性')
     }
 
-    return notes.join('；')
+    return notes.join(';')
   }
 }

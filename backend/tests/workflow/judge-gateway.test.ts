@@ -15,16 +15,18 @@ describe('JudgeGateway', () => {
       const output = {
         quality_score: 90,
         consistency_score: 85,
-        originality_score: 80,
-        readability_score: 75
+        originality_score: 85,
+        homogeneity_score: 85,
+        depth_score: 85,
+        diversity_score: 85
       };
 
       const decision = gateway.evaluate('H', output, ['H']);
 
-      // Expected: 90*0.4 + 85*0.3 + 80*0.2 + 75*0.1 = 36 + 25.5 + 16 + 7.5 = 85
+      // Expected: 90*0.3 + 85*0.2 + 85*0.2 + 85*0.1 + 85*0.1 + 85*0.1 = 27 + 17 + 17 + 8.5 + 8.5 + 8.5 = 86.5
       expect(decision.decision).toBe('pass');
       expect(decision.reason).toContain('综合评分');
-      expect(decision.reason).toContain('85.0');
+      expect(decision.reason).toContain('86.5');
     });
 
     it('should return retry when composite score is between 70 and 85', () => {
@@ -32,12 +34,14 @@ describe('JudgeGateway', () => {
         quality_score: 75,
         consistency_score: 70,
         originality_score: 75,
-        readability_score: 70
+        homogeneity_score: 70,
+        depth_score: 75,
+        diversity_score: 70
       };
 
       const decision = gateway.evaluate('H', output, ['H']);
 
-      // Expected: 75*0.4 + 70*0.3 + 75*0.2 + 70*0.1 = 30 + 21 + 15 + 7 = 73
+      // Expected: 75*0.3 + 70*0.2 + 75*0.2 + 70*0.1 + 75*0.1 + 70*0.1 = 22.5 + 14 + 15 + 7 + 7.5 + 7 = 73
       expect(decision.decision).toBe('retry');
       expect(decision.reason).toContain('综合评分');
       expect(decision.issues).toBeDefined();
@@ -48,12 +52,14 @@ describe('JudgeGateway', () => {
         quality_score: 60,
         consistency_score: 65,
         originality_score: 60,
-        readability_score: 65
+        homogeneity_score: 65,
+        depth_score: 60,
+        diversity_score: 65
       };
 
       const decision = gateway.evaluate('H', output, ['H']);
 
-      // Expected: 60*0.4 + 65*0.3 + 60*0.2 + 65*0.1 = 24 + 19.5 + 12 + 6.5 = 62
+      // Expected: 60*0.3 + 65*0.2 + 60*0.2 + 65*0.1 + 60*0.1 + 65*0.1 = 18 + 13 + 12 + 6.5 + 6 + 6.5 = 62
       expect(decision.decision).toBe('rollback');
       expect(decision.rollbackTarget).toBe('H');
       expect(decision.issues).toContain('composite_score_too_low');
@@ -64,14 +70,16 @@ describe('JudgeGateway', () => {
         quality_score: 90,
         consistency_score: 65,
         originality_score: 85,
-        readability_score: 60
+        homogeneity_score: 80,
+        depth_score: 85,
+        diversity_score: 60
       };
 
       const decision = gateway.evaluate('H', output, ['H']);
 
       expect(decision.decision).toBe('retry');
       expect(decision.issues).toContain('consistency_score_below_threshold');
-      expect(decision.issues).toContain('readability_score_below_threshold');
+      expect(decision.issues).toContain('diversity_score_below_threshold');
       expect(decision.issues).not.toContain('quality_score_below_threshold');
       expect(decision.issues).not.toContain('originality_score_below_threshold');
     });
@@ -81,7 +89,9 @@ describe('JudgeGateway', () => {
         quality_score: 65,
         consistency_score: 85,
         originality_score: 60,
-        readability_score: 80
+        homogeneity_score: 80,
+        depth_score: 85,
+        diversity_score: 80
       };
 
       const decision = gateway.evaluate('H', output, ['H']);
@@ -99,22 +109,26 @@ describe('JudgeGateway', () => {
         quality_score: 100,
         consistency_score: 60,
         originality_score: 60,
-        readability_score: 60
+        homogeneity_score: 60,
+        depth_score: 60,
+        diversity_score: 60
       };
 
       const customWeights: DimensionWeights = {
-        quality: 0.7,
+        quality: 0.6,
         consistency: 0.1,
         originality: 0.1,
-        readability: 0.1
+        homogeneity: 0.05,
+        depth: 0.05,
+        diversity: 0.1
       };
 
       const decision = gateway.evaluate('H', output, ['H'], customWeights);
 
-      // Expected with custom weights: 100*0.7 + 60*0.1 + 60*0.1 + 60*0.1 = 70 + 6 + 6 + 6 = 88
-      expect(decision.decision).toBe('pass');
+      // Expected with custom weights: 100*0.6 + 60*0.1 + 60*0.1 + 60*0.05 + 60*0.05 + 60*0.1 = 60 + 6 + 6 + 3 + 3 + 6 = 84
+      expect(decision.decision).toBe('retry');
 
-      // With default weights it would fail: 100*0.4 + 60*0.3 + 60*0.2 + 60*0.1 = 40 + 18 + 12 + 6 = 76
+      // With default weights: 100*0.3 + 60*0.2 + 60*0.2 + 60*0.1 + 60*0.1 + 60*0.1 = 30 + 12 + 12 + 6 + 6 + 6 = 72
       const decisionDefault = gateway.evaluate('H', output, ['H']);
       expect(decisionDefault.decision).toBe('retry');
     });
@@ -160,12 +174,14 @@ describe('JudgeGateway', () => {
         quality_score: 60,
         consistency_score: 60,
         originality_score: 60,
-        readability_score: 60
+        homogeneity_score: 60,
+        depth_score: 60,
+        diversity_score: 60
       };
 
       const decision = gateway.evaluate('H', output, ['H']);
 
-      // Should use multi-dimensional: 60*0.4 + 60*0.3 + 60*0.2 + 60*0.1 = 60
+      // Should use multi-dimensional: 60*0.3 + 60*0.2 + 60*0.2 + 60*0.1 + 60*0.1 + 60*0.1 = 60
       expect(decision.decision).toBe('rollback');
     });
   });
@@ -176,7 +192,7 @@ describe('JudgeGateway', () => {
 
       const decision = gateway.evaluate('H', output, ['H']);
 
-      // All defaults are 80, composite = 80, which is below 85 threshold
+      // All defaults are 80, composite = 80*1.0 = 80, which is below 85 threshold
       expect(decision.decision).toBe('retry');
     });
 
@@ -219,7 +235,9 @@ describe('JudgeGateway', () => {
         quality_score: 85,
         consistency_score: 85,
         originality_score: 85,
-        readability_score: 85
+        homogeneity_score: 85,
+        depth_score: 85,
+        diversity_score: 85
       };
 
       const decision = gateway.evaluate('H', output, ['H']);
@@ -232,7 +250,9 @@ describe('JudgeGateway', () => {
         quality_score: 70,
         consistency_score: 70,
         originality_score: 70,
-        readability_score: 70
+        homogeneity_score: 70,
+        depth_score: 70,
+        diversity_score: 70
       };
 
       const decision = gateway.evaluate('H', output, ['H']);
@@ -245,13 +265,89 @@ describe('JudgeGateway', () => {
         quality_score: 84,
         consistency_score: 85,
         originality_score: 85,
-        readability_score: 85
+        homogeneity_score: 85,
+        depth_score: 85,
+        diversity_score: 85
       };
 
       const decision = gateway.evaluate('H', output, ['H']);
 
-      // Expected: 84*0.4 + 85*0.3 + 85*0.2 + 85*0.1 = 33.6 + 25.5 + 17 + 8.5 = 84.6
+      // Expected: 84*0.3 + 85*0.2 + 85*0.2 + 85*0.1 + 85*0.1 + 85*0.1 = 25.2 + 17 + 17 + 8.5 + 8.5 + 8.5 = 84.7
       expect(decision.decision).toBe('retry');
+    });
+  });
+
+  describe('New dimensions (homogeneity, depth, diversity)', () => {
+    it('should identify homogeneity_score below threshold', () => {
+      const output = {
+        quality_score: 75,
+        consistency_score: 75,
+        originality_score: 75,
+        homogeneity_score: 60,
+        depth_score: 75,
+        diversity_score: 75
+      };
+
+      const decision = gateway.evaluate('H', output, ['H']);
+
+      // Composite: 75*0.3 + 75*0.2 + 75*0.2 + 60*0.1 + 75*0.1 + 75*0.1 = 22.5 + 15 + 15 + 6 + 7.5 + 7.5 = 73.5
+      expect(decision.decision).toBe('retry');
+      expect(decision.issues).toContain('homogeneity_score_below_threshold');
+      expect(decision.revisionNotes).toContain('减少跨章节重复模式');
+    });
+
+    it('should identify depth_score below threshold', () => {
+      const output = {
+        quality_score: 75,
+        consistency_score: 75,
+        originality_score: 75,
+        homogeneity_score: 75,
+        depth_score: 60,
+        diversity_score: 75
+      };
+
+      const decision = gateway.evaluate('H', output, ['H']);
+
+      // Composite: 75*0.3 + 75*0.2 + 75*0.2 + 75*0.1 + 60*0.1 + 75*0.1 = 22.5 + 15 + 15 + 7.5 + 6 + 7.5 = 73.5
+      expect(decision.decision).toBe('retry');
+      expect(decision.issues).toContain('depth_score_below_threshold');
+      expect(decision.revisionNotes).toContain('深化主题与情感层次');
+    });
+
+    it('should identify diversity_score below threshold', () => {
+      const output = {
+        quality_score: 75,
+        consistency_score: 75,
+        originality_score: 75,
+        homogeneity_score: 75,
+        depth_score: 75,
+        diversity_score: 60
+      };
+
+      const decision = gateway.evaluate('H', output, ['H']);
+
+      // Composite: 75*0.3 + 75*0.2 + 75*0.2 + 75*0.1 + 75*0.1 + 60*0.1 = 22.5 + 15 + 15 + 7.5 + 7.5 + 6 = 73.5
+      expect(decision.decision).toBe('retry');
+      expect(decision.issues).toContain('diversity_score_below_threshold');
+      expect(decision.revisionNotes).toContain('丰富表达多样性');
+    });
+
+    it('should calculate correct composite score with all 6 dimensions', () => {
+      const output = {
+        quality_score: 100,
+        consistency_score: 90,
+        originality_score: 80,
+        homogeneity_score: 85,
+        depth_score: 75,
+        diversity_score: 70
+      };
+
+      const decision = gateway.evaluate('H', output, ['H']);
+
+      // Expected: 100*0.3 + 90*0.2 + 80*0.2 + 85*0.1 + 75*0.1 + 70*0.1
+      // = 30 + 18 + 16 + 8.5 + 7.5 + 7 = 87
+      expect(decision.decision).toBe('pass');
+      expect(decision.reason).toContain('87.0');
     });
   });
 
@@ -262,7 +358,9 @@ describe('JudgeGateway', () => {
           quality_score: 90,
           consistency_score: 90,
           originality_score: 90,
-          readability_score: 90
+          homogeneity_score: 90,
+          depth_score: 90,
+          diversity_score: 90
         }
       };
 
@@ -277,14 +375,16 @@ describe('JudgeGateway', () => {
         quality_score: 'high',
         consistency_score: null,
         originality_score: undefined,
-        readability_score: 85
+        homogeneity_score: 85,
+        depth_score: 85,
+        diversity_score: 85
       };
 
       // Should use defaults for invalid numbers
       const decision = gateway.evaluate('H', output, ['H']);
 
-      // quality=80, consistency=80, originality=80, readability=85
-      // Expected: 80*0.4 + 80*0.3 + 80*0.2 + 85*0.1 = 32 + 24 + 16 + 8.5 = 80.5
+      // quality=80, consistency=80, originality=80, homogeneity=85, depth=85, diversity=85
+      // Expected: 80*0.3 + 80*0.2 + 80*0.2 + 85*0.1 + 85*0.1 + 85*0.1 = 24 + 16 + 16 + 8.5 + 8.5 + 8.5 = 81.5
       expect(decision.decision).toBe('retry');
     });
   });

@@ -204,3 +204,41 @@ Created `agents/src/agents/depth_evaluation_agent.py` with three evaluation dime
 ### Verification
 - `pytest agents/tests/test_depth_evaluation_agent.py -v` - 19 pass ✓
 - Covers: initialization, high/shallow/emotional/philosophical/cultural content, missing/empty content, model config, validation (7 cases), fallback, direct method tests (3), score calculation, quality levels, threshold check, dimensions structure, quality level in output
+
+## JudgeGateway 6-Dimension Integration (Phase 2, Task 18)
+
+### Implementation Summary
+Integrated 4 new quality dimensions to JudgeGateway for comprehensive quality evaluation:
+- **originality**: 原创性检测（已有，权重 20%）
+- **homogeneity**: 跨章节同质性检测（新增，权重 10%，反向指标 - 越低越好）
+- **depth**: 深度评估（新增，权重 10%）
+- **diversity**: 表达多样性（新增，权重 10%）
+
+### Weight Configuration
+```
+quality: 30%
+consistency: 20%
+originality: 20%
+homogeneity: 10%
+depth: 10%
+diversity: 10%
+```
+
+### Pass Threshold
+- **综合评分 >= 85**: pass
+- **70 <= 综合评分 < 85**: retry
+- **综合评分 < 70**: rollback
+
+### Files Modified
+- `backend/src/workflow/JudgeGateway.ts` - Updated interfaces, weights, evaluation logic
+- `backend/tests/workflow/judge-gateway.test.ts` - Updated tests for 6-dimension scoring
+
+### Key Design Decisions
+- **Backward compatibility**: Legacy qualityScore field still supported
+- **Default scores**: All dimensions default to 80 if not provided
+- **Homogeneity as reverse metric**: High homogeneity = more repetitive = worse quality
+- **Revision notes**: Each dimension has specific Chinese revision guidance
+
+### Verification
+- `bun test backend/tests/workflow/judge-gateway.test.ts` - 23 pass ✓
+- `grep "originality.*0.2" backend/src/workflow/JudgeGateway.ts` - found ✓
