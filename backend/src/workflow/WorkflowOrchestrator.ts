@@ -38,7 +38,12 @@ type WorkflowRunResult = {
 
 export class WorkflowOrchestrator {
   private static readonly MIN_CHAPTERS_PER_VOLUME = 3
-  private static readonly CHAPTER_TEXT_SIMILARITY_THRESHOLD = 0.58
+  /**
+   * 章节正文相似度阈值
+   * 基于 JPlag/Turnitin 实践值，0.15 表示允许 15% 的相似度
+   * 低于 0.10 过于严格，高于 0.20 过于宽松
+   */
+  private static readonly CHAPTER_TEXT_SIMILARITY_THRESHOLD = 0.15
   private static readonly CHAPTER_GOAL_CARD_SIMILARITY_THRESHOLD = 0.72
   private static readonly CHAPTER_OPENING_SIMILARITY_THRESHOLD = 0.4
   private static readonly CHAPTER_WORD_COUNT_TOLERANCE = 0

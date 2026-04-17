@@ -242,3 +242,22 @@ diversity: 10%
 ### Verification
 - `bun test backend/tests/workflow/judge-gateway.test.ts` - 23 pass ✓
 - `grep "originality.*0.2" backend/src/workflow/JudgeGateway.ts` - found ✓
+## Similarity Threshold Update (Phase 2, Task 19)
+
+### Change Summary
+- Modified `CHAPTER_TEXT_SIMILARITY_THRESHOLD` from 0.58 to 0.15 in `WorkflowOrchestrator.ts`
+- Added JSDoc comment explaining the threshold rationale based on JPlag/Turnitin practices
+- Threshold range: 0.10 (too strict) to 0.20 (too loose), 0.15 is the sweet spot
+
+### Rationale
+- Previous threshold 0.58 was too lenient, allowing homogenized content to pass
+- New threshold 0.15 aligns with chinese-quality-metrics.md specification (Section 8.3)
+- Based on industry-standard plagiarism detection tools (JPlag/Turnitin)
+
+### Files Modified
+- `backend/src/workflow/WorkflowOrchestrator.ts` - Line 46
+
+### Verification
+- `grep "SIMILARITY_THRESHOLD.*0.15" backend/src/workflow/WorkflowOrchestrator.ts` - found ✓
+- `bun test backend/tests/workflow/` - 239 pass, 25 skip, 0 fail ✓
+
