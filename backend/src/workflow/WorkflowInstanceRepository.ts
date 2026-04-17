@@ -46,6 +46,7 @@ export class WorkflowInstanceRepository {
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         instance_id INTEGER NOT NULL,
         node_id TEXT NOT NULL,
+        version INTEGER NOT NULL DEFAULT 1,
         snapshot_json TEXT NOT NULL,
         loop_context_json TEXT NOT NULL,
         stable INTEGER NOT NULL DEFAULT 1,
@@ -171,19 +172,26 @@ export class WorkflowInstanceRepository {
     return Number(result.lastInsertRowid)
   }
 
-  createCheckpoint(instanceId: number, checkpoint: Omit<WorkflowCheckpoint, 'id'>): WorkflowCheckpoint {
+  createCheckpoint(instanceId: number, checkpoint: Omit<WorkflowCheckpoint, 'id' | 'version'>): WorkflowCheckpoint {
     this.ensureTables()
     const now = Date.now()
     const snapshotJson = JSON.stringify(checkpoint.artifact === undefined ? null : checkpoint.artifact)
     const loopContextJson = JSON.stringify(checkpoint.contextSnapshot ?? {})
 
+    // Auto-increment version based on latest checkpoint for this instance
+    const latestVersionRow = this.db.prepare(`
+      SELECT COALESCE(MAX(version), 0) as max_version FROM workflow_checkpoints WHERE instance_id = ?
+    `).get(instanceId) as { max_version: number }
+    const nextVersion = (latestVersionRow?.max_version ?? 0) + 1
+
     const result = this.db.prepare(`
       INSERT INTO workflow_checkpoints (
-        instance_id, node_id, snapshot_json, loop_context_json, stable, created_at
-      ) VALUES (?, ?, ?, ?, ?, ?)
+        instance_id, node_id, version, snapshot_json, loop_context_json, stable, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?)
     `).run(
       instanceId,
       checkpoint.nodeId,
+      nextVersion,
       snapshotJson,
       loopContextJson,
       checkpoint.stable ? 1 : 0,
@@ -193,6 +201,7 @@ export class WorkflowInstanceRepository {
     return {
       id: Number(result.lastInsertRowid),
       ...checkpoint,
+      version: nextVersion,
       createdAt: now
     }
   }
@@ -212,6 +221,7 @@ export class WorkflowInstanceRepository {
       id: row.id,
       nodeId: row.node_id,
       stable: !!row.stable,
+      version: row.version ?? 1,
       artifact: JSON.parse(row.snapshot_json),
       inputSnapshot: {},
       contextSnapshot: JSON.parse(row.loop_context_json),
@@ -234,6 +244,7 @@ export class WorkflowInstanceRepository {
       id: row.id,
       nodeId: row.node_id,
       stable: !!row.stable,
+      version: row.version ?? 1,
       artifact: JSON.parse(row.snapshot_json),
       inputSnapshot: {},
       contextSnapshot: JSON.parse(row.loop_context_json),
@@ -255,10 +266,50 @@ export class WorkflowInstanceRepository {
       id: row.id,
       nodeId: row.node_id,
       stable: !!row.stable,
+      version: row.version ?? 1,
       artifact: JSON.parse(row.snapshot_json),
       inputSnapshot: {},
       contextSnapshot: JSON.parse(row.loop_context_json),
       createdAt: row.created_at,
+    }
+  }
+
+  validateVersionConsistency(instanceId: number, checkpointIds: number[]): { consistent: boolean; issues: string[]; versions: number[] } {
+    this.ensureTables()
+
+    if (checkpointIds.length === 0) {
+      return { consistent: true, issues: [], versions: [] }
+    }
+
+    const issues: string[] = []
+    const versions: number[] = []
+
+    for (const checkpointId of checkpointIds) {
+      const checkpoint = this.getCheckpointById(instanceId, checkpointId)
+      if (!checkpoint) {
+        issues.push(`检查点 ID ${checkpointId} 不存在`)
+        continue
+      }
+      versions.push(checkpoint.version)
+    }
+
+    if (versions.length === 0) {
+      return { consistent: false, issues, versions: [] }
+    }
+
+    // Check if all versions are the same
+    const uniqueVersions = new Set(versions)
+    if (uniqueVersions.size > 1) {
+      const versionRange = `${Math.min(...versions)}-${Math.max(...versions)}`
+      issues.push(
+        `检查点版本不一致（版本范围: ${versionRange}），可能存在分支执行`,
+      )
+    }
+
+    return {
+      consistent: issues.length === 0,
+      issues,
+      versions,
     }
   }
 

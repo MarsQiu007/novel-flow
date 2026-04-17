@@ -83,6 +83,7 @@ export interface WorkflowCheckpoint {
   id: number
   nodeId: WorkflowNodeId
   stable: boolean
+  version: number
   artifact: unknown
   inputSnapshot: Record<string, unknown>
   contextSnapshot: {
