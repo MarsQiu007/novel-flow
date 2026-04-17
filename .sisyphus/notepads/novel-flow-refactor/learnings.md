@@ -146,3 +146,39 @@ Created `agents/src/agents/originality_detection_agent.py` with three detection 
 ### Verification
 - `pytest agents/tests/test_originality_agent.py -v` - 16 pass ✓
 - Covers: initialization, high originality, AI cliches, templates, plot tropes, missing content, empty content, model config, validation, fallback, direct method tests, threshold check, pattern structure
+
+## CrossChapterHomogeneityAgent (Phase 2, Task 15)
+
+### Implementation Summary
+Created `agents/src/agents/cross_chapter_homogeneity_agent.py` with three detection dimensions for cross-chapter homogeneity across the ENTIRE book (not just adjacent chapters):
+1. **情节重复检测** - Text similarity via Jaccard shingles across ALL chapter pairs, conflict pattern repetition, plot progression pattern repetition
+2. **人物设定重复** - Character behavior pattern repetition, character description similarity, shared character detection
+3. **世界观设定重复** - World setting pattern repetition (等级体系, 地理设定, etc.), scene description template repetition, setting text similarity
+
+### Key Design Decisions
+- **Full book range detection** - Uses `itertools.combinations` to compare ALL chapter pairs, not just adjacent ones
+- **Rule-based detection** - No LLM required, uses keyword matching and shingle-based text similarity
+- **Composite scoring** - Weighted: plot repetition 40%, character repetition 35%, setting repetition 25%
+- **Threshold**: 65 (homogeneity_score < 65 passes, meaning low homogeneity is good)
+- **Scoring direction**: homogeneity_score 0-100, higher = MORE homogeneous (more repetitive = worse)
+- **quality_score** = 100 - homogeneity_score (inverse relationship)
+
+### Detection Patterns
+- **Conflict patterns**: 战斗冲突, 谈判冲突, 智斗冲突, 情感冲突, 权力冲突
+- **Plot progression**: 升级突破, 发现秘密, 遭遇危机, 获得机缘, 关系变化
+- **World settings**: 等级体系, 地理设定, 组织势力, 力量体系, 规则说明
+- **Scene descriptions**: 5 regex patterns for common scene description templates
+- **Character behaviors**: 冷笑, 震惊, 愤怒, 沉思, 微笑
+
+### Files Created
+- `agents/src/agents/cross_chapter_homogeneity_agent.py` - Agent implementation
+- `agents/tests/test_cross_chapter_homogeneity_agent.py` - 28 unit tests
+
+### Gotchas
+- **Windows encoding issue**: The Write tool corrupts Chinese characters on Windows. Must use Python scripts with explicit `encoding='utf-8'` to write files with Chinese content.
+- **Threshold logic**: `passes_threshold` is True when homogeneity_score < 65 (low homogeneity = good), NOT >= 65
+- **Escape sequences**: Avoid `\.` in string literals; use raw strings or escape properly to prevent SyntaxWarning
+
+### Verification
+- `pytest agents/tests/test_cross_chapter_homogeneity_agent.py -v` - 28 pass ✓
+- Covers: initialization, low/high homogeneity, missing/empty chapters, single chapter, model config, conflict/setting/behavior pattern detection, validation (7 cases), fallback, jaccard similarity, shingles, normalize text, score calculation, threshold check, repeated elements structure, full book range detection, quality score inverse, chapter pairs count, custom threshold
