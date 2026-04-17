@@ -168,7 +168,14 @@ describe('WorkflowOrchestrator workflow context', () => {
   })
 
   test('does not route back to volume planning when staying in the same final volume', () => {
-    const nextNode = (orchestrator as any).getNextNode({}, 'H', {
+    const nextNodeAfterH = (orchestrator as any).getNextNode({}, 'H', {
+      totalChaptersGenerated: 2,
+      totalChaptersTarget: 3,
+      currentVolumeNumber: 1,
+      currentChapterNumber: 2,
+      currentVolumeChapterTarget: 2,
+    })
+    const nextNodeAfterM = (orchestrator as any).getNextNode({}, 'M', {
       totalChaptersGenerated: 2,
       totalChaptersTarget: 3,
       currentVolumeNumber: 1,
@@ -176,18 +183,19 @@ describe('WorkflowOrchestrator workflow context', () => {
       currentVolumeChapterTarget: 2,
     })
 
-    expect(nextNode).toBe('E')
+    expect(nextNodeAfterH).toBe('I')
+    expect(nextNodeAfterM).toBe('E')
   })
 
   test('routes to volume planning only when a new volume starts', () => {
-    const nextNodeForVolumeTransition = (orchestrator as any).getNextNode({}, 'H', {
+    const nextNodeForVolumeTransitionAfterM = (orchestrator as any).getNextNode({}, 'M', {
       totalChaptersGenerated: 24,
       totalChaptersTarget: 90,
       currentVolumeNumber: 2,
       currentChapterNumber: 1,
       currentVolumeChapterTarget: 30,
     })
-    const nextNodeForChapterLoop = (orchestrator as any).getNextNode({}, 'H', {
+    const nextNodeForChapterLoopAfterM = (orchestrator as any).getNextNode({}, 'M', {
       totalChaptersGenerated: 11,
       totalChaptersTarget: 90,
       currentVolumeNumber: 1,
@@ -195,8 +203,8 @@ describe('WorkflowOrchestrator workflow context', () => {
       currentVolumeChapterTarget: 24,
     })
 
-    expect(nextNodeForVolumeTransition).toBe('D')
-    expect(nextNodeForChapterLoop).toBe('E')
+    expect(nextNodeForVolumeTransitionAfterM).toBe('D')
+    expect(nextNodeForChapterLoopAfterM).toBe('E')
   })
 
   test('requests retry when generated chapter is too similar to recent content', () => {

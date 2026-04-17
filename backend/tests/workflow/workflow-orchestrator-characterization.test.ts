@@ -40,14 +40,19 @@ describe('WorkflowOrchestrator characterization tests', () => {
 
     test('calculates correct progress for each node', () => {
       const nodeProgress: [WorkflowNodeId, number][] = [
-        ['A', 13],   // 1/8 ≈ 12.5 → 13
-        ['B', 25],   // 2/8 = 25
-        ['C', 38],   // 3/8 = 37.5 → 38
-        ['D', 50],   // 4/8 = 50
-        ['E', 63],   // 5/8 = 62.5 → 63
-        ['F', 75],   // 6/8 = 75
-        ['G', 88],   // 7/8 = 87.5 → 88
-        ['H', 100],  // 8/8 = 100
+        ['A', 8],    // 1/13 ≈ 7.7 → 8
+        ['B', 15],   // 2/13 ≈ 15.4 → 15
+        ['C', 23],   // 3/13 ≈ 23.1 → 23
+        ['D', 31],   // 4/13 ≈ 30.8 → 31
+        ['E', 38],   // 5/13 ≈ 38.5 → 38
+        ['F', 46],   // 6/13 ≈ 46.2 → 46
+        ['G', 54],   // 7/13 ≈ 53.8 → 54
+        ['H', 62],   // 8/13 ≈ 61.5 → 62
+        ['I', 69],   // 9/13 ≈ 69.2 → 69
+        ['J', 77],   // 10/13 ≈ 76.9 → 77
+        ['K', 85],   // 11/13 ≈ 84.6 → 85
+        ['L', 92],   // 12/13 ≈ 92.3 → 92
+        ['M', 100],  // 13/13 = 100
       ]
 
       for (const [nodeId, expectedProgress] of nodeProgress) {
@@ -66,6 +71,11 @@ describe('WorkflowOrchestrator characterization tests', () => {
         ['F', 6],
         ['G', 7],
         ['H', 8],
+        ['I', 9],
+        ['J', 10],
+        ['K', 11],
+        ['L', 12],
+        ['M', 13],
       ]
 
       for (const [nodeId, expectedStep] of nodeSteps) {
@@ -74,7 +84,7 @@ describe('WorkflowOrchestrator characterization tests', () => {
       }
     })
 
-    test('workflow completes only after H node with all chapters generated', () => {
+    test('workflow completes only after M node with all chapters generated', () => {
       const incompleteContext = buildMinimalContext({
         totalChaptersTarget: 3,
         totalChaptersGenerated: 2,
@@ -84,8 +94,9 @@ describe('WorkflowOrchestrator characterization tests', () => {
         totalChaptersGenerated: 3,
       })
 
-      expect((orchestrator as any).isWorkflowCompleted(STANDARD_WORKFLOW_DEFINITION, 'H', incompleteContext)).toBe(false)
-      expect((orchestrator as any).isWorkflowCompleted(STANDARD_WORKFLOW_DEFINITION, 'H', completeContext)).toBe(true)
+      expect((orchestrator as any).isWorkflowCompleted(STANDARD_WORKFLOW_DEFINITION, 'M', incompleteContext)).toBe(false)
+      expect((orchestrator as any).isWorkflowCompleted(STANDARD_WORKFLOW_DEFINITION, 'M', completeContext)).toBe(true)
+      expect((orchestrator as any).isWorkflowCompleted(STANDARD_WORKFLOW_DEFINITION, 'H', completeContext)).toBe(false)
       expect((orchestrator as any).isWorkflowCompleted(STANDARD_WORKFLOW_DEFINITION, 'A', completeContext)).toBe(false)
     })
 
@@ -541,8 +552,8 @@ describe('WorkflowOrchestrator characterization tests', () => {
   // ============================================================
   // Scenario 6: Loop - Chapter cycle logic (E→H→E)
   // ============================================================
-  describe('Loop: chapter cycle logic (E→H→E)', () => {
-    test('after H completes with more chapters remaining, routes back to E', () => {
+  describe('Loop: chapter cycle logic (E→H→I→J→K→L→M→E)', () => {
+    test('after H completes with more chapters remaining, routes to I', () => {
       const context = buildMinimalContext({
         totalChaptersTarget: 10,
         totalChaptersGenerated: 0,
@@ -551,9 +562,11 @@ describe('WorkflowOrchestrator characterization tests', () => {
         currentVolumeChapterTarget: 5,
       })
 
-      const nextNode = (orchestrator as any).getNextNode(STANDARD_WORKFLOW_DEFINITION, 'H', context)
+      const nextNodeAfterH = (orchestrator as any).getNextNode(STANDARD_WORKFLOW_DEFINITION, 'H', context)
+      const nextNodeAfterM = (orchestrator as any).getNextNode(STANDARD_WORKFLOW_DEFINITION, 'M', context)
 
-      expect(nextNode).toBe('E')
+      expect(nextNodeAfterH).toBe('I')
+      expect(nextNodeAfterM).toBe('E')
     })
 
     test('advanceWorkflowContext increments chapter after H completes', () => {
@@ -587,9 +600,9 @@ describe('WorkflowOrchestrator characterization tests', () => {
         totalVolumes: 2,
       })
 
-      const nextNode = (orchestrator as any).getNextNode(STANDARD_WORKFLOW_DEFINITION, 'H', context)
+      const nextNodeAfterM = (orchestrator as any).getNextNode(STANDARD_WORKFLOW_DEFINITION, 'M', context)
 
-      expect(nextNode).toBe('D')
+      expect(nextNodeAfterM).toBe('D')
     })
 
     test('advanceWorkflowContext transitions to next volume after completing current volume', () => {
@@ -626,9 +639,9 @@ describe('WorkflowOrchestrator characterization tests', () => {
 
       // After completing chapter 3 (last of volume), should go to D for next volume
       // But since totalChaptersTarget is 6 and we only have 1 volume, stay in E
-      const nextNode = (orchestrator as any).getNextNode(STANDARD_WORKFLOW_DEFINITION, 'H', context)
+      const nextNodeAfterM = (orchestrator as any).getNextNode(STANDARD_WORKFLOW_DEFINITION, 'M', context)
 
-      expect(nextNode).toBe('E')
+      expect(nextNodeAfterM).toBe('E')
     })
 
     test('workflow does not complete until all chapters across all volumes are done', () => {
@@ -641,10 +654,10 @@ describe('WorkflowOrchestrator characterization tests', () => {
         totalVolumes: 2,
       })
 
-      expect((orchestrator as any).isWorkflowCompleted(STANDARD_WORKFLOW_DEFINITION, 'H', context)).toBe(false)
+      expect((orchestrator as any).isWorkflowCompleted(STANDARD_WORKFLOW_DEFINITION, 'M', context)).toBe(false)
 
       context.totalChaptersGenerated = 10
-      expect((orchestrator as any).isWorkflowCompleted(STANDARD_WORKFLOW_DEFINITION, 'H', context)).toBe(true)
+      expect((orchestrator as any).isWorkflowCompleted(STANDARD_WORKFLOW_DEFINITION, 'M', context)).toBe(true)
     })
 
     test('advanceWorkflowContext handles final volume overflow correctly', () => {

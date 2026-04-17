@@ -40,6 +40,11 @@ const NODE_TO_AGENT: Record<WorkflowNodeId, string> = {
   F: 'WorldRefreshAgent',
   G: 'CharacterRefreshAgent',
   H: 'ContentGenerationAgent',
+  I: 'PlotOptimizationAgent',
+  J: 'StyleConsistencyAgent',
+  K: 'CharacterConsistencyAgent',
+  L: 'PolishAgent',
+  M: 'FinalApprovalAgent',
 }
 
 function resolvePythonCommand(projectRoot: string): string {
@@ -76,11 +81,12 @@ export class AgentGateway {
 
   getNodeDefinition(nodeId: WorkflowNodeId): WorkflowNodeDefinition {
     const mapping = this.getAgentName(nodeId)
+    const allNodes = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M']
     return {
       id: nodeId,
       agentType: mapping,
       judgeEnabled: true,
-      rollbackTargets: ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'].slice(0, ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'].indexOf(nodeId) + 1) as WorkflowNodeId[],
+      rollbackTargets: allNodes.slice(0, allNodes.indexOf(nodeId) + 1) as WorkflowNodeId[],
       checkpointable: true,
       loopGroup: nodeId === 'A' || nodeId === 'B' || nodeId === 'C' ? 'book' : nodeId === 'D' ? 'volume' : 'chapter'
     }

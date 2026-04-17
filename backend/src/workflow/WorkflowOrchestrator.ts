@@ -1155,6 +1155,18 @@ export class WorkflowOrchestrator {
     if (nodeId === 'E') return 'F'
     if (nodeId === 'F') return 'G'
     if (nodeId === 'G') return 'H'
+    if (nodeId === 'H') return 'I'
+    if (nodeId === 'I') return 'J'
+    if (nodeId === 'J') return 'K'
+    if (nodeId === 'K') return 'L'
+    if (nodeId === 'L') return 'M'
+    if (nodeId === 'M') {
+      if (context.totalChaptersGenerated >= context.totalChaptersTarget) {
+        return 'M'
+      }
+      const startingNewVolume = context.currentChapterNumber === 1 && context.totalChaptersGenerated > 0 && context.currentVolumeNumber > 1
+      return startingNewVolume ? 'D' : 'E'
+    }
     if (context.totalChaptersGenerated >= context.totalChaptersTarget) {
       return 'H'
     }
@@ -1164,17 +1176,17 @@ export class WorkflowOrchestrator {
   }
 
   private isWorkflowCompleted(_definition: WorkflowDefinition, nodeId: WorkflowNodeId, context: WorkflowInstance['workflowContext']): boolean {
-    return nodeId === 'H' && context.totalChaptersGenerated >= context.totalChaptersTarget
+    return nodeId === 'M' && context.totalChaptersGenerated >= context.totalChaptersTarget
   }
 
   private calculateProgress(nodeId: WorkflowNodeId): number {
-    const order: WorkflowNodeId[] = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H']
+    const order: WorkflowNodeId[] = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M']
     const index = order.indexOf(nodeId)
     return Math.max(0, Math.min(100, Math.round(((index + 1) / order.length) * 100)))
   }
 
   private calculateStep(nodeId: WorkflowNodeId): number {
-    const order: WorkflowNodeId[] = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H']
+    const order: WorkflowNodeId[] = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M']
     const index = order.indexOf(nodeId)
     return index >= 0 ? index + 1 : 0
   }

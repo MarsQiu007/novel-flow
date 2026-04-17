@@ -1,4 +1,4 @@
-export type WorkflowNodeId = 'A' | 'B' | 'C' | 'D' | 'E' | 'F' | 'G' | 'H'
+export type WorkflowNodeId = 'A' | 'B' | 'C' | 'D' | 'E' | 'F' | 'G' | 'H' | 'I' | 'J' | 'K' | 'L' | 'M'
 
 export type JudgeDecisionType = 'pass' | 'retry' | 'rollback' | 'pause'
 
@@ -165,10 +165,15 @@ export const STANDARD_WORKFLOW_DEFINITION: WorkflowDefinition = {
     { id: 'F', agentType: 'WorldRefreshAgent', judgeEnabled: true, rollbackTargets: ['A', 'B', 'C', 'D', 'E', 'F'], checkpointable: true, loopGroup: 'chapter' },
     { id: 'G', agentType: 'CharacterRefreshAgent', judgeEnabled: true, rollbackTargets: ['A', 'B', 'C', 'D', 'E', 'F', 'G'], checkpointable: true, loopGroup: 'chapter' },
     { id: 'H', agentType: 'ContentGenerationAgent', judgeEnabled: true, rollbackTargets: ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'], checkpointable: true, loopGroup: 'chapter' },
+    { id: 'I', agentType: 'PlotOptimizationAgent', judgeEnabled: true, rollbackTargets: ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I'], checkpointable: true, loopGroup: 'chapter' },
+    { id: 'J', agentType: 'StyleConsistencyAgent', judgeEnabled: true, rollbackTargets: ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J'], checkpointable: true, loopGroup: 'chapter' },
+    { id: 'K', agentType: 'CharacterConsistencyAgent', judgeEnabled: true, rollbackTargets: ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K'], checkpointable: true, loopGroup: 'chapter' },
+    { id: 'L', agentType: 'PolishAgent', judgeEnabled: true, rollbackTargets: ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L'], checkpointable: true, loopGroup: 'chapter' },
+    { id: 'M', agentType: 'FinalApprovalAgent', judgeEnabled: true, rollbackTargets: ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M'], checkpointable: true, loopGroup: 'chapter' },
   ],
   loops: [
-    { id: 'chapter_loop', body: ['E', 'F', 'G', 'H'], exitCondition: 'chapter_completed' },
-    { id: 'volume_loop', body: ['D', 'E', 'F', 'G', 'H'], exitCondition: 'volume_completed' },
+    { id: 'chapter_loop', body: ['E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M'], exitCondition: 'chapter_completed' },
+    { id: 'volume_loop', body: ['D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M'], exitCondition: 'volume_completed' },
   ]
 }
 

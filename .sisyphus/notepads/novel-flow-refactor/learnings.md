@@ -81,3 +81,45 @@
 - `bun test backend/tests/workflow/version-control.test.ts` - 14 pass ✓
 - `bun test backend/tests/workflow/context-manager.test.ts` - 10 pass ✓
 - `bun test backend/tests/workflow/` - 235 pass, 25 skip, 0 fail ✓
+
+## Quality Detection Nodes I-M Integration (Phase 1, Task 13)
+
+### Implementation Summary
+Added 5 quality detection nodes (I-M) to extend the workflow from 8 nodes to 13 nodes:
+- **I**: PlotOptimizationAgent
+- **J**: StyleConsistencyAgent
+- **K**: CharacterConsistencyAgent
+- **L**: PolishAgent
+- **M**: FinalApprovalAgent
+
+### Workflow Flow
+```
+A → B → C → D → E → F → G → H → I → J → K → L → M → (E or D)
+                                              ↑
+                                              └─ loops back to E (next chapter) or D (new volume)
+```
+
+### Files Modified
+- `backend/src/workflow/AgentGateway.ts` - Added I-M to NODE_TO_AGENT mapping, updated getNodeDefinition to calculate rollback targets dynamically
+- `backend/src/workflow/runtime.ts` - Extended WorkflowNodeId type, added I-M nodes to STANDARD_WORKFLOW_DEFINITION, updated loop definitions
+- `backend/src/workflow/WorkflowOrchestrator.ts` - Updated getNextNode (H→I→J→K→L→M flow), isWorkflowCompleted (checks M), calculateProgress/calculateStep (13 nodes)
+- `backend/tests/workflow/workflow-orchestrator.test.ts` - Updated tests to reflect new flow after M
+- `backend/tests/workflow/workflow-orchestrator-characterization.test.ts` - Updated progress calculations (13 nodes), step numbers, completion checks
+
+### Key Design Decisions
+- **Sequential Quality Gates**: Each quality node (I-M) runs sequentially after content generation (H)
+- **Cumulative Rollback**: Each node can rollback to all previous nodes (M can rollback to A-L)
+- **Loop Integration**: Quality nodes are part of both chapter_loop and volume_loop
+- **Completion Check**: Workflow completes only after M node with all chapters generated
+- **Progress Calculation**: 13 nodes, each representing ~7.7% progress (A=8%, M=100%)
+
+### Test Updates
+- Progress percentages: A(8%), B(15%), C(23%), D(31%), E(38%), F(46%), G(54%), H(62%), I(69%), J(77%), K(85%), L(92%), M(100%)
+- Step numbers: 1-13
+- Loop tests updated: E→H→I→J→K→L→M→E pattern
+- Completion tests: Check node M instead of H
+
+### Verification
+- `grep "I:.*PlotOptimizationAgent" backend/src/workflow/AgentGateway.ts` ✓
+- `grep "id: 'I'" backend/src/workflow/runtime.ts` ✓
+- `bun test backend/tests/workflow/` - 235 pass, 25 skip, 0 fail ✓
