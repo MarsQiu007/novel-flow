@@ -134,7 +134,7 @@
             :current-workflow-updated-label="currentWorkflowUpdatedLabel"
             :overall-progress="workflowState?.progress ?? workflowOverview?.progress ?? currentAgentNode?.progress ?? 0"
             :quality-score="currentAgent?.qualityScore ?? workflowOverview?.lastQualityScore ?? null"
-            :reason="workflowState?.reason ?? null"
+            :reason="workflowState?.reason ?? undefined"
             :outline="outline"
             :show-outline-loading="showOutlineLoading"
             :outline-pending="outlinePending"
@@ -178,27 +178,19 @@ import { useRoute, useRouter } from 'vue-router'
 import { useProjectStore } from '@/stores/project'
 import { useAgentStore, type WorkflowStatus } from '@/stores/agent'
 import { api, ApiError } from '@/utils/api'
-import { getAgentLabel, getAgentNameForStep, getWorkflowStepLabel } from '@/utils/workflow'
-import { renderMarkdown, truncateMarkdown } from '@/utils/markdown'
+import { getAgentLabel, getAgentNameForStep } from '@/utils/workflow'
+import { renderMarkdown } from '@/utils/markdown'
 import { getProjectCharacterTypeLabel } from './projectDetailFormatting'
-import type { Project, Outline, Character, Chapter, ChapterContent, WorkflowNodeId } from '@/types'
+import type { Project, Outline, Character, Chapter, ChapterContent } from '@/types'
 import { resolveManuscriptPresentation } from './projectDetailManuscript'
 import {
-  formatProjectWordCount,
   formatProjectDateTime,
-  getProjectStatusLabel,
-  getProjectWorkflowStatusLabel,
 } from './projectDetailFormatting'
 import {
   buildChapterLoopTimeline,
   buildWorkflowCycleDisplay,
   buildWorkflowNodes,
   buildWorkflowNodeGroups,
-  getWorkflowGroupCompletedCount,
-  getWorkflowGroupProgress,
-  getWorkflowGroupStatus,
-  isWorkflowGroupActive,
-  isWorkflowGroupTraversed,
   resolveWorkflowStepRuntimeLabel,
   selectCurrentWorkflowNode,
   selectRecentWorkflowNodes,
@@ -215,8 +207,6 @@ import {
   normalizeLegacyOutline,
   normalizeChapterContent,
   prepareChapterOpenState,
-  resolveChapterRuntimeState,
-  resolveChapterGoalCard,
   resolveSelectedCharacter,
 } from './projectDetailContent'
 import {
@@ -423,7 +413,6 @@ const groupedChapters = computed(() => {
 })
 const selectedChapter = ref<Chapter | null>(null)
 const selectedChapterContent = ref<ChapterContent | null>(null)
-const selectedChapterGoalCard = computed(() => resolveChapterGoalCard(selectedChapter.value))
 const selectedCharacter = ref<Character | null>(null)
 const loadingChapterContent = ref(false)
 const chapterContentError = ref('')
@@ -484,7 +473,6 @@ function scheduleOutlineRetry(projectId: number) {
 }
 
 const showChatDialog = ref(false)
-const chatInput = ref('')
 const chatMessages = ref<Array<{ id: number; role: string; content: string }>>([])
 const pendingRevisionPlan = ref<RevisionPlan | null>(null)
 const applyingRevisionPlan = ref(false)

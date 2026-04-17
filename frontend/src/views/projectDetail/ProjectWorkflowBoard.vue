@@ -103,7 +103,6 @@ import {
   getWorkflowGroupStatus,
   isWorkflowGroupActive,
   isWorkflowGroupTraversed,
-  type WorkflowPanelNode,
   type WorkflowNodeGroup,
   type WorkflowStageKey,
 } from '../projectDetailWorkflow'

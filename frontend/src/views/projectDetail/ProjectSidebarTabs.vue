@@ -146,7 +146,7 @@
 <script setup lang="ts">
 import { getProjectNodeStatusLabel, getProjectChapterStatusLabel, formatProjectWordCount } from '../projectDetailFormatting'
 import { truncateMarkdown } from '@/utils/markdown'
-import { buildGroupedChapters, buildGroupedCharacters, resolveChapterRuntimeState } from '../projectDetailContent'
+import { resolveChapterRuntimeState } from '../projectDetailContent'
 import ProjectAgentSidebar from '@/components/ProjectAgentSidebar.vue'
 import ProjectOutlineSidebar from '@/components/ProjectOutlineSidebar.vue'
 import type { Outline, Character, Chapter } from '@/types'
@@ -176,7 +176,7 @@ interface Props {
   currentWorkflowUpdatedLabel: string
   overallProgress: number
   qualityScore: number | null
-  reason: string | null
+  reason: string | undefined
   // Outline tab
   outline: Outline | null
   showOutlineLoading: boolean

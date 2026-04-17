@@ -56,7 +56,7 @@
 <script setup lang="ts">
 import { ref, computed, watch, nextTick } from 'vue'
 import { formatProjectWordCount, formatProjectDateTime, getProjectChapterStatusLabel } from '../projectDetailFormatting'
-import { resolveChapterGoalCard, normalizeChapterContent } from '../projectDetailContent'
+import { resolveChapterGoalCard } from '../projectDetailContent'
 import { buildDisplayedChapterText } from '../projectDetailStreaming'
 import type { Chapter, ChapterContent } from '@/types'
 

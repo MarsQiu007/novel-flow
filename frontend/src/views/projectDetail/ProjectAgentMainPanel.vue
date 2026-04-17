@@ -113,7 +113,7 @@
 <script setup lang="ts">
 import { getProjectNodeStatusLabel } from '../projectDetailFormatting'
 import type { WorkflowStatus } from '@/stores/agent'
-import type { Agent } from '@/stores/agent'
+import type { AgentStatus } from '@/types'
 import type { WorkflowOverview } from './types'
 import type { WorkflowPanelNode, WorkflowNodeGroup, WorkflowStageKey } from '../projectDetailWorkflow'
 import ProjectWorkflowBoard from './ProjectWorkflowBoard.vue'
@@ -121,7 +121,7 @@ import ProjectWorkflowBoard from './ProjectWorkflowBoard.vue'
 interface Props {
   workflowState: WorkflowStatus | null
   workflowOverview: WorkflowOverview | null
-  agents: Agent[]
+  agents: AgentStatus[]
   workflowNodes: WorkflowPanelNode[]
   workflowNodeGroups: WorkflowNodeGroup[]
   workflowStageMeta: Record<WorkflowStageKey, { label: string; description: string }>
