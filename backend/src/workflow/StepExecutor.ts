@@ -1,7 +1,7 @@
 // backend/src/workflow/StepExecutor.ts
 
 import { spawn } from 'child_process';
-import { accessSync, constants } from 'fs';
+import { accessSync, constants, existsSync } from 'fs';
 import { WorkflowStep } from './types.js';
 import { AgentCallResult } from '../models/Workflow.js';
 import { Database } from 'bun:sqlite';
@@ -43,9 +43,17 @@ export function resolveAgentRuntime(currentWorkingDirectory: string = process.cw
     : currentWorkingDirectory;
 
   const scriptPath = `${projectRoot}/agents/src/agents/run_agent.py`;
-  const defaultPython = `${projectRoot}/agents/.venv/bin/python3`;
+  // 跨平台 Python 路径：支持 POSIX 和 Windows
+  const posixVenv = `${projectRoot}/agents/.venv/bin/python3`;
+  const windowsVenv = `${projectRoot}/agents/.venv/Scripts/python.exe`;
+  // 检查 venv Python 是否存在，否则使用系统 python
+  const defaultPython = existsSync(posixVenv) ? posixVenv : 
+                        existsSync(windowsVenv) ? windowsVenv : 'python';
   const pythonCmd = process.env.AGENTS_PYTHON || defaultPython;
-  const pythonResolvedPath = pythonCmd.includes('/') ? pythonCmd : Bun.which(pythonCmd) || undefined;
+  // 跨平台路径检查：支持 / 和 \ 以及无路径的系统命令
+  const pythonResolvedPath = pythonCmd.includes('/') || pythonCmd.includes('\\') 
+    ? pythonCmd 
+    : Bun.which(pythonCmd) || pythonCmd;
 
   return {
     projectRoot,

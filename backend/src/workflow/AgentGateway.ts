@@ -53,20 +53,33 @@ function resolvePythonCommand(projectRoot: string): string {
     return configuredPython
   }
 
+  // 跨平台 Python 路径候选：同时支持 POSIX 和 Windows
   const candidates = [
+    // POSIX (Linux/macOS)
     `${projectRoot}/agents/.venv/bin/python3`,
     `${projectRoot}/agents/venv/bin/python3`,
     '/usr/bin/python3',
-    'python3'
+    // Windows
+    `${projectRoot}/agents/.venv/Scripts/python.exe`,
+    `${projectRoot}/agents/venv/Scripts/python.exe`,
+    // 系统命令（跨平台）
+    'python3',
+    'python'
   ]
 
   for (const candidate of candidates) {
-    if (candidate === 'python3' || existsSync(candidate)) {
+    // 对于系统命令（不带路径），直接返回
+    if (candidate === 'python3' || candidate === 'python') {
+      return candidate
+    }
+    // 对于绝对路径，检查是否存在
+    if (existsSync(candidate)) {
       return candidate
     }
   }
 
-  return 'python3'
+  // 最终 fallback：使用 python（Windows 和 POSIX 都支持）
+  return 'python'
 }
 
 export class AgentGateway {
