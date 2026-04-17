@@ -22,3 +22,27 @@
 - Volumes require `project_id`, `volume_number`, `name`, word counts, `chapter_count`, structure flags
 - Chapters require `volume_id`, `chapter_number`, `name`, word counts, phase flags
 - Chapter contents require `chapter_id`, `chapter_text`, `word_count`
+
+## Performance Baseline Measurement (Phase 0, Task 2)
+
+### Benchmark Script Design
+- Script location: `backend/scripts/benchmark-workflow.ts`
+- Uses mock mode to avoid real LLM API calls
+- Simulates node execution times based on expected complexity
+- Measures: startup time, per-node time, memory usage, WebSocket messages
+
+### Key Findings (Mock Mode)
+- Workflow startup: ~1-2ms (in-memory DB)
+- Node execution (simulated): 100-250ms per node
+- Memory usage: ~4MB peak (minimal for test run)
+- WebSocket messages: ~16 per workflow (2 per node: start + complete)
+
+### Database Setup for Benchmarks
+- Must initialize both `workflow_instances` and `novel_projects` tables
+- Clear `WorkflowOrchestrator.runningProjectIds` static Set between iterations
+- Use `INSERT OR REPLACE` for project seeding to avoid duplicate key errors
+
+### Performance Notes
+- Real API latency will add 1-5 seconds per node
+- File-based SQLite will be slower than in-memory
+- Memory scales with project size (chapter count, content length)
