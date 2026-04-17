@@ -182,3 +182,25 @@ Created `agents/src/agents/cross_chapter_homogeneity_agent.py` with three detect
 ### Verification
 - `pytest agents/tests/test_cross_chapter_homogeneity_agent.py -v` - 28 pass ✓
 - Covers: initialization, low/high homogeneity, missing/empty chapters, single chapter, model config, conflict/setting/behavior pattern detection, validation (7 cases), fallback, jaccard similarity, shingles, normalize text, score calculation, threshold check, repeated elements structure, full book range detection, quality score inverse, chapter pairs count, custom threshold
+
+## DepthEvaluationAgent (Phase 2, Task 16)
+
+### Implementation Summary
+Created `agents/src/agents/depth_evaluation_agent.py` with three evaluation dimensions per chinese-quality-metrics.md spec:
+1. **主题深度 (Theme Depth)** - Philosophical terms (30+), social reality terms (25+), multi-theme signals detection. Determines theme level (单主题/多主题/主题群) and exploration depth (表面/中等/深入/哲学).
+2. **情感层次 (Emotional Layers)** - 10 emotion categories (喜怒哀惧惊爱恨思惭傲), mixed emotion signals (18 patterns), emotion progress signals (16 patterns), emotion climax signals (12 patterns). Determines complexity level (单一/基本完整/多样转变/复杂混合).
+3. **思想内涵 (Ideological Depth)** - Value expression terms, human nature terms, social reflection terms, cultural heritage terms. Determines ideological level (模糊浅显/正确表达/独立思考/深刻启发).
+
+### Key Design Decisions
+- **Rule-based detection** - No LLM required, uses keyword/pattern matching (consistent with OriginalityDetectionAgent pattern)
+- **Composite scoring** - Weighted: 主题深度 40%, 情感层次 35%, 思想内涵 25% (per spec)
+- **Threshold**: 80 (优秀线), matching chinese-quality-metrics.md
+- **Quality levels**: 优秀 >= 80, 良好 65-79, 合格 50-64, 不合格 < 50
+
+### Files Created
+- `agents/src/agents/depth_evaluation_agent.py` - Agent implementation
+- `agents/tests/test_depth_evaluation_agent.py` - 19 unit tests
+
+### Verification
+- `pytest agents/tests/test_depth_evaluation_agent.py -v` - 19 pass ✓
+- Covers: initialization, high/shallow/emotional/philosophical/cultural content, missing/empty content, model config, validation (7 cases), fallback, direct method tests (3), score calculation, quality levels, threshold check, dimensions structure, quality level in output
