@@ -7,6 +7,7 @@ import { JudgeGateway } from './JudgeGateway.js'
 import { WorkflowDefinitionRepository } from './WorkflowDefinitionRepository.js'
 import { WorkflowInstanceRepository } from './WorkflowInstanceRepository.js'
 import { WorkflowArtifactRepository } from './WorkflowArtifactRepository.js'
+import { WorkflowContextManager } from './WorkflowContextManager.js'
 import {
   STANDARD_WORKFLOW_DEFINITION,
   type JudgeDecision,
@@ -49,6 +50,7 @@ export class WorkflowOrchestrator {
   private readonly definitionRepository: WorkflowDefinitionRepository
   private readonly instanceRepository: WorkflowInstanceRepository
   private readonly artifactRepository: WorkflowArtifactRepository
+  private readonly contextManager: WorkflowContextManager
 
   constructor(db: Database, io: Server) {
     this.broadcaster = new WorkflowBroadcaster(io)
@@ -57,6 +59,7 @@ export class WorkflowOrchestrator {
     this.definitionRepository = new WorkflowDefinitionRepository(db)
     this.instanceRepository = new WorkflowInstanceRepository(db)
     this.artifactRepository = new WorkflowArtifactRepository(db)
+    this.contextManager = new WorkflowContextManager(db)
   }
 
   private async extractChapterState(stepInput: Record<string, unknown>, output: unknown): Promise<Record<string, unknown> | null> {
@@ -726,11 +729,12 @@ export class WorkflowOrchestrator {
     }
     const chapterWordCountRange = resolveChapterWordCountRange(input)
 
-    const outlineCheckpoint = this.instanceRepository.getLatestStableCheckpointForNode(instance.id, 'A')
-    const characterCheckpoint = this.instanceRepository.getLatestStableCheckpointForNode(instance.id, 'C')
-    const volumeCheckpoint = this.instanceRepository.getLatestStableCheckpointForNode(instance.id, 'D')
-    const chapterCheckpoint = this.instanceRepository.getLatestStableCheckpointForNode(instance.id, 'E')
-    const latestCheckpoint = this.instanceRepository.getLatestStableCheckpoint(instance.id)
+    const context = this.contextManager.getConsistentContext(nodeId, instance.id)
+    const { outlineCheckpoint, characterCheckpoint, volumeCheckpoint, chapterCheckpoint, latestCheckpoint } = context
+
+    if (!context.versionConsistent && context.versionIssues.length > 0) {
+      console.warn(`[WorkflowContextManager] 上下文版本不一致:`, context.versionIssues)
+    }
 
     const outlineArtifact = this.asRecord(outlineCheckpoint?.artifact)
     const characterArtifact = this.asRecord(characterCheckpoint?.artifact)
