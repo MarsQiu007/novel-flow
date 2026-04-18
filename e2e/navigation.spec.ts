@@ -25,7 +25,7 @@ test.describe('Navigation', () => {
 
   test('navigate from home to project creation', async ({ page }) => {
     await goHome(page)
-    await page.click('text=开始创作')
+    await page.click('text=新建')
     await expect(page).toHaveURL(/\/project\/new/)
   })
 })

@@ -5,8 +5,10 @@ import { Page, expect } from '@playwright/test'
  */
 export async function goHome(page: Page) {
   await page.goto('/')
-  await page.waitForSelector('h1')
-  await expect(page.locator('h1')).toContainText('Novel Flow')
+  // 验证页面加载：等待导航栏或主标题元素
+  await page.waitForSelector('.home')
+  // 验证关键导航元素存在
+  await expect(page.locator('nav')).toBeVisible()
 }
 
 /**
@@ -20,7 +22,8 @@ export async function fillProjectForm(page: Page, overrides: {
   chapterMaxWordCount?: string
   userInput?: string
 } = {}) {
-  await page.click('text=开始创作')
+  // 使用导航栏的"新建"链接或"新建项目"按钮
+  await page.click('text=新建')
   await page.waitForSelector('.project-form')
 
   await page.fill('#name', overrides.name ?? '测试小说')
