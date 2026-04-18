@@ -254,6 +254,7 @@ export class AgentGateway {
 
       pythonProcess.on('error', (error) => {
         clearTimeout(timeout)
+        pythonProcess.kill('SIGTERM')  // 确保进程终止
         reject(new Error(`Failed to spawn Python process: ${error.message}`))
       })
 
