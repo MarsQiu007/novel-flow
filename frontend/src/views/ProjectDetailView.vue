@@ -331,6 +331,11 @@ const workflowNodeBlueprints: WorkflowBlueprintNode[] = [
   { nodeId: 'F', step: 6, stage: 'chapter', agentName: getAgentNameForStep(6), label: getAgentLabel(getAgentNameForStep(6)), hint: '刷新世界设定，避免上下文漂移。' },
   { nodeId: 'G', step: 7, stage: 'chapter', agentName: getAgentNameForStep(7), label: getAgentLabel(getAgentNameForStep(7)), hint: '校准人物状态和行为一致性。' },
   { nodeId: 'H', step: 8, stage: 'chapter', agentName: getAgentNameForStep(8), label: getAgentLabel(getAgentNameForStep(8)), hint: '输出正文并完成当前章节创作。' },
+  { nodeId: 'I', step: 9, stage: 'chapter', agentName: getAgentNameForStep(9), label: getAgentLabel(getAgentNameForStep(9)), hint: '优化情节结构和叙事节奏。' },
+  { nodeId: 'J', step: 10, stage: 'chapter', agentName: getAgentNameForStep(10), label: getAgentLabel(getAgentNameForStep(10)), hint: '检查并统一文风与表达方式。' },
+  { nodeId: 'K', step: 11, stage: 'chapter', agentName: getAgentNameForStep(11), label: getAgentLabel(getAgentNameForStep(11)), hint: '校验人物行为与设定的一致性。' },
+  { nodeId: 'L', step: 12, stage: 'chapter', agentName: getAgentNameForStep(12), label: getAgentLabel(getAgentNameForStep(12)), hint: '润色文字，提升阅读体验。' },
+  { nodeId: 'M', step: 13, stage: 'chapter', agentName: getAgentNameForStep(13), label: getAgentLabel(getAgentNameForStep(13)), hint: '最终审核，确认章节质量达标。' },
 ]
 
 const workflowStageMeta: Record<WorkflowStageKey, { label: string; description: string }> = {

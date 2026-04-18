@@ -1,5 +1,5 @@
 // Project types
-export type WorkflowNodeId = 'A' | 'B' | 'C' | 'D' | 'E' | 'F' | 'G' | 'H'
+export type WorkflowNodeId = 'A' | 'B' | 'C' | 'D' | 'E' | 'F' | 'G' | 'H' | 'I' | 'J' | 'K' | 'L' | 'M'
 
 export interface WorkflowStatusPayload {
   projectId: number

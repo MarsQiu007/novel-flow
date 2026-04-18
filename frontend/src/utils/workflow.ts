@@ -8,6 +8,11 @@ const workflowStepLabels: Record<number, string> = {
   6: '世界刷新',
   7: '人物刷新',
   8: '内容生成',
+  9: '情节优化',
+  10: '风格一致性',
+  11: '人物一致性',
+  12: '润色',
+  13: '最终审核',
 }
 
 const agentNamesByStep: Record<number, string> = {
@@ -20,6 +25,11 @@ const agentNamesByStep: Record<number, string> = {
   6: 'WorldRefreshAgent',
   7: 'CharacterRefreshAgent',
   8: 'ContentGenerationAgent',
+  9: 'PlotOptimizationAgent',
+  10: 'StyleConsistencyAgent',
+  11: 'CharacterConsistencyAgent',
+  12: 'PolishAgent',
+  13: 'FinalApprovalAgent',
 }
 
 const agentLabels: Record<string, string> = {
@@ -36,6 +46,7 @@ const agentLabels: Record<string, string> = {
   StyleConsistencyAgent: '风格一致性',
   CharacterConsistencyAgent: '人物一致性',
   PolishAgent: '润色',
+  FinalApprovalAgent: '最终审核',
   ReaderAgent: '读者评估',
 }
 
