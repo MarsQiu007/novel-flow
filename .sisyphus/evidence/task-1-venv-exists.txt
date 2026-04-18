@@ -1,0 +1,3 @@
+Python venv created successfully at agents/.venv
+Python executable: agents/.venv/Scripts/python.exe
+Python version: Python 3.12.10

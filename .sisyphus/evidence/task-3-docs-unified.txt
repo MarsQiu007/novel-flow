@@ -1,0 +1,19 @@
+# Task 3: Unified venv naming in documentation
+Date: 2026-04-18
+
+## Changes Made
+
+### agents/README.md
+- Line 9: `python3 -m venv venv` → `python3 -m venv .venv`
+- Line 10: `source venv/bin/activate` → `source .venv/bin/activate`
+- Line 11: `venv\Scripts\activate` → `.venv\Scripts\activate`
+
+### README.md
+No changes needed - already uses `.venv` correctly (lines 36-37)
+
+## Verification
+
+Command: `grep -n "python -m venv venv" README.md agents/README.md`
+Result: No matches found ✓
+
+All documentation now consistently uses `.venv` (with dot) for virtual environment naming.

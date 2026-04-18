@@ -66,6 +66,40 @@ export function resolveAgentRuntime(currentWorkingDirectory: string = process.cw
 export function validateAgentRuntime(currentWorkingDirectory: string = process.cwd()): { valid: boolean; reason?: string; runtime?: AgentRuntimeInfo } {
   const runtime = resolveAgentRuntime(currentWorkingDirectory);
 
+  // 检查 venv 是否存在
+  const posixVenv = `${runtime.projectRoot}/agents/.venv/bin/python3`;
+  const windowsVenv = `${runtime.projectRoot}/agents/.venv/Scripts/python.exe`;
+  const venvExists = existsSync(posixVenv) || existsSync(windowsVenv);
+  
+  if (!venvExists) {
+    return {
+      valid: false,
+      reason: `Python 虚拟环境不存在，请运行：
+cd agents && python -m venv .venv
+
+Python 依赖未安装，请运行：
+cd agents && .venv/Scripts/pip install -r requirements.txt`,
+      runtime,
+    };
+  }
+
+  // 检查依赖是否安装（通过导入关键包验证）
+  const { execSync } = require('child_process');
+  const pythonPathForCheck = existsSync(windowsVenv) ? windowsVenv : posixVenv;
+  try {
+    execSync(`"${pythonPathForCheck}" -c "import langchain; import crewai"`, {
+      stdio: 'ignore',
+      timeout: 5000,
+    });
+  } catch {
+    return {
+      valid: false,
+      reason: `Python 依赖未安装，请运行：
+cd agents && .venv/Scripts/pip install -r requirements.txt`,
+      runtime,
+    };
+  }
+
   try {
     accessSync(runtime.scriptPath, constants.R_OK);
   } catch {

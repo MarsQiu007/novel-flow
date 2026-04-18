@@ -6,9 +6,9 @@ AI Agent system for automated novel creation using CrewAI framework.
 
 ```bash
 # Create virtual environment
-python3 -m venv venv
-source venv/bin/activate  # Linux/Mac
-# or venv\Scripts\activate  # Windows
+python3 -m venv .venv
+source .venv/bin/activate  # Linux/Mac
+# or .venv\Scripts\activate  # Windows
 
 # Install dependencies
 pip install -r requirements.txt

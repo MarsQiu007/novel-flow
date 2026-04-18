@@ -1,0 +1,1696 @@
+{
+  "chapters": 10,
+  "total_chars": 8781,
+  "composite": {
+    "readability_score": 61.76,
+    "originality_score": 66,
+    "homogeneity_score": 0,
+    "depth_score": 58,
+    "style_diversity_score": 52,
+    "composite_score": 48.44
+  },
+  "standards": {
+    "all_passed": false,
+    "checks": {
+      "quality_score": {
+        "value": 48.44,
+        "threshold": 85,
+        "passed": false,
+        "label": "质量评分"
+      },
+      "originality": {
+        "value": 66,
+        "threshold": 80,
+        "passed": false,
+        "label": "原创性"
+      },
+      "homogenization": {
+        "value": 100,
+        "threshold": 40,
+        "passed": false,
+        "label": "同质化程度"
+      },
+      "depth": {
+        "value": 58,
+        "threshold": 65,
+        "passed": false,
+        "label": "深度"
+      },
+      "diversity": {
+        "value": 52,
+        "threshold": 70,
+        "passed": false,
+        "label": "多样性"
+      }
+    },
+    "passed_count": 0,
+    "total_checks": 5
+  },
+  "homogenization_issues": [
+    {
+      "type": "情节重复",
+      "severity": "high",
+      "detail": "情节重复度 100% 超过阈值"
+    },
+    {
+      "type": "人物重复",
+      "severity": "high",
+      "detail": "人物重复度 100% 超过阈值"
+    },
+    {
+      "type": "设定重复",
+      "severity": "high",
+      "detail": "设定重复度 100% 超过阈值"
+    }
+  ],
+  "inconsistencies": [
+    {
+      "type": "人物消失",
+      "character": "陈执事",
+      "detail": "角色'陈执事'在章节 [(3, 7)] 之间消失，缺乏交代",
+      "severity": "medium"
+    },
+    {
+      "type": "人物消失",
+      "character": "苏瑶",
+      "detail": "角色'苏瑶'在章节 [(3, 7)] 之间消失，缺乏交代",
+      "severity": "medium"
+    }
+  ],
+  "detailed_results": {
+    "readability": {
+      "cri_score": 61.76,
+      "avg_sentence_length": 19.15,
+      "avg_word_length": 1.8,
+      "scc": 0.0501,
+      "ttr": 0.1167,
+      "sentence_length_std_dev": 11.96,
+      "total_sentences": 459,
+      "total_chars": 8790
+    },
+    "originality": {
+      "originality_score": 66,
+      "ai_cliche_analysis": {
+        "score": 100,
+        "patterns": [],
+        "count": 0,
+        "density": 0.0
+      },
+      "template_analysis": {
+        "score": 36,
+        "patterns": [
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "打着破旧的窗棂",
+            "position": 3
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "映入眼帘的是陌生的",
+            "position": 30
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "一股淡淡的檀香味",
+            "position": 49
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "清道不明的灵气",
+            "position": 65
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "一个普通的大学生",
+            "position": 127
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "一道奇异的光芒击中",
+            "position": 147
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "完全陌生的世界",
+            "position": 167
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "一间简陋的木屋",
+            "position": 202
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "几幅泛黄的画卷",
+            "position": 215
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "从未见过的奇异生物",
+            "position": 231
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "了看自己的双手",
+            "position": 247
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "一个淡淡的印记",
+            "position": 262
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "一朵盛开的莲花",
+            "position": 274
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "青色长袍的老者推门",
+            "position": 317
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "老者的声音低沉",
+            "position": 355
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "在床边的木凳上坐",
+            "position": 421
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "是青云宗的外门执事",
+            "position": 437
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "是青云宗的外门弟子",
+            "position": 449
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "将掌心的莲花印记",
+            "position": 502
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "看到印记的瞬间",
+            "position": 522
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "她将自己的本源之力",
+            "position": 644
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "修炼灵力的天赋",
+            "position": 681
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "比你想象的要复杂得",
+            "position": 720
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "一阵复杂的情绪",
+            "position": 740
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "窗外的雨渐渐停",
+            "position": 789
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "这个陌生的世界中",
+            "position": 840
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "属于自己的道路",
+            "position": 851
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "清晨的阳光透过",
+            "position": 860
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "洒在林风的脸上",
+            "position": 869
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "经过一夜的休息",
+            "position": 887
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "身体的酸痛已经",
+            "position": 895
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "一口新鲜的空气",
+            "position": 917
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "远处的山峰云雾",
+            "position": 938
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "一个清脆的声音从身",
+            "position": 965
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "十六七岁的少女正朝",
+            "position": 991
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "身淡绿色的衣裙",
+            "position": 1008
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "年纪相仿的年轻人",
+            "position": 1089
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "还有的在互相切",
+            "position": 1114
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "触更高级的修炼方法",
+            "position": 1170
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "于青云宗的中心位置",
+            "position": 1209
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "一座巨大的广场",
+            "position": 1220
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "学习修炼的基础",
+            "position": 1292
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "试一下你的灵力天赋",
+            "position": 1306
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "一道柔和的光芒",
+            "position": 1346
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "一朵莲花的轮廓",
+            "position": 1361
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "近百年来的外门弟子",
+            "position": 1396
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "真正的修行之路",
+            "position": 1461
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "执事教导的方法",
+            "position": 1548
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "感受周围的灵气",
+            "position": 1560
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "一些微弱的能量在流",
+            "position": 1597
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "如同调皮的孩子",
+            "position": 1627
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "陈执事的声音在耳",
+            "position": 1655
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "体是修行的第一步",
+            "position": 1671
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "需要极大的耐心和专",
+            "position": 1680
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "一丝微弱的灵气缓缓",
+            "position": 1718
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "进入了他的经脉",
+            "position": 1727
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "修炼场上的人越来越",
+            "position": 1762
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "浸在自己的修炼中",
+            "position": 1776
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "意到时间的流逝",
+            "position": 1790
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "修炼的日子过得",
+            "position": 1799
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "林风的进步让所",
+            "position": 1822
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "在陈执事的指导下",
+            "position": 1837
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "了一些人的嫉妒",
+            "position": 1891
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "一个粗犷的声音在修",
+            "position": 1911
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "身材魁梧的青年正朝",
+            "position": 1937
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "门弟子中的老牌强者",
+            "position": 1959
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "带着明显的不屑",
+            "position": 2013
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "我靠的是自己的",
+            "position": 2047
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "毫无背景的普通人",
+            "position": 2078
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "周围的弟子们纷",
+            "position": 2111
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "林风的天赋是陈",
+            "position": 2157
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "来历不明的家伙",
+            "position": 2199
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "知道他安的什么心思",
+            "position": 2214
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "了拍苏瑶的肩膀",
+            "position": 2230
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "直视赵虎的眼睛",
+            "position": 2250
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "周围的人群自动",
+            "position": 2325
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "带着凌厉的气势",
+            "position": 2378
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "一连串的攻击如雨",
+            "position": 2459
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "记赋予他的灵力感知",
+            "position": 2514
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "一次挥拳的瞬间",
+            "position": 2532
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "灵力流动的轨迹",
+            "position": 2550
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "赵虎灵力的薄弱点",
+            "position": 2569
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "无法抗拒的力量传来",
+            "position": 2590
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "看着自己的双手",
+            "position": 2647
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "找到了他的破绽",
+            "position": 2738
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "真正的实力",
+            "position": 2746
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "在青云宗的名声渐渐",
+            "position": 2797
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "人佩服他的天赋",
+            "position": 2810
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "觉到掌心的灵莲印记",
+            "position": 2862
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "发出淡淡的荧光",
+            "position": 2889
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "一幅模糊的地图",
+            "position": 2913
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "云宗后山的一个位置",
+            "position": 2945
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "印记的光芒持续",
+            "position": 2957
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "约一炷香的时间",
+            "position": 2966
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "灵莲印记的秘密有关",
+            "position": 3001
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "一片茂密的原始森林",
+            "position": 3043
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "按照地图的指引",
+            "position": 3065
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "一处隐蔽的山洞前",
+            "position": 3088
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "一个巨大的地下空间",
+            "position": 3197
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "一本泛黄的古籍",
+            "position": 3220
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "经书记载的是一种极",
+            "position": 3322
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "为高深的修炼功法",
+            "position": 3331
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "云宗学习的基础功法",
+            "position": 3346
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "灵莲印记的真正意义",
+            "position": 3365
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "承居然真的出现了",
+            "position": 3418
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "黑色长袍的神秘人站",
+            "position": 3443
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "上散发出的气息却让",
+            "position": 3475
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "你手中的那本经书",
+            "position": 3532
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "神秘人的速度快得",
+            "position": 3567
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "一股强大的力量已经",
+            "position": 3588
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "回到真正的主人手里",
+            "position": 3678
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "擦去嘴角的血迹",
+            "position": 3701
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "以他目前的实力",
+            "position": 3713
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "个神秘人的对手",
+            "position": 3726
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "一定有它的道理",
+            "position": 3754
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "体内所有的灵力凝聚",
+            "position": 3778
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "发出耀眼的光芒",
+            "position": 3796
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "一股强大的力量从他",
+            "position": 3804
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "灵莲印记的力量",
+            "position": 3843
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "这一次的力量比之",
+            "position": 3888
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "无法抗拒的压力向他",
+            "position": 3909
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "支撑不住的时候",
+            "position": 3940
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "照经书上的方法运转",
+            "position": 3989
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "一层淡淡的莲花光罩",
+            "position": 4017
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "将神秘人的攻击挡了",
+            "position": 4027
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "神秘人的声音中第",
+            "position": 4049
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "需要极高的修为才能",
+            "position": 4074
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "个刚入门的小子怎么",
+            "position": 4088
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "灵莲印记的光芒为他",
+            "position": 4173
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "神秘人的脚步声越",
+            "position": 4267
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "冰冷的河水瞬间",
+            "position": 4298
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "护住了他的心脉",
+            "position": 4336
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "再次醒来的时候",
+            "position": 4347
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "一个陌生的山洞里",
+            "position": 4361
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "一条粗糙的毛毯",
+            "position": 4374
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "一个温和的声音传来",
+            "position": 4399
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "白发苍苍的老者正坐",
+            "position": 4420
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "护住了你的心脉",
+            "position": 4528
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "灵莲仙子的传人",
+            "position": 4581
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "正是老夫的师父",
+            "position": 4589
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "灵莲一脉的前辈",
+            "position": 4620
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "老者的脸色沉了",
+            "position": 4655
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "一个神秘的组织",
+            "position": 4670
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "灵莲传承的下落",
+            "position": 4683
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "上古秘境的钥匙",
+            "position": 4706
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "个传说中的地方",
+            "position": 4730
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "世界格局的力量",
+            "position": 4748
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "一个普通的大学生",
+            "position": 4813
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "如此巨大的漩涡之中",
+            "position": 4841
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "望着外面的天空",
+            "position": 4878
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "这就是你的命运",
+            "position": 4898
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "掌握自己的命运",
+            "position": 4919
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "教你真正的灵莲功法",
+            "position": 4950
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "接下来的日子里",
+            "position": 4963
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "玄机老人的指导下",
+            "position": 4974
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "始了艰苦的修炼",
+            "position": 4984
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "在青云宗的基础修炼",
+            "position": 4995
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "人教给他的是灵莲一",
+            "position": 5010
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "玄机老人的讲解",
+            "position": 5046
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "悟了其中的奥妙",
+            "position": 5059
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "真正的力量来自",
+            "position": 5130
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "前方的路还很长",
+            "position": 5158
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "在青云宗的山门前",
+            "position": 5184
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "离开的时候",
+            "position": 5202
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "刚刚入门的外门弟子",
+            "position": 5213
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "内门弟子的水平",
+            "position": 5234
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "一个熟悉的声音传来",
+            "position": 5262
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "看到林风的瞬间",
+            "position": 5284
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "发现这里的气氛似乎",
+            "position": 5430
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "弟子们的脸上都带",
+            "position": 5444
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "巡逻的人也比之",
+            "position": 5458
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "说暗影阁的人出现在",
+            "position": 5500
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "内门的高手们都",
+            "position": 5523
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "在秘境中的遭遇简略",
+            "position": 5607
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "林风的目光坚定",
+            "position": 5779
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "内门考核的难度远超",
+            "position": 5841
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "开陈执事的住处后",
+            "position": 5872
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "体内澎湃的灵力",
+            "position": 5908
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "暗影阁的威胁如同",
+            "position": 5918
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "用这半年的时间",
+            "position": 5947
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "灵莲功法的精髓完全",
+            "position": 5956
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "清道不明的情愫",
+            "position": 6006
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "内门考核的日子终于",
+            "position": 6015
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "青云宗的演武场上",
+            "position": 6029
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "时间最短的一个",
+            "position": 6078
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "主持考核的内门长老",
+            "position": 6099
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "石碑亮起的光芒不算",
+            "position": 6247
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "负责记录的弟子报出",
+            "position": 6279
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "修炼多年的弟子相比",
+            "position": 6324
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "灵莲功法的存在",
+            "position": 6369
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "林风的对手是一",
+            "position": 6389
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "炼了五年的外门弟子",
+            "position": 6398
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "过了长期的训练",
+            "position": 6493
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "察着王浩的招式",
+            "position": 6522
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "了他超凡的感知能力",
+            "position": 6580
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "王浩的每一个动",
+            "position": 6590
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "全力劈砍的瞬间",
+            "position": 6630
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "在了王浩的手腕上",
+            "position": 6655
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "手中的剑差点脱",
+            "position": 6676
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "接下来的几场比试",
+            "position": 6741
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "都以类似的方式获胜",
+            "position": 6752
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "找到对手的破绽",
+            "position": 6777
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "虽然他的灵力测试",
+            "position": 6881
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "出了欣慰的笑容",
+            "position": 6943
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "多青云宗的核心机密",
+            "position": 6967
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "看似平静的宗门",
+            "position": 6983
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "内门的藏经阁中",
+            "position": 7001
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "上古时期的文献",
+            "position": 7016
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "内门弟子的权限",
+            "position": 7028
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "灵莲一脉的历史",
+            "position": 7042
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "期最强大的修行者之",
+            "position": 7068
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "一个惊人的事实",
+            "position": 7135
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "仙子失踪的那场大战",
+            "position": 7150
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "是暗影阁的前身",
+            "position": 7163
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "灵莲一脉的恩怨",
+            "position": 7180
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "一阵轻微的脚步声",
+            "position": 7224
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "内门服饰的人走了进",
+            "position": 7259
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "长老之一的李长风",
+            "position": 7287
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "和暗影阁的人联系上",
+            "position": 7322
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "宗门大比的时候动手",
+            "position": 7347
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "青云宗的护宗大阵",
+            "position": 7373
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "要在大比的时候破坏",
+            "position": 7401
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "暗影阁的人就能长",
+            "position": 7413
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "有暗影阁的内奸",
+            "position": 7441
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "宗门大比的时候动手",
+            "position": 7456
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "门刚晋升的小子",
+            "position": 7522
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "不到内门的核心事务",
+            "position": 7645
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "需要更多的证据",
+            "position": 7717
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "风在内门的地位",
+            "position": 7742
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "仅凭他的一面之词",
+            "position": 7750
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "抗暗影阁的方法",
+            "position": 7816
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "即将到来的危机做准",
+            "position": 7879
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "需要极高的修为才能",
+            "position": 7937
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "林风目前的实力",
+            "position": 7950
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "持一炷香的时间",
+            "position": 7963
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "印记传来的力量",
+            "position": 7999
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "取到反应的时间",
+            "position": 8025
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "查李长风的同党",
+            "position": 8062
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "过藏经阁的借阅记录",
+            "position": 8071
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "和弟子们的日常行为",
+            "position": 8080
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "负责不同的岗位",
+            "position": 8122
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "出了他们的关系图",
+            "position": 8137
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "果李长风的计划是真",
+            "position": 8148
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "一种安全的传递方式",
+            "position": 8189
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "老人留下的一只灵鸽",
+            "position": 8204
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "放松自身的修炼",
+            "position": 8266
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "灵莲功法的精髓在于",
+            "position": 8274
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "刚猛霸道的功法截然",
+            "position": 8295
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "一种独特的战斗方式",
+            "position": 8322
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "望着远方的夕阳",
+            "position": 8357
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "一个迷茫的大学生",
+            "position": 8388
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "灵莲传承的使命",
+            "position": 8403
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "一个轻柔的声音从身",
+            "position": 8425
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "心事重重的样子",
+            "position": 8465
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "一个精致的玉佩",
+            "position": 8574
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "娘留给我的护身符",
+            "position": 8594
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "大比的时候",
+            "position": 8614
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "上面传来的温暖",
+            "position": 8639
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "苏瑶认真的表情",
+            "position": 8650
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "一层绚丽的晚霞",
+            "position": 8698
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "握紧手中的玉佩",
+            "position": 8708
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "即将到来的风暴有多",
+            "position": 8726
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "二次生命的世界",
+            "position": 8751
+          },
+          {
+            "pattern": "(\\w{2,4})的(\\w{2,4})",
+            "matched_text": "灵莲传人的使命",
+            "position": 8782
+          },
+          {
+            "pattern": "虽然.{0,30}，但.{0,30}",
+            "matched_text": "虽然只有一丝丝，但这让他看到了希望。",
+            "position": 1735
+          },
+          {
+            "pattern": "虽然.{0,30}，但.{0,30}",
+            "matched_text": "虽然不算熟练，但反应速度却出奇地快。",
+            "position": 2411
+          },
+          {
+            "pattern": "虽然.{0,30}，但.{0,30}",
+            "matched_text": "虽然他的灵力测试成绩只是中等，但实战表现却让人刮目相看。",
+            "position": 6881
+          },
+          {
+            "pattern": "虽然.{0,30}，但.{0,30}",
+            "matched_text": "虽然可靠，但修为太低，帮不上什么忙。",
+            "position": 7661
+          },
+          {
+            "pattern": "在.{0,15}中[，,]",
+            "matched_text": "在一次实验室意外中，",
+            "position": 136
+          },
+          {
+            "pattern": "在.{0,15}中[，,]",
+            "matched_text": "在这个陌生的世界中，",
+            "position": 839
+          },
+          {
+            "pattern": "在.{0,15}中[，,]",
+            "matched_text": "在群山环抱之中，",
+            "position": 930
+          },
+          {
+            "pattern": "在.{0,15}中[，,]",
+            "matched_text": "在青云宗近百年来的外门弟子中，",
+            "position": 1392
+          },
+          {
+            "pattern": "在.{0,15}中[，,]",
+            "matched_text": "在自己的修炼中，",
+            "position": 1777
+          },
+          {
+            "pattern": "在.{0,15}中[，,]",
+            "matched_text": "在洞口。此人面容隐藏在阴影中，",
+            "position": 3452
+          },
+          {
+            "pattern": "在.{0,15}中[，,]",
+            "matched_text": "在人群中，",
+            "position": 6169
+          }
+        ],
+        "count": 275,
+        "repetition_ratio": 31.29
+      },
+      "plot_pattern_analysis": {
+        "score": 55,
+        "patterns": [
+          {
+            "trope": "金手指",
+            "keywords_found": [
+              "传承",
+              "宝物"
+            ],
+            "occurrences": 11
+          },
+          {
+            "trope": "打脸",
+            "keywords_found": [
+              "难以置信"
+            ],
+            "occurrences": 1
+          },
+          {
+            "trope": "师徒恋",
+            "keywords_found": [
+              "师父",
+              "弟子"
+            ],
+            "occurrences": 23
+          }
+        ],
+        "trope_count": 3,
+        "trope_density": 0.34
+      },
+      "threshold": 80,
+      "passes_threshold": false
+    },
+    "homogeneity": {
+      "homogeneity_score": 100,
+      "plot_repetition": 100,
+      "character_repetition": 100,
+      "setting_repetition": 100,
+      "high_similarity_pairs": [],
+      "conflict_pattern_repeats": [
+        {
+          "conflict_patterns": [
+            "战斗冲突"
+          ],
+          "chapters": [
+            5,
+            8,
+            10
+          ],
+          "occurrence_count": 3
+        }
+      ],
+      "plot_progression_repeats": [
+        {
+          "plot_progression_patterns": [
+            "发现秘密",
+            "获得机缘"
+          ],
+          "chapters": [
+            1,
+            4,
+            5,
+            9
+          ],
+          "occurrence_count": 4
+        },
+        {
+          "plot_progression_patterns": [
+            "发现秘密"
+          ],
+          "chapters": [
+            2,
+            8
+          ],
+          "occurrence_count": 2
+        }
+      ],
+      "behavior_pattern_repeats": [
+        {
+          "behavior_patterns": [
+            "微笑"
+          ],
+          "chapters": [
+            4,
+            7
+          ],
+          "occurrence_count": 2
+        }
+      ],
+      "world_setting_repeats": [
+        {
+          "world_setting_patterns": [
+            "力量体系"
+          ],
+          "chapters": [
+            1,
+            2,
+            3
+          ],
+          "occurrence_count": 3
+        },
+        {
+          "world_setting_patterns": [
+            "力量体系",
+            "等级体系"
+          ],
+          "chapters": [
+            5,
+            8
+          ],
+          "occurrence_count": 2
+        },
+        {
+          "world_setting_patterns": [
+            "等级体系",
+            "组织势力"
+          ],
+          "chapters": [
+            6,
+            9,
+            10
+          ],
+          "occurrence_count": 3
+        }
+      ],
+      "threshold": 65,
+      "passes_threshold": false
+    },
+    "depth": {
+      "depth_score": 58,
+      "theme_analysis": {
+        "score": 57,
+        "theme_level": "主题群",
+        "exploration_depth": "哲学",
+        "philosophical_terms_found": [
+          "存在",
+          "意义",
+          "命运",
+          "选择",
+          "希望"
+        ],
+        "social_terms_found": [
+          "历史"
+        ],
+        "multi_theme_signals": 6
+      },
+      "emotion_analysis": {
+        "score": 49,
+        "emotion_types_found": [
+          "喜",
+          "惧",
+          "惊"
+        ],
+        "emotion_type_count": 3,
+        "mixed_emotion_signals": [
+          "百感交集"
+        ],
+        "emotion_progress_signals": 8,
+        "complexity_level": "基本完整"
+      },
+      "ideology_analysis": {
+        "score": 74,
+        "value_terms_found": [
+          "应该",
+          "必须",
+          "不能"
+        ],
+        "human_nature_terms_found": [
+          "人心",
+          "复杂",
+          "弱点"
+        ],
+        "social_reflection_terms_found": [
+          "思考",
+          "追问",
+          "真相"
+        ],
+        "cultural_terms_found": [
+          "传承"
+        ],
+        "ideological_level": "深刻启发"
+      },
+      "threshold": 80,
+      "passes_threshold": false
+    },
+    "style_diversity": {
+      "ttr": 0.1167,
+      "rhetorical_devices": {
+        "比喻": 7,
+        "拟人": 6,
+        "排比": 1,
+        "反问": 0,
+        "夸张": 0
+      },
+      "total_rhetorical_types": 3,
+      "sentence_types": {
+        "statements": 347,
+        "questions": 32,
+        "exclamations": 19
+      },
+      "chapter_length_variance": 5113.49,
+      "chapter_lengths": [
+        859,
+        938,
+        988,
+        778,
+        777,
+        830,
+        838,
+        936,
+        872,
+        965
+      ]
+    }
+  }
+}

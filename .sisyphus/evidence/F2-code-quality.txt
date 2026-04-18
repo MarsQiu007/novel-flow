@@ -1,0 +1,246 @@
+================================================================================
+F2 - CODE QUALITY REVIEW REPORT
+================================================================================
+Generated: 2026-04-17
+Project: novel-flow
+================================================================================
+
+1. TEST RESULTS
+================================================================================
+
+1.1 bun test (Backend + Frontend)
+---------------------------------
+Status: FAILING
+  - 316 pass
+  - 25 skip
+  - 15 fail
+  - 7 errors
+  - 794 expect() calls
+  - Duration: 10.86s
+
+Failures by category:
+  a) E2E Tests (3 files - 7 errors):
+     - e2e/navigation.spec.ts: Playwright config error (test.describe() called in wrong context)
+     - e2e/novel-creation.spec.ts: Playwright config error (test() called in wrong context)
+     - e2e/toast-notifications.spec.ts: Playwright config error (test.describe() called in wrong context)
+     Root cause: E2E tests use Playwright but are run via `bun test` instead of `npx playwright test`
+
+  b) Database Tests (1 fail):
+     - backend/tests/database.test.ts: EBUSY - resource busy/locked on Windows during cleanup
+     Root cause: Windows file locking issue, not a code defect
+
+  c) API Route Tests (6 fails):
+     - backend/tests/routes/novels.test.ts: 3 fails (expected 202/409, got 500)
+     - backend/tests/routes/projects.test.ts: 3 fails (expected 201/200, got 500/400)
+     Root cause: Server-side errors in novel/project creation endpoints
+
+  d) Frontend Tests (4 errors + 1 fail):
+     - frontend/src/stores/agent.test.ts: Module resolution error (@/utils/api)
+     - frontend/src/stores/settings.test.ts: Module resolution error (@/utils/api)
+     - frontend/src/views/projectDetailContent.test.ts: Module resolution error (@/utils/api)
+     - frontend/src/views/SettingsView.test.ts: Module resolution error (@/utils/agentModels)
+     - frontend/src/views/projectDetailFormatting.test.ts: Timezone mismatch (expected "01/02 03:04", got "01/01 19:04")
+     Root cause: Module alias resolution issues in test config; timezone handling
+
+1.2 pytest (Agent Tests)
+------------------------
+Status: FAILING
+  - 208 items collected
+  - 1 error during collection
+  Error: ModuleNotFoundError: No module named 'crewai'
+  File: agents/tests/test_novel_crew.py
+  Root cause: crewai dependency not installed in Python environment
+
+================================================================================
+
+2. AI SLOP PATTERN ANALYSIS
+================================================================================
+
+2.1 `as any` Usage
+------------------
+Status: HIGH CONCERN - 212 occurrences across 30 files
+
+Breakdown by category:
+  a) Test files (acceptable for mocking): ~120 occurrences
+     - workflow-orchestrator-characterization.test.ts: 68 uses
+     - workflow-orchestrator.test.ts: 14 uses
+     - workflow-engine.test.ts: 3 uses
+     - step-executor.test.ts: 7 uses
+     - extracted-modules.test.ts: 16 uses
+     - workflow-artifact-repository.test.ts: 8 uses
+     - database.test.ts: 1 use
+     - markdown.test.ts: 4 uses
+
+  b) Production source files (CONCERN): ~92 occurrences
+     - websocket/handler.ts: 8 uses (WebSocket event payloads)
+     - routes/models.ts: 8 uses (DB queries + JSON parsing)
+     - routes/chat.ts: 7 uses (DB queries + JSON parsing)
+     - services/ProjectService.ts: 4 uses (DB queries)
+     - services/SettingsManager.ts: 3 uses (DB queries)
+     - services/FileManager.ts: 2 uses (DB queries)
+     - services/NovelService.ts: 1 use (DB query)
+     - services/OutlineService.ts: 2 uses (DB queries)
+     - services/ChapterService.ts: 1 use (DB query)
+     - workflow/WorkflowRepository.ts: 4 uses (DB queries)
+     - workflow/WorkflowOrchestratorCore.ts: 1 use (DB query)
+     - workflow/JudgeGateway.ts: 1 use (output casting)
+     - workflow/WorkflowInstanceRepository.ts: 5 uses (DB queries)
+     - workflow/WorkflowDefinitionRepository.ts: 3 uses (DB queries)
+     - workflow/WorkflowContextManager.ts: 2 uses (DB queries)
+     - workflow/WorkflowBroadcaster.ts: 2 uses (WebSocket payloads)
+     - database/index.ts: 2 uses (PRAGMA queries)
+     - routes/outlines.ts: 1 use (DB query)
+     - routes/characters.ts: 1 use (DB query)
+     - routes/chapters.ts: 1 use (DB query)
+     - scripts/backup-legacy-tables.ts: 3 uses (DB queries)
+     - scripts/benchmark-workflow.ts: 1 use (internal access)
+
+  Assessment: Most production `as any` uses are for SQLite query results where
+  better-typesqlite or explicit interfaces could eliminate them. The JudgeGateway
+  output cast is the most concerning as it bypasses type safety for AI output.
+
+2.2 `@ts-ignore` Usage
+----------------------
+Status: CLEAN - 0 occurrences
+  No @ts-ignore directives found in the codebase.
+
+2.3 Empty Catch Blocks
+----------------------
+Status: CLEAN - 0 occurrences
+  No empty catch blocks found.
+
+2.4 console.log in Production Code
+----------------------------------
+Status: MODERATE CONCERN - 141 occurrences across 14 files
+
+Breakdown:
+  a) Scripts (acceptable): ~60 uses
+     - scripts/benchmark-workflow.ts: 22 uses (CLI output)
+     - scripts/backup-legacy-tables.ts: 24 uses (CLI output)
+
+  b) Production source files (CONCERN): ~81 uses
+     - frontend/src/stores/agent.ts: 17 uses (WebSocket debugging)
+     - backend/src/database/index.ts: 16 uses (migration logging)
+     - backend/src/websocket/handler.ts: 11 uses (connection logging)
+     - backend/src/services/File Manager.ts: 6 uses (file operation logging)
+     - backend/src/routes/agentTest.ts: 4 uses (test endpoint logging)
+     - backend/src/services/SettingsManager.ts: 2 uses (init logging)
+     - backend/src/workflow/StepExecutor.ts: 4 uses (execution logging)
+     - backend/src/workflow/WorkflowBroadcaster.ts: 1 use (broadcast logging)
+     - backend/src/index.ts: 6 uses (startup logging)
+     - frontend/vite.config.ts: 3 uses (proxy logging)
+
+  c) E2E tests (acceptable): ~12 uses
+     - e2e/novel-creation.spec.ts: 12 uses (test debugging)
+
+  Assessment: Many console.log calls serve as operational logging. Should be
+  replaced with a proper logger (winston/pino) for production. The WebSocket
+  store has excessive debug logging (17 calls).
+
+2.5 Unused Imports
+------------------
+Status: UNKNOWN
+  TypeScript compiler not available in environment for precise detection.
+  Frontend test module resolution errors suggest potential import issues:
+  - @/utils/api not found in 3 test files
+  - @/utils/agentModels not found in 1 test file
+
+2.6 Over-Commenting
+-------------------
+Status: MODERATE - 84 JSDoc-style explanatory comments in 19 backend source files
+
+Highest concentration:
+  - ValidationEngine.ts: 15 comments (mostly JSDoc documentation)
+  - routes/filesystem.ts: 13 comments
+  - websocket/handler.ts: 10 comments
+  - services/FileManager.ts: 9 comments
+  - routes/models.ts: 9 comments
+
+  Assessment: Comments are primarily JSDoc-style documentation rather than
+  excessive inline explanations. Acceptable for API documentation purposes.
+
+2.7 Generic Variable Names (data/result/item/temp/value/obj/info/list/arr)
+-------------------------------------------------------------------------
+Status: LOW CONCERN - 100+ matches but many are legitimate
+
+Notable instances:
+  - Test files extensively use `result` for test assertions (standard pattern)
+  - `data` used in JSON parsing contexts (routes/chat.ts, routes/models.ts)
+  - `item` used in array iterations (frontend views)
+
+  Assessment: Variable naming is generally contextual. Generic names are
+  concentrated in test files and JSON parsing where they are conventional.
+
+================================================================================
+
+3. CODE STYLE CONSISTENCY
+================================================================================
+
+3.1 Naming Conventions
+- Backend: PascalCase for classes, camelCase for functions/variables ✓
+- Frontend: camelCase for composables, PascalCase for components ✓
+- Consistent use of zh-CN for Chinese labels ✓
+
+3.2 File Organization
+- Backend: src/{routes,services,workflow,database,websocket}/ ✓
+- Frontend: src/{views,stores,utils,components}/ ✓
+- Tests co-located with source ✓
+
+3.3 Error Handling
+- No empty catch blocks ✓
+- Errors are logged with context ✓
+- HTTP status codes used appropriately (though some 500s indicate unhandled errors)
+
+================================================================================
+
+4. SUMMARY
+================================================================================
+
+Category                    | Status      | Severity | Count
+----------------------------|-------------|----------|------
+`as any` in production      | CONCERN     | HIGH     | ~92
+`as any` in tests           | ACCEPTABLE  | LOW      | ~120
+`@ts-ignore`                | CLEAN       | -        | 0
+Empty catch blocks          | CLEAN       | -        | 0
+console.log in production   | CONCERN     | MEDIUM   | ~81
+console.log in scripts/tests| ACCEPTABLE  | LOW      | ~72
+Over-commenting             | ACCEPTABLE  | LOW      | 84 (JSDoc)
+Generic variable names      | LOW         | LOW      | Contextual
+Unused imports              | UNKNOWN     | -        | Module errors exist
+
+Test Results:
+- bun test:  316 pass / 15 fail / 25 skip / 7 errors
+- pytest:    208 collected / 1 collection error
+
+Overall Quality: MODERATE
+- No critical AI slop patterns (@ts-ignore, empty catches)
+- Main concerns: excessive `as any` in production code, console.log usage
+- Test failures indicate real bugs (500 errors in API routes) and config issues
+
+================================================================================
+
+5. RECOMMENDATIONS
+================================================================================
+
+1. HIGH: Replace `as any` in production DB queries with proper TypeScript
+   interfaces or use better-sqlite3's typed query helpers.
+
+2. HIGH: Fix API route 500 errors in novels.test.ts and projects.test.ts -
+   these indicate real server-side bugs.
+
+3. MEDIUM: Replace console.log with structured logger (winston/pino) in
+   production backend code.
+
+4. MEDIUM: Fix frontend test module resolution (@/utils/api, @/utils/agentModels).
+
+5. MEDIUM: Fix timezone handling in projectDetailFormatting.test.ts.
+
+6. LOW: Move E2E tests to proper Playwright test runner instead of bun test.
+
+7. LOW: Install crewai Python dependency for agent tests.
+
+8. LOW: Reduce WebSocket debug logging in frontend/src/stores/agent.ts.
+
+================================================================================
+END OF REPORT
+================================================================================
