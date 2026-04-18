@@ -284,4 +284,49 @@ describe('WorkflowOrchestrator workflow context', () => {
     expect(decision.decision).toBe('retry')
     expect(decision.reason).toContain('正文长度不足')
   })
+
+  test('cleans up runningProjectIds after runInstance throws exception', async () => {
+    const projectId = 999
+    db.exec(`INSERT INTO novel_projects (id, name, genre, target_word_count_min, target_word_count_max, target_word_count_optimal, chapter_word_count_min, chapter_word_count_max, actual_word_count, status, created_at, updated_at, user_input, output_directory) VALUES (${projectId}, '测试项目', '玄幻', 100000, 120000, 110000, 2800, 4500, 0, 'in_progress', ${Date.now()}, ${Date.now()}, '测试', './novels')`)
+
+    const result = orchestrator.start({
+      projectId,
+      userInput: '测试异常清理',
+      genre: '玄幻',
+      targetWordCount: 10000,
+      chapterCount: 10,
+      chapterWordCountMin: 2800,
+      chapterWordCountMax: 4500,
+    })
+
+    expect(result.success).toBe(true)
+    expect((WorkflowOrchestrator as any).hasRunningProject(projectId)).toBe(true)
+
+    const instance = result.instance
+    const definition = (orchestrator as any).definitionRepository.getActiveDefinition()
+    const input = {
+      projectId,
+      userInput: '测试',
+      genre: '玄幻',
+      targetWordCount: 10000,
+      chapterCount: 10,
+      chapterWordCountMin: 2800,
+      chapterWordCountMax: 4500,
+    }
+
+    const originalExecute = (orchestrator as any).agentGateway.execute
+    ;(orchestrator as any).agentGateway.execute = async () => {
+      throw new Error('模拟异常')
+    }
+
+    try {
+      await (orchestrator as any).runInstance(instance.id, input, definition)
+    } catch {
+      // 忽略异常，测试重点是清理逻辑
+    }
+
+    ;(orchestrator as any).agentGateway.execute = originalExecute
+
+    expect((WorkflowOrchestrator as any).hasRunningProject(projectId)).toBe(false)
+  })
 })

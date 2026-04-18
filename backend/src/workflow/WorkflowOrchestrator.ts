@@ -238,6 +238,8 @@ export class WorkflowOrchestrator extends WorkflowLoopManager {
       this.instanceRepository.updateProjectStatus(input.projectId, 'paused')
       const updated = this.mustGetInstanceById(instance.id)
       this.broadcast(input.projectId, updated, currentNodeId, 'paused', this.calculateProgress(currentNodeId), judgeDecision.reason)
+    } finally {
+      WorkflowOrchestratorBase.removeRunningProject(input.projectId)
     }
   }
 }
