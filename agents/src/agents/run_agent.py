@@ -16,6 +16,31 @@ import json
 import asyncio
 from typing import Dict, Any
 
+# 确保 stdin/stdout 使用 UTF-8 编码，避免 Windows 默认编码问题
+# 注意：pytest 等测试框架会替换 stdin/stdout，需要检查是否有 reconfigure 方法
+try:
+    if (
+        hasattr(sys.stdin, "reconfigure")
+        and sys.stdin.encoding
+        and sys.stdin.encoding.lower() != "utf-8"
+    ):
+        sys.stdin.reconfigure(encoding="utf-8")
+    if (
+        hasattr(sys.stdout, "reconfigure")
+        and sys.stdout.encoding
+        and sys.stdout.encoding.lower() != "utf-8"
+    ):
+        sys.stdout.reconfigure(encoding="utf-8")
+    if (
+        hasattr(sys.stderr, "reconfigure")
+        and sys.stderr.encoding
+        and sys.stderr.encoding.lower() != "utf-8"
+    ):
+        sys.stderr.reconfigure(encoding="utf-8")
+except Exception:
+    # 测试环境可能不支持 reconfigure，忽略错误
+    pass
+
 
 def sanitize_proxy_environment() -> None:
     """清理会导致 httpx / ChatOpenAI 校验失败的代理变量。"""
@@ -88,8 +113,38 @@ def get_agent(agent_type: str):
     return agent_class()
 
 
+def sanitize_unicode_string(text: Any) -> Any:
+    """
+    清理 Unicode 字符串中的代理字符（surrogate characters）。
+
+    UTF-8 不能编码孤立的代理字符（lone surrogates），这会导致编码错误。
+    此函数将代理字符替换为安全字符，避免编码失败。
+    """
+    if not isinstance(text, str):
+        if isinstance(text, dict):
+            return {k: sanitize_unicode_string(v) for k, v in text.items()}
+        if isinstance(text, list):
+            return [sanitize_unicode_string(item) for item in text]
+        return text
+
+    # 检查并替换孤立的高代理字符（D800-DBFF）和低代理字符（DC00-DFFF）
+    result = []
+    for char in text:
+        code = ord(char)
+        # 高代理范围：0xD800-0xDBFF，低代理范围：0xDC00-0xDFFF
+        if 0xD800 <= code <= 0xDFFF:
+            # 替换为 Unicode 替换字符
+            result.append("\ufffd")
+        else:
+            result.append(char)
+
+    return "".join(result)
+
+
 def emit_protocol_event(payload: Dict[str, Any]) -> None:
-    print(json.dumps(payload, ensure_ascii=False), flush=True)
+    # 清理 payload 中所有字符串的代理字符
+    sanitized_payload = sanitize_unicode_string(payload)
+    print(json.dumps(sanitized_payload, ensure_ascii=False), flush=True)
 
 
 async def execute_agent(input_data: Dict[str, Any]) -> Dict[str, Any]:
@@ -143,10 +198,12 @@ async def execute_agent(input_data: Dict[str, Any]) -> Dict[str, Any]:
         # Convert AgentOutput to dict
         output = {
             "success": result.success,
-            "result": result.data,
+            "result": sanitize_unicode_string(result.data),
             "qualityScore": result.quality_score or 75,
-            "error": result.error,
-            "metadata": result.metadata or agent.build_execution_metadata(),
+            "error": sanitize_unicode_string(result.error),
+            "metadata": sanitize_unicode_string(
+                result.metadata or agent.build_execution_metadata()
+            ),
             "tokenUsage": result.token_usage or 0,
         }
 
@@ -157,7 +214,7 @@ async def execute_agent(input_data: Dict[str, Any]) -> Dict[str, Any]:
     except Exception as e:
         output = {
             "success": False,
-            "error": f"Agent execution failed: {str(e)}",
+            "error": sanitize_unicode_string(f"Agent execution failed: {str(e)}"),
             "qualityScore": 0,
             "tokenUsage": 0,
         }
@@ -185,7 +242,7 @@ def convert_camel_to_snake(data: Dict[str, Any]) -> Dict[str, Any]:
 def main():
     """Main entry point - reads JSON from stdin, executes agent, outputs JSON"""
     try:
-        # Read JSON input from stdin
+        # Read JSON input from stdin (UTF-8 encoding, handle errors)
         input_json = sys.stdin.read()
 
         if not input_json:
@@ -197,6 +254,9 @@ def main():
             }
             emit_protocol_event({"type": "result", "payload": output})
             sys.exit(1)
+
+        # 清理输入中可能的代理字符
+        input_json = sanitize_unicode_string(input_json)
 
         # Parse input
         input_data = json.loads(input_json)
@@ -220,7 +280,7 @@ def main():
     except json.JSONDecodeError as e:
         output = {
             "success": False,
-            "error": f"Invalid JSON input: {str(e)}",
+            "error": sanitize_unicode_string(f"Invalid JSON input: {str(e)}"),
             "qualityScore": 0,
             "tokenUsage": 0,
         }
@@ -230,7 +290,7 @@ def main():
     except Exception as e:
         output = {
             "success": False,
-            "error": f"Unexpected error: {str(e)}",
+            "error": sanitize_unicode_string(f"Unexpected error: {str(e)}"),
             "qualityScore": 0,
             "tokenUsage": 0,
         }
