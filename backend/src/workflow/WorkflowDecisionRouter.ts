@@ -110,6 +110,9 @@ export class WorkflowDecisionRouter extends WorkflowNodeExecutor {
       await this.persistCompletion(instance.id, currentNodeId, judgeDecision, checkpoint.id)
       await attemptRun(updatedStatus, judgeDecision.reason)
 
+      // 清理重试计数器
+      this.retryCountMap.delete(`${instance.id}:${currentNodeId}`)
+
       if (updatedStatus === 'running') {
         await this.runInstance(instance.id, input, definition)
       }
@@ -117,6 +120,22 @@ export class WorkflowDecisionRouter extends WorkflowNodeExecutor {
     }
 
     if (judgeDecision.decision === 'retry') {
+      const key = `${instance.id}:${currentNodeId}`
+      const currentCount = this.retryCountMap.get(key) || 0
+
+      if (currentCount >= this.MAX_RETRY_COUNT) {
+        this.retryCountMap.delete(key)
+        this.instanceRepository.updateInstance(instance.id, {
+          status: 'paused',
+          lastJudgeDecision: judgeDecision,
+          lastReason: '超过最大重试次数，请手动干预',
+        })
+        this.instanceRepository.updateProjectStatus(input.projectId, 'paused')
+        await attemptRun('paused', '超过最大重试次数，请手动干预')
+        return
+      }
+
+      this.retryCountMap.set(key, currentCount + 1)
       this.instanceRepository.updateInstance(instance.id, {
         status: 'running',
         lastJudgeDecision: judgeDecision,
@@ -151,6 +170,10 @@ export class WorkflowDecisionRouter extends WorkflowNodeExecutor {
       })
       const updated = this.mustGetInstanceById(instance.id)
       this.broadcast(input.projectId, updated, currentNodeId, 'rollback', this.calculateProgress(rollbackTarget), judgeDecision.reason, updated.currentCheckpointId, rollbackTarget, judgeDecision.issues)
+
+      // 清理重试计数器
+      this.retryCountMap.delete(`${instance.id}:${currentNodeId}`)
+
       await this.runInstance(instance.id, input, definition)
       return
     }

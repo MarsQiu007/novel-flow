@@ -19,6 +19,14 @@ import {
 export class WorkflowOrchestratorBase {
   static readonly MIN_CHAPTERS_PER_VOLUME = 3
   /**
+   * 最大重试次数，超过此次数后工作流将暂停等待手动干预
+   */
+  protected readonly MAX_RETRY_COUNT = 5
+  /**
+   * 记录每个节点的重试次数，key 格式: `${instanceId}:${nodeId}`
+   */
+  protected readonly retryCountMap = new Map<string, number>()
+  /**
    * 章节正文相似度阈值
    * 基于 JPlag/Turnitin 实践值，0.15 表示允许 15% 的相似度
    * 低于 0.10 过于严格，高于 0.20 过于宽松

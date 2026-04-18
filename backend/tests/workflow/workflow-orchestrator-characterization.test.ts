@@ -315,6 +315,114 @@ describe('WorkflowOrchestrator characterization tests', () => {
       expect(decision.decision).toBe('retry')
       expect(decision.reason).toContain('相似度')
     })
+
+    test('routeDecision pauses after MAX_RETRY_COUNT retries', async () => {
+      seedProject(db, 21)
+      const instance = createTestInstance(orchestrator, db, 21, 'A', buildMinimalContext())
+
+      // Set instance to running so routeDecision proceeds
+      db.prepare("UPDATE workflow_instances SET status = 'running' WHERE project_id = ?").run(21)
+
+      // Manually set retry count to MAX_RETRY_COUNT (5)
+      const key = `${instance.id}:A`
+      ;(orchestrator as any).retryCountMap.set(key, 5)
+
+      const judgeDecision = {
+        decision: 'retry' as const,
+        reason: '质量分数偏低，需要重试',
+        issues: ['quality_score_below_threshold'],
+      }
+
+      await (orchestrator as any).routeDecision(
+        { nodes: [{ id: 'A', rollbackTargets: [] }] },
+        createTestInput(21),
+        instance,
+        'A',
+        judgeDecision,
+        { qualityScore: 75 },
+        {},
+      )
+
+      // Verify instance is paused
+      const updatedInstance = db.prepare('SELECT status, last_reason FROM workflow_instances WHERE id = ?').get(instance.id) as { status: string; last_reason: string }
+      expect(updatedInstance.status).toBe('paused')
+      expect(updatedInstance.last_reason).toBe('超过最大重试次数，请手动干预')
+
+      // Verify project is paused
+      const project = db.prepare('SELECT status FROM novel_projects WHERE id = ?').get(21) as { status: string }
+      expect(project.status).toBe('paused')
+
+      // Verify retry count is cleaned up
+      expect((orchestrator as any).retryCountMap.has(key)).toBe(false)
+    })
+
+    test('routeDecision increments retry count on normal retry', async () => {
+      seedProject(db, 22)
+      const instance = createTestInstance(orchestrator, db, 22, 'A', buildMinimalContext())
+
+      // Set instance to running
+      db.prepare("UPDATE workflow_instances SET status = 'running' WHERE project_id = ?").run(22)
+
+      const key = `${instance.id}:A`
+      expect((orchestrator as any).retryCountMap.has(key)).toBe(false)
+
+      const judgeDecision = {
+        decision: 'retry' as const,
+        reason: '质量分数偏低，需要重试',
+        issues: ['quality_score_below_threshold'],
+      }
+
+      // routeDecision will call runInstance which spawns Python, so we catch the error
+      // but the retry count should still be incremented before that
+      try {
+        await (orchestrator as any).routeDecision(
+          { nodes: [{ id: 'A', rollbackTargets: [] }] },
+          createTestInput(22),
+          instance,
+          'A',
+          judgeDecision,
+          { qualityScore: 75 },
+          {},
+        )
+      } catch {
+        // Expected: runInstance spawns Python which may fail in test
+      }
+
+      // Verify retry count was incremented
+      expect((orchestrator as any).retryCountMap.get(key)).toBe(1)
+    })
+
+    test('pass decision cleans up retry count', async () => {
+      seedProject(db, 23)
+      const instance = createTestInstance(orchestrator, db, 23, 'A', buildMinimalContext())
+
+      db.prepare("UPDATE workflow_instances SET status = 'running' WHERE project_id = ?").run(23)
+
+      const key = `${instance.id}:A`
+      ;(orchestrator as any).retryCountMap.set(key, 3)
+
+      const judgeDecision = {
+        decision: 'pass' as const,
+        reason: '质量合格',
+      }
+
+      try {
+        await (orchestrator as any).routeDecision(
+          { nodes: [{ id: 'A', rollbackTargets: [] }] },
+          createTestInput(23),
+          instance,
+          'A',
+          judgeDecision,
+          { qualityScore: 90 },
+          {},
+        )
+      } catch {
+        // Expected in test environment
+      }
+
+      // Verify retry count was cleaned up
+      expect((orchestrator as any).retryCountMap.has(key)).toBe(false)
+    })
   })
 
   // ============================================================
