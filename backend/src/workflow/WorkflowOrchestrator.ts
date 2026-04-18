@@ -106,24 +106,40 @@ export class WorkflowOrchestrator extends WorkflowLoopManager {
     }
 
     const instance = this.mustGetInstanceByProjectId(projectId)
-    const checkpoint = this.instanceRepository.getLatestStableCheckpoint(instance.id)
-    if (!checkpoint) {
-      throw new Error('No stable checkpoint available for resume')
-    }
-
     const definition = this.definitionRepository.getActiveDefinition()
-    const restoredContext = this.restoreWorkflowContext(instance.workflowContext, checkpoint, null)
+    
+    // 尝试获取最新的 stable checkpoint
+    const checkpoint = this.instanceRepository.getLatestStableCheckpoint(instance.id)
+    
+    let resumeNodeId: WorkflowNodeId
+    let resumeCheckpointId: number | null
+    let resumeReason: string
+    let restoredContext: any
+    
+    if (checkpoint) {
+      // 有 stable checkpoint，从 checkpoint 恢复
+      resumeNodeId = checkpoint.nodeId
+      resumeCheckpointId = checkpoint.id
+      resumeReason = '从最后稳定检查点恢复'
+      restoredContext = this.restoreWorkflowContext(instance.workflowContext, checkpoint, null)
+    } else {
+      // 没有 stable checkpoint，从当前节点恢复（新项目或从未成功完成任何节点）
+      resumeNodeId = instance.currentNodeId
+      resumeCheckpointId = instance.currentCheckpointId
+      resumeReason = '从当前节点恢复（无稳定检查点）'
+      restoredContext = instance.workflowContext
+    }
 
     this.instanceRepository.updateInstance(instance.id, {
       status: 'running',
-      currentNodeId: checkpoint.nodeId,
-      currentCheckpointId: checkpoint.id,
-      lastReason: '从最后稳定检查点恢复',
+      currentNodeId: resumeNodeId,
+      currentCheckpointId: resumeCheckpointId,
+      lastReason: resumeReason,
       workflowContext: restoredContext,
     })
 
     const updated = this.mustGetInstanceByProjectId(projectId)
-    this.broadcast(projectId, updated, checkpoint.nodeId, 'running', this.calculateProgress(checkpoint.nodeId), '从最后稳定检查点恢复', checkpoint.id)
+    this.broadcast(projectId, updated, resumeNodeId, 'running', this.calculateProgress(resumeNodeId), resumeReason, resumeCheckpointId)
     this.launchInstance(updated.id, this.createInputFromWorkflowContext(updated.workflowContext), definition)
     return updated
   }

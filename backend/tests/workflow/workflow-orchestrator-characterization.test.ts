@@ -357,7 +357,7 @@ describe('WorkflowOrchestrator characterization tests', () => {
       expect(project.status).toBe('paused')
     })
 
-    test('resume() throws when no stable checkpoint exists', async () => {
+    test('resume() works when no stable checkpoint exists (resumes from current node)', async () => {
       seedProject(db, 32)
 
       orchestrator.start({
@@ -372,7 +372,11 @@ describe('WorkflowOrchestrator characterization tests', () => {
       // Clear runningProjectIds so resume() passes the running check
       ;(WorkflowOrchestrator as any).runningProjectIds.delete(32)
 
-      await expect(orchestrator.resume(32)).rejects.toThrow('No stable checkpoint available')
+      // 新行为：没有 checkpoint 时也可以恢复，从当前节点继续
+      const instance = await orchestrator.resume(32)
+      expect(instance.status).toBe('running')
+      expect(instance.currentNodeId).toBe('A')
+      expect(instance.lastReason).toContain('从当前节点恢复')
     })
 
     test('getInstance() returns correct instance by project ID', () => {
