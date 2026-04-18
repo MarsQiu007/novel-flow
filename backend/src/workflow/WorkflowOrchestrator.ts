@@ -219,7 +219,10 @@ export class WorkflowOrchestrator extends WorkflowLoopManager {
       }
 
       const judgeDecision: JudgeDecision = node.judgeEnabled
-        ? this.evaluateNodeDecision(instance, currentNodeId, agentResult.output, node.rollbackTargets)
+        ? this.evaluateNodeDecision(instance, currentNodeId, { 
+            ...this.asRecord(agentResult.output) || {}, 
+            qualityScore: agentResult.qualityScore 
+          }, node.rollbackTargets)
         : this.createPassDecision('节点无需审核')
 
       await this.persistRun(instance, currentNodeId, stepInput, agentResult.output, judgeDecision)
