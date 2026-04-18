@@ -106,6 +106,12 @@ export class WorkflowOrchestrator extends WorkflowLoopManager {
     }
 
     const instance = this.mustGetInstanceByProjectId(projectId)
+    
+    // 验证工作流状态
+    if (instance.status !== 'paused') {
+      throw new Error(`只能恢复暂停状态的工作流，当前状态: ${instance.status}`)
+    }
+
     const definition = this.definitionRepository.getActiveDefinition()
     
     // 尝试获取最新的 stable checkpoint
