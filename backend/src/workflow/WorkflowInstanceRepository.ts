@@ -317,6 +317,17 @@ export class WorkflowInstanceRepository {
     this.db.prepare('UPDATE novel_projects SET status = ?, updated_at = ? WHERE id = ?').run(status, Date.now(), projectId)
   }
 
+  /**
+   * 事务性更新实例和项目状态，确保一致性
+   */
+  updateInstanceAndProjectStatus(instanceId: number, projectId: number, status: string, now: number = Date.now()): void {
+    const tx = this.db.transaction(() => {
+      this.db.prepare('UPDATE workflow_instances SET status = ?, updated_at = ? WHERE id = ?').run(status, now, instanceId)
+      this.db.prepare('UPDATE novel_projects SET status = ?, updated_at = ? WHERE id = ?').run(status, now, projectId)
+    })
+    tx()
+  }
+
   private mapInstance(row: any): WorkflowInstance {
     return {
       id: row.id,
